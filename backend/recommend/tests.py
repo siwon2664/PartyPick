@@ -1,0 +1,44 @@
+import json
+
+from django.test import SimpleTestCase
+
+from . import steam
+
+
+def post(client, body):
+    return client.post("/api/recommend/party/", json.dumps(body), content_type="application/json")
+
+
+class PartyTest(SimpleTestCase):
+    """스팀·LLM 없이 보유 목록을 직접 넣어 추천 흐름을 확인한다."""
+
+    def test_party(self):
+        a = {"owned": [{"app_id": 730, "playtime_forever": 6000}, {"app_id": 570, "playtime_forever": 30}]}
+        b = {"owned": [{"app_id": 892970, "playtime_forever": 3000}]}           # Valheim
+        r = post(self.client, {"members": [a, b], "filters": {"players": 4, "korean": True}, "reasons": False})
+        self.assertEqual(r.status_code, 200)
+        games = r.json()["games"]
+        self.assertEqual(len(games), 10)
+        ids = {g["app_id"] for g in games}
+        self.assertFalse(ids & {730, 570, 892970})                              # 가진 게임은 추천 안 함
+        self.assertTrue(all(g["korean"] for g in games))
+        self.assertTrue(all(g["max_players"] is None or g["max_players"] >= 4 for g in games))
+
+    def test_private_and_hidden(self):
+        hidden = {"owned": [{"app_id": 730}, {"app_id": 570}]}                 # 플레이 시간 0 = 숨김
+        r = post(self.client, {"members": [{"owned": []}, hidden], "reasons": False, "k": 5})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([m["status"] for m in r.json()["members"]], ["private", "playtime_hidden"])
+        self.assertEqual(len(r.json()["games"]), 5)
+
+    def test_bad_request(self):
+        self.assertEqual(post(self.client, {"members": []}).status_code, 400)
+        self.assertEqual(post(self.client, {"members": [{"owned": []}], "k": 99}).status_code, 400)
+        self.assertEqual(self.client.get("/api/recommend/party/").status_code, 405)
+
+    def test_resolve_ids_without_network(self):
+        sid = "76561197960287930"
+        self.assertEqual(steam.resolve(sid), sid)
+        self.assertEqual(steam.resolve(f"https://steamcommunity.com/profiles/{sid}/"), sid)
+        with self.assertRaises(steam.SteamError):
+            steam.resolve("not a profile!!")

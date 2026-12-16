@@ -1,7 +1,7 @@
 """LLM 재선택: 점수 방식 상위 20개 중 그룹에 맞는 10개를 LLM이 골라 순서를 정하고 이유를 쓴다.
 
 유명하지 않은 게임은 모델이 모르거나 지어낼 수 있어서, 후보마다 태그·인원·상점 설명을 프롬프트에 넣는다 (RAG).
-키는 환경 변수 GMS_KEY. 없으면 ENV_FILE 또는 저장소 루트의 .env에서 읽는다.
+키는 GMS_KEY (reco/env.py 참고).
 같은 프롬프트의 응답은 data/cache/llm/에 저장해 다시 부르지 않는다 (비용·재현성).
 """
 import hashlib
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from reco.env import env
 from reco.methods import DATA
 
 URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
@@ -21,16 +22,6 @@ SYSTEM = ("너는 친구들이 함께 할 스팀 멀티플레이 게임을 골�
           "그룹원 모두가 즐길 수 있는지를 가장 중요하게 본다. 반드시 주어진 후보 안에서만 고른다.")
 
 
-def _key() -> str:
-    if os.environ.get("GMS_KEY"):
-        return os.environ["GMS_KEY"]
-    env = Path(os.environ.get("ENV_FILE", Path(__file__).resolve().parents[1] / ".env"))
-    for line in env.read_text(encoding="utf-8").splitlines():
-        if line.startswith("GMS_KEY="):
-            return line.split("=", 1)[1].strip().strip("'\"")
-    raise RuntimeError("GMS_KEY가 없어요")
-
-
 def chat(messages) -> str:
     body = json.dumps({"model": MODEL, "messages": messages, "temperature": 0,
                        "response_format": {"type": "json_object"}}, ensure_ascii=False)
@@ -38,7 +29,7 @@ def chat(messages) -> str:
     if path.exists():
         return path.read_text(encoding="utf-8")
     req = urllib.request.Request(URL, data=body.encode(), headers={
-        "Authorization": "Bearer " + _key(), "Content-Type": "application/json"})
+        "Authorization": "Bearer " + env("GMS_KEY"), "Content-Type": "application/json"})
     try:
         out = json.load(urllib.request.urlopen(req, timeout=120))["choices"][0]["message"]["content"]
     except urllib.error.HTTPError as e:
@@ -65,7 +56,8 @@ class Reranker:
 
     def _favorites(self, apps, weights, n: int = 8) -> str:
         top = sorted(zip(weights, apps), reverse=True)[:n]
-        return ", ".join(self.games.loc[a, "name"] for w, a in top if w > 0 and a in self.games.index)
+        names = ", ".join(self.games.loc[a, "name"] for w, a in top if w > 0 and a in self.games.index)
+        return names or "기록 없음 (프로필 비공개). 이 그룹원 취향은 추측하지 마세요"
 
     def rerank(self, members, candidates, k: int = 10, mode: str = "free"):
         """members: [(apps, weights)], candidates: 점수 순 app_id 목록. → [(app_id, 이유)] k개
