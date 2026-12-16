@@ -1,4 +1,5 @@
 import json
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -42,3 +43,39 @@ class PartyTest(SimpleTestCase):
         self.assertEqual(steam.resolve(f"https://steamcommunity.com/profiles/{sid}/"), sid)
         with self.assertRaises(steam.SteamError):
             steam.resolve("not a profile!!")
+
+
+class ParseTest(SimpleTestCase):
+    """LLM 응답을 가짜로 바꿔 검증 로직만 확인한다."""
+
+    def ask(self, llm_answer, query="넷이서 할 무료 협동 게임"):
+        with patch("reco.llm.chat", return_value=json.dumps(llm_answer)):
+            return self.client.post("/api/recommend/parse/", json.dumps({"query": query}),
+                                    content_type="application/json")
+
+    def test_clean(self):
+        r = self.ask({"players": "4", "korean": True, "max_price": 10000, "free_only": True,
+                      "tags": ["협동", "협동", "없는태그"], "exclude_tags": ["공포", "협동"]})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["filters"], {"players": 4, "korean": True, "max_price": None, "free_only": True,
+                                               "tags": ["협동"], "exclude_tags": ["공포"]})
+
+    def test_garbage(self):
+        f = self.ask({"players": -3, "korean": "yes", "max_price": "싸게", "tags": "협동"}).json()["filters"]
+        self.assertEqual(f, {"players": None, "korean": False, "max_price": None, "free_only": False,
+                             "tags": [], "exclude_tags": []})
+
+    def test_bad_query(self):
+        self.assertEqual(self.ask({}, query="").status_code, 400)
+
+    def test_party_tag_filter(self):
+        a = {"owned": [{"app_id": 892970, "playtime_forever": 3000}]}
+        r = post(self.client, {"members": [a], "filters": {"tags": ["협동"], "exclude_tags": ["공포"]},
+                               "reasons": False})
+        from .views import recommender
+        meta = recommender().meta.set_index("app_id")
+        ids = [g["app_id"] for g in r.json()["games"]]
+        self.assertEqual(len(ids), 10)
+        for a in ids:
+            self.assertIn("협동", meta.loc[a, "tags_ko"])
+            self.assertNotIn("공포", meta.loc[a, "tags_ko"])

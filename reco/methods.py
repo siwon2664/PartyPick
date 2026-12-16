@@ -62,11 +62,13 @@ class Recommender:
         return out
 
     def allowed(self, players: int | None = None, korean: bool = False,
-                max_price: int | None = None, free_only: bool = False) -> np.ndarray:
+                max_price: int | None = None, free_only: bool = False,
+                tags=(), exclude_tags=()) -> np.ndarray:
         """조건 필터 → 후보마다 True/False.
 
         인원: 최대 인원을 아는 게임(후보의 18%)만 거른다. 모르는 게임까지 빼면 후보가 너무 줄어든다.
         가격: 무료이거나 가격 ≤ max_price. 가격이 없는 유료 게임(판매 중지)은 뺀다.
+        태그: 상점 상위 20개 태그(한국어)에 tags가 모두 있고 exclude_tags는 하나도 없어야 한다.
         """
         m = self.meta
         ok = np.ones(len(m), bool)
@@ -79,6 +81,9 @@ class Recommender:
             ok &= free
         if max_price is not None:
             ok &= free | (m.price_krw <= max_price).fillna(False).to_numpy()
+        if tags or exclude_tags:
+            need, ban = set(tags), set(exclude_tags)
+            ok &= np.array([t is not None and need <= set(t) and not ban & set(t) for t in m.tags_ko])
         return ok
 
     def _not_owned(self, owned_apps) -> np.ndarray:

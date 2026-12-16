@@ -3,11 +3,15 @@
 POST /api/recommend/party/
 {
   "members": ["76561198...", "https://steamcommunity.com/id/이름", ...],   # 1~8명
-  "filters": {"korean": true, "max_price": 20000, "free_only": false, "players": 4},
+  "filters": {"korean": true, "max_price": 20000, "free_only": false, "players": 4,
+              "tags": ["협동"], "exclude_tags": ["공포"]},
   "k": 10,
   "reasons": true
 }
 members 원소 대신 {"owned": [{"app_id": 730, "playtime_forever": 600}, ...]}를 넣으면 스팀 조회 없이 추천한다 (테스트·데모용).
+
+POST /api/recommend/parse/   {"query": "넷이서 할 만원 이하 협동 게임"}  → 위 filters 형식
+화면에서 변환된 조건을 보여 주고 사용자가 고친 뒤 party에 넘기는 흐름이라 두 API로 나눴다.
 """
 import json
 import logging
@@ -19,7 +23,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
-from reco.llm import Reranker
+from reco.llm import Reranker, parse_query
 from reco.methods import Recommender
 
 from . import steam
@@ -73,6 +77,8 @@ def party(request):
         assert 1 <= k <= 20
         max_price = None if f.get("max_price") is None else int(f["max_price"])
         players = max(len(members), int(f.get("players") or 0))
+        tags, exclude_tags = list(f.get("tags") or []), list(f.get("exclude_tags") or [])
+        assert all(isinstance(t, str) for t in tags + exclude_tags)
     except (ValueError, KeyError, TypeError, AssertionError):
         return bad(f"요청 형식을 확인해 주세요: members는 1~{MAX_MEMBERS}명, k는 1~20")
 
@@ -86,7 +92,8 @@ def party(request):
     inputs, info = [p[0] for p in parsed], [p[1] for p in parsed]
 
     allowed = rec.allowed(players=players, korean=bool(f.get("korean")),
-                          max_price=max_price, free_only=bool(f.get("free_only")))
+                          max_price=max_price, free_only=bool(f.get("free_only")),
+                          tags=tags, exclude_tags=exclude_tags)
     ids = list(rec.party(inputs, k=k, allowed=allowed))
 
     reasons = {}
@@ -107,3 +114,19 @@ def party(request):
         "reason": reasons.get(a, ""),
     } for a, g in meta.iterrows()]
     return JsonResponse({"members": info, "games": games}, json_dumps_params={"ensure_ascii": False})
+
+
+@csrf_exempt
+@require_POST
+def parse(request):
+    try:
+        query = json.loads(request.body)["query"].strip()
+        assert 1 <= len(query) <= 300
+    except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
+        return bad("query에 300자 이하 검색 문장을 넣어 주세요")
+    try:
+        filters = parse_query(query)
+    except Exception:
+        log.exception("자연어 검색 변환 실패")
+        return bad("검색 문장을 해석하지 못했어요. 잠시 후 다시 시도해 주세요", 502)
+    return JsonResponse({"query": query, "filters": filters}, json_dumps_params={"ensure_ascii": False})

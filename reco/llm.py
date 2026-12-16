@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import urllib.request
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -98,3 +99,54 @@ class Reranker:
         picks = [a for a in reasons if a in set(candidates)]
         picks += [a for a in candidates if a not in picks]   # 덜 고르거나 후보 밖을 고르면 점수 순으로 채움
         return [(a, reasons.get(a, "")) for a in picks[:k]]
+
+
+# ── 자연어 검색 → 필터 ──────────────────────────────────────────────
+PARSE_SYSTEM = (
+    "너는 스팀 게임 검색 문장을 검색 필터 JSON으로 바꾸는 변환기다. 문장에 없는 조건은 지어내지 않는다.\n"
+    'JSON 형식: {"players": 정수 또는 null, "korean": true/false, "max_price": 원 단위 정수 또는 null, '
+    '"free_only": true/false, "tags": [태그], "exclude_tags": [태그]}\n'
+    "규칙:\n"
+    "- players: 같이 할 사람 수. '친구 셋이랑' = 4, '둘이서' = 2. 언급이 없으면 null\n"
+    "- korean: 한국어·한글 지원을 원할 때만 true\n"
+    "- max_price: '만 원 이하' = 10000, '2만원대' = 29999. 무료만 원하면 free_only를 true로 하고 max_price는 null\n"
+    "- tags / exclude_tags: 아래 태그 목록에 있는 이름만 글자 그대로 쓴다. 원하는 것은 tags, '빼고·말고·싫어'는 exclude_tags.\n"
+    "  문장에 분명히 나온 장르·분위기만 넣고 최대 3개까지. 목록에 맞는 태그가 없으면 넣지 않는다.\n"
+    "태그 목록: {tags}"
+)
+
+
+@lru_cache(1)
+def tag_names() -> tuple[str, ...]:
+    return tuple(pd.read_parquet(DATA / "01_games/tag_names.parquet").tag_ko)
+
+
+def parse_query(query: str) -> dict:
+    """'4명이서 할 무료 협동 게임' → {"players": 4, "free_only": true, "tags": ["협동"], ...}
+
+    LLM 출력은 믿지 않고 형식·범위·태그 이름을 다시 확인한다. 이상한 값은 버린다.
+    """
+    names = tag_names()
+    out = json.loads(chat([{"role": "system", "content": PARSE_SYSTEM.replace("{tags}", ", ".join(names))},
+                           {"role": "user", "content": query[:300]}]))
+
+    def num(v, lo, hi):
+        try:
+            v = int(v)
+        except (TypeError, ValueError):
+            return None
+        return v if lo <= v <= hi else None
+
+    def tags(v):
+        return [t for t in dict.fromkeys(v) if t in names][:3] if isinstance(v, list) else []
+
+    f = {"players": num(out.get("players"), 1, 100),
+         "korean": out.get("korean") is True,
+         "max_price": num(out.get("max_price"), 0, 1_000_000),
+         "free_only": out.get("free_only") is True,
+         "tags": tags(out.get("tags")),
+         "exclude_tags": tags(out.get("exclude_tags"))}
+    f["exclude_tags"] = [t for t in f["exclude_tags"] if t not in f["tags"]]
+    if f["free_only"]:
+        f["max_price"] = None
+    return f
