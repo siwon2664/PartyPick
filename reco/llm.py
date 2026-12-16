@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from methods import DATA
+from reco.methods import DATA
 
 URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
 MODEL = os.environ.get("LLM_MODEL", "gpt-4.1-mini")
