@@ -1,0 +1,43 @@
+:root {
+  font-family: system-ui, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  color: #1d1d1f;
+  background: #f5f5f7;
+  --accent: #4f46e5;
+  --muted: #6b7280;
+}
+body { margin: 0; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { margin: 0; }
+h2 { font-size: 1.05rem; margin: 0 0 12px; }
+h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.sub, .meta { color: var(--muted); }
+section { background: #fff; border-radius: 12px; padding: 20px; margin: 20px 0; }
+
+input, button { font: inherit; }
+input:not([type='checkbox']) { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #d1d5db; border-radius: 8px; }
+button { padding: 8px 14px; border: 0; border-radius: 8px; background: #e5e7eb; cursor: pointer; white-space: nowrap; }
+button:disabled { opacity: .5; cursor: default; }
+button.ghost { background: none; color: var(--accent); }
+button.primary { width: 100%; padding: 14px; background: var(--accent); color: #fff; font-weight: 600; }
+
+.row { display: flex; gap: 8px; margin-bottom: 8px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+.grid label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; }
+.grid label.check { flex-direction: row; align-items: center; }
+
+.error { color: #dc2626; }
+.notes { margin: 0; padding-left: 18px; color: #b45309; }
+.notes:empty { display: none; }
+.games { list-style: none; padding: 0; margin: 0; }
+.games li { display: flex; gap: 16px; padding: 16px 0; border-bottom: 1px solid #eee; }
+.games li:last-child { border-bottom: 0; }
+.games img { width: 230px; border-radius: 8px; display: block; }
+.games p { margin: 4px 0; }
+.tags span { display: inline-block; background: #eef2ff; color: var(--accent); border-radius: 999px; padding: 2px 8px; margin: 0 4px 4px 0; font-size: .8rem; }
+.reason { font-size: .95rem; }
+
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr; }
+  .games li { flex-direction: column; }
+  .games img { width: 100%; }
+}
