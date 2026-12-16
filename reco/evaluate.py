@@ -47,7 +47,7 @@ def main():
 
     groups = pd.read_parquet(DATA / "eval/groups.parquet").query("split == @a.split")
     if a.llm:
-        groups = groups.groupby("pick", group_keys=False).sample(a.llm // 2, random_state=0)
+        groups = pd.concat(d.sample(min(a.llm // 2, len(d)), random_state=0) for _, d in groups.groupby("pick"))
     inputs = member_inputs(set().union(*groups.members.map(set)))
     rec = Recommender()
 
@@ -59,13 +59,15 @@ def main():
         top20 = list(rec.party(members, a.alpha, a.lam, a.tau, k=20))
         outs = {"인기순": rec.popularity(owned), "점수": top20[:10]}
         if reranker:
-            outs["점수+LLM"] = [x for x, _ in reranker.rerank(members, top20)]
+            outs["점수+LLM 자유"] = [x for x, _ in reranker.rerank(members, top20, mode="free")]
+            outs["점수+LLM 보수"] = [x for x, _ in reranker.rerank(members, top20, mode="keep")]
+            # mode="reason"은 순서가 '점수'와 같아서 점수도 같다. 평가에서는 호출하지 않는다.
             outs["(점수 상위20 안 정답)"] = top20      # LLM이 아무리 잘 골라도 넘을 수 없는 Hit 상한
         return [{"pick": g.pick, "size": g.size, "method": name,
                  "ndcg": ndcg(list(out), set(g.truth)), "hit": bool(set(g.truth) & set(out))}
                 for name, out in outs.items()]
 
-    with ThreadPoolExecutor(8 if a.llm else 1) as ex:
+    with ThreadPoolExecutor(16 if a.llm else 1) as ex:
         rows = [r for rs in ex.map(run, groups.itertuples()) for r in rs]
 
     r = pd.DataFrame(rows)
