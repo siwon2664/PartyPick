@@ -1,8 +1,8 @@
 """평가셋으로 추천 방식 비교 (NDCG@10, Hit@10).
 
-    python reco/evaluate.py                  # 조정용(tune) 그룹
-    python reco/evaluate.py --split test     # 최종 점수. 값을 다 정한 뒤 한 번만
-    python reco/evaluate.py --llm 100        # 그룹 100개만 뽑아 점수+LLM까지 비교 (LLM 호출 비용 때문)
+    python -m reco.evaluate                  # 조정용(tune) 그룹
+    python -m reco.evaluate --split test     # 최종 점수. 값을 다 정한 뒤 한 번만
+    python -m reco.evaluate --llm 100        # 그룹 100개만 뽑아 점수+LLM까지 비교 (LLM 호출 비용 때문)
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -11,8 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from methods import DATA, Recommender
-from llm import Reranker
+from reco.methods import DATA, Recommender
+from reco.llm import Reranker
 
 K = 10
 
