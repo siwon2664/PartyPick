@@ -22,4 +22,5 @@ from recommend import views
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/recommend/party/', views.party),
+    path('api/recommend/parse/', views.parse),
 ]
