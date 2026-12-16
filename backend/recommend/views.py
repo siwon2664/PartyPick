@@ -8,6 +8,8 @@ POST /api/recommend/party/
   "k": 10,
   "reasons": true
 }
+members가 1명이면(개인 추천) 게임마다 top_pct·rank(조건 필터 전 전체 후보 중 상위 몇 %·몇 위)와
+backlog(덜 해본 보유 게임 최대 5개)를 더 돌려준다.
 members 원소 대신 {"owned": [{"app_id": 730, "playtime_forever": 600}, ...]}를 넣으면 스팀 조회 없이 추천한다 (테스트·데모용).
 
 POST /api/recommend/parse/   {"query": "넷이서 할 만원 이하 협동 게임"}  → 위 filters 형식
@@ -65,6 +67,19 @@ def _member(rec: Recommender, m):
                        "status": "private" if not owned else "playtime_hidden" if hidden else "ok"}
 
 
+def _games(rec: Recommender, ids, reasons=None) -> list[dict]:
+    meta = rec.meta.set_index("app_id").loc[list(ids)]
+    return [{
+        "app_id": int(a), "name": g["name"], "header_image": g.header_image,
+        "tags": list(g.tags_ko)[:5] if g.tags_ko is not None else [],
+        "max_players": None if pd.isna(g.max_players) else int(g.max_players),
+        "price_krw": None if pd.isna(g.price_krw) else int(g.price_krw),
+        "is_free": not pd.isna(g.is_free) and bool(g.is_free),
+        "korean": not pd.isna(g.korean) and bool(g.korean),
+        "reason": (reasons or {}).get(a, ""),
+    } for a, g in meta.iterrows()]
+
+
 @csrf_exempt
 @require_POST
 def party(request):
@@ -97,23 +112,22 @@ def party(request):
     ids = list(rec.party(inputs, k=k, allowed=allowed))
 
     reasons = {}
-    if body.get("reasons", True) and ids:
+    # 모두 비공개면 근거가 없어 LLM이 플레이 기록을 지어내므로 이유를 쓰지 않는다
+    if body.get("reasons", True) and ids and any(m["status"] != "private" for m in info):
         try:                                   # 이유는 덤이라 LLM이 실패해도 추천은 돌려준다
             reasons = dict(reranker().rerank(inputs, ids, k=k, mode="reason"))
         except Exception:
             log.exception("LLM 추천 이유 생성 실패")
 
-    meta = rec.meta.set_index("app_id").loc[ids]
-    games = [{
-        "app_id": int(a), "name": g["name"], "header_image": g.header_image,
-        "tags": list(g.tags_ko)[:5] if g.tags_ko is not None else [],
-        "max_players": None if pd.isna(g.max_players) else int(g.max_players),
-        "price_krw": None if pd.isna(g.price_krw) else int(g.price_krw),
-        "is_free": not pd.isna(g.is_free) and bool(g.is_free),
-        "korean": not pd.isna(g.korean) and bool(g.korean),
-        "reason": reasons.get(a, ""),
-    } for a, g in meta.iterrows()]
-    return JsonResponse({"members": info, "games": games}, json_dumps_params={"ensure_ascii": False})
+    games = _games(rec, ids, reasons)
+    out = {"members": info, "games": games}
+    if len(inputs) == 1:                       # 개인 추천: 상위 % 와 덜 해본 보유 게임을 덧붙인다
+        pct, backlog = rec.solo_extras(*inputs[0], ids, allowed=allowed)
+        for g, p in zip(games, pct):
+            g["top_pct"] = round(float(p) * 100, 3)
+            g["rank"] = round(float(p) * len(rec.cand_ids))     # 상위권은 %보다 등수가 읽기 쉽다
+        out["backlog"] = _games(rec, backlog)
+    return JsonResponse(out, json_dumps_params={"ensure_ascii": False})
 
 
 @csrf_exempt
