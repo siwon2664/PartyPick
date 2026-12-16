@@ -14,9 +14,11 @@ DATA = Path(__file__).resolve().parents[1] / "data"
 
 class Recommender:
     def __init__(self, data: Path = DATA):
-        games = pd.read_parquet(data / "01_games/games.parquet",
-                                columns=["app_id", "is_candidate", "review_count"])
-        cand = games[games.is_candidate]
+        games = pd.read_parquet(data / "01_games/games.parquet", columns=[
+            "app_id", "is_candidate", "review_count", "name", "header_image", "tags_ko",
+            "max_players", "korean", "is_free", "price_krw"])
+        cand = games[games.is_candidate].reset_index(drop=True)
+        self.meta = cand                                 # 응답·필터용 게임 정보 (행 순서 = cand_ids)
         self.cand_ids = cand.app_id.to_numpy()
         pop = np.log1p(cand.review_count.fillna(0).to_numpy())
         self.pop = pop / pop.max()                      # 0~1, 리뷰 수 로그 스케일
@@ -34,6 +36,51 @@ class Recommender:
         self.row = pd.Series(np.arange(len(apps)), index=apps)
         self.cand_tags = self.tags[self.row[self.cand_ids].to_numpy()]   # 후보는 모두 태그가 있다 (데이터 확인)
 
+        # 게임별 플레이 시간 분포 (처음 온 사용자의 백분위 계산용). 게임마다 정렬된 구간으로 저장
+        own = pd.read_parquet(data / "02_owned_internal/owned_games.parquet",
+                              columns=["app_id", "playtime_forever", "playtime_known"])
+        own = own[own.playtime_known].sort_values(["app_id", "playtime_forever"])
+        self._pt = own.playtime_forever.to_numpy()
+        pt_apps, starts = np.unique(own.app_id.to_numpy(), return_index=True)
+        self._pt_span = dict(zip(pt_apps.tolist(), zip(starts, np.append(starts[1:], len(self._pt)))))
+
+    def weights(self, apps, playtimes) -> np.ndarray:
+        """보유 게임의 플레이 시간(분) → 그 게임 보유자 안에서의 백분위. 안 한 게임은 0.
+
+        보유자 기록이 없는 게임을 해 봤으면 0.5 (중간)로 둔다.
+        """
+        out = np.zeros(len(apps))
+        for i, (a, m) in enumerate(zip(apps, playtimes)):
+            if m <= 0:
+                continue
+            span = self._pt_span.get(int(a))
+            if span is None:
+                out[i] = 0.5
+            else:
+                seg = self._pt[span[0]:span[1]]
+                out[i] = np.searchsorted(seg, m, side="right") / len(seg)
+        return out
+
+    def allowed(self, players: int | None = None, korean: bool = False,
+                max_price: int | None = None, free_only: bool = False) -> np.ndarray:
+        """조건 필터 → 후보마다 True/False.
+
+        인원: 최대 인원을 아는 게임(후보의 18%)만 거른다. 모르는 게임까지 빼면 후보가 너무 줄어든다.
+        가격: 무료이거나 가격 ≤ max_price. 가격이 없는 유료 게임(판매 중지)은 뺀다.
+        """
+        m = self.meta
+        ok = np.ones(len(m), bool)
+        if players:
+            ok &= ~(m.max_players < players).fillna(False).to_numpy()
+        if korean:
+            ok &= m.korean.fillna(False).to_numpy(bool)
+        free = m.is_free.fillna(False).to_numpy(bool)
+        if free_only:
+            ok &= free
+        if max_price is not None:
+            ok &= free | (m.price_krw <= max_price).fillna(False).to_numpy()
+        return ok
+
     def _not_owned(self, owned_apps) -> np.ndarray:
         return ~np.isin(self.cand_ids, list(owned_apps))
 
@@ -50,8 +97,9 @@ class Recommender:
         profile /= max(np.linalg.norm(profile), 1e-9)
         return self.cand_tags @ profile + alpha * self.pop
 
-    def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200) -> np.ndarray:
-        """members: [(apps, weights), ...]
+    def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
+              allowed: np.ndarray | None = None) -> np.ndarray:
+        """members: [(apps, weights), ...], allowed: 조건 필터 결과 (None이면 전부 허용)
 
         1. 사람마다 후보 전체에서의 순위 백분위 → 평균이 높은 상위 shortlist개만 남긴다 (보유 게임 제외)
         2. 남은 게임 안에서 사람마다 순위를 다시 매긴다 (0 = 이 중 제일 싫음, 1 = 제일 좋음)
@@ -61,9 +109,11 @@ class Recommender:
         S = np.stack([self.user_score(a, w, alpha) for a, w in members])
         R = S.argsort(1).argsort(1) / (S.shape[1] - 1)
         owned = set().union(*(a for a, _ in members))
-        mean = np.where(self._not_owned(owned), R.mean(0), -np.inf)
+        ok = self._not_owned(owned) if allowed is None else self._not_owned(owned) & allowed
+        mean = np.where(ok, R.mean(0), -np.inf)
         top = np.argsort(-mean, kind="stable")[:shortlist]
+        top = top[np.isfinite(mean[top])]               # 조건에 맞는 게임이 shortlist보다 적을 때
 
-        r = S[:, top].argsort(1).argsort(1) / (len(top) - 1)
+        r = S[:, top].argsort(1).argsort(1) / max(len(top) - 1, 1)
         s = r.mean(0) - lam * np.maximum(0, tau - r.min(0))
         return self.cand_ids[top[np.argsort(-s, kind="stable")[:k]]]
