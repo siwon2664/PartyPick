@@ -67,25 +67,42 @@ class Reranker:
         top = sorted(zip(weights, apps), reverse=True)[:n]
         return ", ".join(self.games.loc[a, "name"] for w, a in top if w > 0 and a in self.games.index)
 
-    def rerank(self, members, candidates, k: int = 10):
-        """members: [(apps, weights)], candidates: 점수 순 app_id 목록. → [(app_id, 이유)] k개"""
+    def rerank(self, members, candidates, k: int = 10, mode: str = "free"):
+        """members: [(apps, weights)], candidates: 점수 순 app_id 목록. → [(app_id, 이유)] k개
+
+        mode
+          free   : 후보 20개 중 LLM이 자유롭게 10개를 고르고 순서를 정한다
+          keep   : 점수 순서를 기본으로 두고, 확실히 안 맞는 게임만 빼거나 순서를 바꾼다
+          reason : 순서는 점수 그대로(상위 k개), LLM은 이유만 쓴다
+        """
         people = "\n".join(f"- 그룹원 {i + 1}: {self._favorites(a, w)}" for i, (a, w) in enumerate(members))
-        cands = "\n".join(self._game_line(a) for a in candidates)
-        prompt = (f"그룹원별로 다른 사람보다 오래 플레이한 게임이에요.\n{people}\n\n"
-                  f"후보 게임 [app_id] 이름 | 태그 | 인원 | 설명:\n{cands}\n\n"
-                  f"그룹원 {len(members)}명이 함께 즐길 게임 {k}개를 잘 맞는 순서로 골라 주세요. "
-                  f"이유는 한국어 한 문장으로, 그룹원 취향과 연결해서 써 주세요.\n"
-                  'JSON 형식: {"picks": [{"app_id": 123, "reason": "..."}]}')
+        head = f"그룹원별로 다른 사람보다 오래 플레이한 게임이에요.\n{people}\n\n"
+        fmt = 'JSON 형식: {"picks": [{"app_id": 123, "reason": "..."}]}'
+        why = "이유는 한국어 한 문장으로, 그룹원 취향과 연결해서 써 주세요.\n"
+        if mode == "free":
+            cands = "\n".join(self._game_line(a) for a in candidates)
+            ask = f"그룹원 {len(members)}명이 함께 즐길 게임 {k}개를 잘 맞는 순서로 골라 주세요. "
+        elif mode == "keep":
+            # 순위를 줄 앞에 두면 LLM이 app_id 대신 순위 숫자를 돌려줘서 줄 끝에 둔다
+            cands = "\n".join(f"{self._game_line(a)} | 점수 {i + 1}위" for i, a in enumerate(candidates))
+            ask = (f"후보는 그룹원들의 플레이 기록으로 계산한 추천 점수 순서예요. 이 순서는 대체로 정확하니 기본으로 따르고, "
+                   f"인원·장르·분위기가 이 그룹에 확실히 안 맞는 게임이 있을 때만 빼거나 뒤로 미뤄서 {k}개를 골라 주세요. "
+                   f"잘 모르는 게임이라는 이유로 빼지는 마세요. ")
+        else:
+            candidates = list(candidates)[:k]
+            cands = "\n".join(self._game_line(a) for a in candidates)
+            ask = f"아래 {k}개 게임은 이미 이 순서로 추천됐어요. 순서는 바꾸지 말고 게임마다 이 그룹에 추천하는 이유를 써 주세요. "
+        prompt = f"{head}후보 게임 [app_id] 이름 | 태그 | 인원 | 설명:\n{cands}\n\n{ask}{why}{fmt}"
         out = json.loads(chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]))
 
-        allowed, picks = set(candidates), []
+        reasons = {}
         for p in out.get("picks", []):
-            a = int(p.get("app_id", -1))
-            if a in allowed and a not in {x for x, _ in picks}:
-                picks.append((a, p.get("reason", "")))
-        for a in candidates:                     # 덜 고르거나 후보 밖을 고르면 점수 순으로 채움
-            if len(picks) >= k:
-                break
-            if a not in {x for x, _ in picks}:
-                picks.append((a, ""))
-        return picks[:k]
+            try:
+                reasons.setdefault(int(p["app_id"]), p.get("reason", ""))
+            except (KeyError, TypeError, ValueError):
+                pass
+        if mode == "reason":
+            return [(a, reasons.get(a, "")) for a in candidates]
+        picks = [a for a in reasons if a in set(candidates)]
+        picks += [a for a in candidates if a not in picks]   # 덜 고르거나 후보 밖을 고르면 점수 순으로 채움
+        return [(a, reasons.get(a, "")) for a in picks[:k]]
