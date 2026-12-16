@@ -2,14 +2,17 @@
 
     python reco/evaluate.py                  # 조정용(tune) 그룹
     python reco/evaluate.py --split test     # 최종 점수. 값을 다 정한 뒤 한 번만
+    python reco/evaluate.py --llm 100        # 그룹 100개만 뽑아 점수+LLM까지 비교 (LLM 호출 비용 때문)
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from methods import DATA, Recommender
+from llm import Reranker
 
 K = 10
 
@@ -39,21 +42,31 @@ def main():
     ap.add_argument("--alpha", type=float, default=1.5)  # tune에서 0~4 중 고름
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--tau", type=float, default=0.5)
+    ap.add_argument("--llm", type=int, default=0, help="이 수만큼 그룹을 뽑아 점수+LLM도 평가 (pick마다 절반)")
     a = ap.parse_args()
 
     groups = pd.read_parquet(DATA / "eval/groups.parquet").query("split == @a.split")
+    if a.llm:
+        groups = groups.groupby("pick", group_keys=False).sample(a.llm // 2, random_state=0)
     inputs = member_inputs(set().union(*groups.members.map(set)))
     rec = Recommender()
 
-    rows = []
-    for g in groups.itertuples():
+    reranker = Reranker() if a.llm else None
+
+    def run(g):
         members = [inputs[u] for u in g.members]
         owned = set().union(*(m[0] for m in members))
-        truth = set(g.truth)
-        for name, out in (("인기순", rec.popularity(owned)),
-                          ("점수", rec.party(members, a.alpha, a.lam, a.tau))):
-            rows.append({"pick": g.pick, "size": g.size, "method": name,
-                         "ndcg": ndcg(list(out), truth), "hit": bool(truth & set(out))})
+        top20 = list(rec.party(members, a.alpha, a.lam, a.tau, k=20))
+        outs = {"인기순": rec.popularity(owned), "점수": top20[:10]}
+        if reranker:
+            outs["점수+LLM"] = [x for x, _ in reranker.rerank(members, top20)]
+            outs["(점수 상위20 안 정답)"] = top20      # LLM이 아무리 잘 골라도 넘을 수 없는 Hit 상한
+        return [{"pick": g.pick, "size": g.size, "method": name,
+                 "ndcg": ndcg(list(out), set(g.truth)), "hit": bool(set(g.truth) & set(out))}
+                for name, out in outs.items()]
+
+    with ThreadPoolExecutor(8 if a.llm else 1) as ex:
+        rows = [r for rs in ex.map(run, groups.itertuples()) for r in rs]
 
     r = pd.DataFrame(rows)
     print(f"split={a.split}  alpha={a.alpha} lam={a.lam} tau={a.tau}  그룹 {len(groups)}개\n")
