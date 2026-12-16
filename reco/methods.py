@@ -102,6 +102,24 @@ class Recommender:
         profile /= max(np.linalg.norm(profile), 1e-9)
         return self.cand_tags @ profile + alpha * self.pop
 
+    def solo_extras(self, apps, weights, ids, allowed=None, alpha=1.5, k=5):
+        """개인 추천 화면용 → (ids 각각의 '상위 몇 %', 덜 해본 보유 게임 ids).
+
+        상위 %: 조건 필터 전 전체 후보 중 내 점수 등수. 덜 해본: 보유 후보 중 그 게임 보유자 중앙값보다
+        덜 한 게임(weight < 0.5)을 점수순으로. 1명이면 party() 순서가 이 점수 순서와 같다.
+        """
+        s = self.user_score(apps, weights, alpha)
+        rank = (-s).argsort(kind="stable").argsort()        # 0 = 1등
+        pos = pd.Series(np.arange(len(s)), index=self.cand_ids)
+        pct = (rank[pos[list(ids)].to_numpy()] + 1) / len(s)
+
+        less = np.isin(self.cand_ids, [a for a, w in zip(apps, weights) if w < 0.5])
+        if allowed is not None:
+            less &= allowed
+        t = np.where(less, s, -np.inf)
+        top = np.argsort(-t, kind="stable")[:k]
+        return pct, self.cand_ids[top[np.isfinite(t[top])]]
+
     def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
               allowed: np.ndarray | None = None) -> np.ndarray:
         """members: [(apps, weights), ...], allowed: 조건 필터 결과 (None이면 전부 허용)

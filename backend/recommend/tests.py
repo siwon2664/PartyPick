@@ -32,6 +32,18 @@ class PartyTest(SimpleTestCase):
         self.assertEqual([m["status"] for m in r.json()["members"]], ["private", "playtime_hidden"])
         self.assertEqual(len(r.json()["games"]), 5)
 
+    def test_solo(self):
+        me = {"owned": [{"app_id": 730, "playtime_forever": 60000}, {"app_id": 570, "playtime_forever": 30},
+                        {"app_id": 892970, "playtime_forever": 0}]}
+        d = post(self.client, {"members": [me], "reasons": False}).json()
+        pct = [g["top_pct"] for g in d["games"]]
+        self.assertEqual(pct, sorted(pct))                                    # 1명이면 점수 순서 그대로
+        self.assertTrue(0 < pct[0] <= pct[-1] <= 100)
+        self.assertGreaterEqual(d["games"][0]["rank"], 1)
+        self.assertEqual({g["app_id"] for g in d["backlog"]}, {570, 892970})  # 많이 한 730은 빠진다
+        two = post(self.client, {"members": [me, me], "reasons": False}).json()
+        self.assertNotIn("backlog", two)
+
     def test_bad_request(self):
         self.assertEqual(post(self.client, {"members": []}).status_code, 400)
         self.assertEqual(post(self.client, {"members": [{"owned": []}], "k": 99}).status_code, 400)

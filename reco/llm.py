@@ -21,6 +21,7 @@ MODEL = os.environ.get("LLM_MODEL", "gpt-4.1-mini")
 CACHE = DATA / "cache/llm"
 SYSTEM = ("너는 친구들이 함께 할 스팀 멀티플레이 게임을 골라 주는 추천가다. "
           "그룹원 모두가 즐길 수 있는지를 가장 중요하게 본다. 반드시 주어진 후보 안에서만 고른다.")
+SOLO_SYSTEM = "너는 한 사용자의 플레이 기록을 보고 스팀 게임을 골라 주는 추천가다. 반드시 주어진 후보 안에서만 고른다."
 
 
 def chat(messages) -> str:
@@ -86,7 +87,12 @@ class Reranker:
             cands = "\n".join(self._game_line(a) for a in candidates)
             ask = f"아래 {k}개 게임은 이미 이 순서로 추천됐어요. 순서는 바꾸지 말고 게임마다 이 그룹에 추천하는 이유를 써 주세요. "
         prompt = f"{head}후보 게임 [app_id] 이름 | 태그 | 인원 | 설명:\n{cands}\n\n{ask}{why}{fmt}"
-        out = json.loads(chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]))
+        system = SYSTEM
+        if len(members) == 1:     # 개인 추천: 파티용 문구를 사용자 기준으로 바꾼다 (파티 프롬프트·캐시는 그대로)
+            system = SOLO_SYSTEM
+            prompt = (prompt.replace("그룹원별로 다른 사람보다", "다른 보유자보다").replace("그룹원 1", "사용자")
+                      .replace("그룹원", "사용자").replace("이 그룹", "이 사용자"))
+        out = json.loads(chat([{"role": "system", "content": system}, {"role": "user", "content": prompt}]))
 
         reasons = {}
         for p in out.get("picks", []):
