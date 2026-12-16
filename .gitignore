@@ -9,3 +9,6 @@ data/
 # 파이썬
 .venv/
 __pycache__/
+
+# 로컬 DB
+*.sqlite3
