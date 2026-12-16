@@ -41,20 +41,29 @@ class Recommender:
         s = np.where(self._not_owned(owned_apps), self.pop, -np.inf)
         return self.cand_ids[np.argsort(-s, kind="stable")[:k]]
 
-    def user_rank(self, apps, weights, alpha: float) -> np.ndarray:
-        """후보 게임마다 이 사용자 안에서의 순위 백분위 (1 = 가장 잘 맞음)."""
+    def user_score(self, apps, weights, alpha: float) -> np.ndarray:
+        """후보 게임마다 이 사용자와 맞는 정도 (태그 코사인 + α·인기)."""
         r = self.row.reindex(apps)
         ok = r.notna().to_numpy()
         profile = sparse.csr_matrix(np.asarray(weights)[ok]) @ self.tags[r[ok].astype(int)]
         profile = profile.toarray().ravel()
         profile /= max(np.linalg.norm(profile), 1e-9)
-        score = self.cand_tags @ profile + alpha * self.pop       # 태그 코사인 + 인기
-        return score.argsort().argsort() / (len(score) - 1)
+        return self.cand_tags @ profile + alpha * self.pop
 
-    def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10) -> np.ndarray:
-        """members: [(apps, weights), ...]. 점수 = 평균 순위 − λ·max(0, τ − 최저 순위)."""
-        R = np.stack([self.user_rank(a, w, alpha) for a, w in members])
-        s = R.mean(0) - lam * np.maximum(0, tau - R.min(0))
+    def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200) -> np.ndarray:
+        """members: [(apps, weights), ...]
+
+        1. 사람마다 후보 전체에서의 순위 백분위 → 평균이 높은 상위 shortlist개만 남긴다 (보유 게임 제외)
+        2. 남은 게임 안에서 사람마다 순위를 다시 매긴다 (0 = 이 중 제일 싫음, 1 = 제일 좋음)
+        3. 점수 = 평균 순위 − λ·max(0, τ − 최저 순위). τ보다 낮게 본 사람이 있으면 감점
+        2.4만 개 전체 백분위로는 알려진 게임이 누구에게나 0.98 이상이라 감점이 걸리지 않아서 2를 둔다.
+        """
+        S = np.stack([self.user_score(a, w, alpha) for a, w in members])
+        R = S.argsort(1).argsort(1) / (S.shape[1] - 1)
         owned = set().union(*(a for a, _ in members))
-        s = np.where(self._not_owned(owned), s, -np.inf)
-        return self.cand_ids[np.argsort(-s, kind="stable")[:k]]
+        mean = np.where(self._not_owned(owned), R.mean(0), -np.inf)
+        top = np.argsort(-mean, kind="stable")[:shortlist]
+
+        r = S[:, top].argsort(1).argsort(1) / (len(top) - 1)
+        s = r.mean(0) - lam * np.maximum(0, tau - r.min(0))
+        return self.cand_ids[top[np.argsort(-s, kind="stable")[:k]]]
