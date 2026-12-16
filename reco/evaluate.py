@@ -1,0 +1,69 @@
+"""평가셋으로 추천 방식 비교 (NDCG@10, Hit@10).
+
+    python reco/evaluate.py                  # 조정용(tune) 그룹
+    python reco/evaluate.py --split test     # 최종 점수. 값을 다 정한 뒤 한 번만
+"""
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from methods import DATA, Recommender
+
+K = 10
+
+
+def ndcg(rec, truth, k: int = K) -> float:
+    dcg = sum(1 / np.log2(i + 2) for i, a in enumerate(rec[:k]) if a in truth)
+    idcg = sum(1 / np.log2(i + 2) for i in range(min(len(truth), k)))
+    return dcg / idcg
+
+
+def member_inputs(members: set) -> dict:
+    """사용자별 추천 입력 = 보유 게임에서 숨긴 게임을 뺀 것. weight = 게임 안 플탐 백분위."""
+    own = pd.read_parquet(DATA / "02_owned_internal/owned_games.parquet",
+                          columns=["user_hash", "app_id", "playtime_forever", "playtime_known"])
+    own = own[own.playtime_known]
+    own["w"] = own.groupby("app_id").playtime_forever.rank(pct=True).where(own.playtime_forever > 0, 0.0)
+    own = own[own.user_hash.isin(members)]
+    held = pd.read_parquet(DATA / "eval/heldout.parquet")
+    own = own.merge(held.assign(h=True), how="left", on=["user_hash", "app_id"])
+    own = own[own.h.isna()]
+    return {u: (d.app_id.to_numpy(), d.w.to_numpy()) for u, d in own.groupby("user_hash")}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--split", default="tune", choices=["tune", "test"])
+    ap.add_argument("--alpha", type=float, default=1.5)  # tune에서 0~4 중 고름
+    ap.add_argument("--lam", type=float, default=1.0)
+    ap.add_argument("--tau", type=float, default=0.5)
+    a = ap.parse_args()
+
+    groups = pd.read_parquet(DATA / "eval/groups.parquet").query("split == @a.split")
+    inputs = member_inputs(set().union(*groups.members.map(set)))
+    rec = Recommender()
+
+    rows = []
+    for g in groups.itertuples():
+        members = [inputs[u] for u in g.members]
+        owned = set().union(*(m[0] for m in members))
+        truth = set(g.truth)
+        for name, out in (("인기순", rec.popularity(owned)),
+                          ("점수", rec.party(members, a.alpha, a.lam, a.tau))):
+            rows.append({"pick": g.pick, "size": g.size, "method": name,
+                         "ndcg": ndcg(list(out), truth), "hit": bool(truth & set(out))})
+
+    r = pd.DataFrame(rows)
+    print(f"split={a.split}  alpha={a.alpha} lam={a.lam} tau={a.tau}  그룹 {len(groups)}개\n")
+    print(r.pivot_table(index="method", columns="pick", values=["ndcg", "hit"]).round(4))
+    print()
+    print(r.pivot_table(index=["pick", "size"], columns="method", values="ndcg").round(4))
+
+
+if __name__ == "__main__":
+    assert ndcg([1, 2, 3], {1}) == 1.0
+    assert abs(ndcg([9, 1], {1}) - 1 / np.log2(3)) < 1e-12
+    assert ndcg([9, 8], {1}) == 0.0
+    main()
