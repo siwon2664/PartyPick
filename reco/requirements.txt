@@ -1,0 +1,5 @@
+# A: game docs, evaluation, SVD + HGB experiment (Python 3.12+)
+pandas==2.3.3
+pyarrow==23.0.0
+scipy
+scikit-learn==1.7.2

@@ -1,14 +1,31 @@
-# 데이터: 팀 공유본(1GB, _internal 포함)과 그로부터 만든 파일은 저장소에 올리지 않음
-data/
-*.parquet
-
 # 비밀값
 .env
-.salt
+.env.*
+
+# 수집 데이터와 해시 salt (재배포 금지)
+/data/
+**/.salt
+*.parquet
+**/.calls_today.json
+
+# 로컬 DB (Django 개발용 SQLite)
+*.sqlite3
 
 # 파이썬
-.venv/
 __pycache__/
+*.pyc
+.venv/
 
-# 로컬 DB
-*.sqlite3
+# 과제 명세 (대외비)
+16-F-1-12.pdf
+
+# .env.example은 이름만 있어서 올린다
+!.env.example
+
+# Vue
+node_modules/
+dist/
+
+# 실행 결과
+*.log
+.claude/settings.local.json
