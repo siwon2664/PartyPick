@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from reco.methods import DATA, Recommender
+from reco.methods import ALPHA, DATA, Recommender
 from reco.llm import Reranker
 
 K = 10
@@ -39,7 +39,7 @@ def member_inputs(members: set) -> dict:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="valid", choices=["valid", "test"])
-    ap.add_argument("--alpha", type=float, default=1.5)  # valid에서 0~4 중 고름
+    ap.add_argument("--alpha", type=float, default=ALPHA)
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--tau", type=float, default=0.5)
     ap.add_argument("--llm", type=int, default=0, help="이 수만큼 그룹을 뽑아 점수+LLM도 평가 (pick마다 절반)")
