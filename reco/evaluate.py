@@ -1,6 +1,6 @@
 """평가셋으로 추천 방식 비교 (NDCG@10, Hit@10).
 
-    python -m reco.evaluate                  # 조정용(tune) 그룹
+    python -m reco.evaluate                  # 조정용(valid) 그룹
     python -m reco.evaluate --split test     # 최종 점수. 값을 다 정한 뒤 한 번만
     python -m reco.evaluate --llm 100        # 그룹 100개만 뽑아 점수+LLM까지 비교 (LLM 호출 비용 때문)
 """
@@ -38,8 +38,8 @@ def member_inputs(members: set) -> dict:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", default="tune", choices=["tune", "test"])
-    ap.add_argument("--alpha", type=float, default=1.5)  # tune에서 0~4 중 고름
+    ap.add_argument("--split", default="valid", choices=["valid", "test"])
+    ap.add_argument("--alpha", type=float, default=1.5)  # valid에서 0~4 중 고름
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--tau", type=float, default=0.5)
     ap.add_argument("--llm", type=int, default=0, help="이 수만큼 그룹을 뽑아 점수+LLM도 평가 (pick마다 절반)")

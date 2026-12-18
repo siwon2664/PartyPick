@@ -1,0 +1,299 @@
+# 파티픽 실행 환경. 저장소 최상위에서 실행하고, 값은 같은 폴더의 .env에서 읽는다.
+#
+#   docker compose up -d --build                        항상 켜는 것 (Kafka, Flink, Elasticsearch, PostgreSQL)
+#   docker compose --profile kibana up -d               대시보드 (Kibana)
+#   docker compose --profile batch up -d --build        배치 (HDFS, Spark, Airflow)
+#   docker compose up -d postgres elasticsearch         A 컴퓨터에서 혼자 개발할 때
+#
+# 포트는 모두 127.0.0.1에만 연다. Elasticsearch와 Kafka에 비밀번호가 없으므로 0.0.0.0으로 바꾸지 않는다.
+# A 컴퓨터에서는 Tailscale로 들어온다 (docs/인수인계_B_박상범.md의 "A 컴퓨터와 잇기").
+# 설정 검사는 `docker compose config -q`로 한다. -q를 빼면 .env의 키가 화면에 나온다.
+
+name: partypick-final
+
+x-flink: &flink
+  build: ./infra/flink
+  image: partypick-final-flink:2.2.1
+  volumes:
+    - ./streaming:/opt/flink/streaming
+    - flink_checkpoints:/opt/flink/checkpoints
+  restart: unless-stopped
+
+# 컨테이너 안에서 쓰는 주소. .env의 127.0.0.1 값을 덮어쓴다.
+x-inner-hosts: &inner-hosts
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  ES_URL: http://elasticsearch:9200
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-partypick}
+  POSTGRES_USER: ${POSTGRES_USER:-partypick}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 채우세요}
+
+x-spark: &spark
+  build: ./infra/spark
+  image: partypick-final-spark:3.5.4
+  profiles: [batch]
+  volumes:
+    - ./batch:/opt/partypick/batch:ro
+    - ./data:/opt/partypick/data:ro
+  restart: unless-stopped
+
+x-airflow: &airflow
+  build: ./infra/airflow
+  image: partypick-final-airflow:2.10.5
+  profiles: [batch]
+  env_file: .env
+  environment:
+    <<: *inner-hosts
+    HDFS_URL: hdfs://namenode:8020
+    WEBHDFS_URL: http://namenode:9870
+    SPARK_MASTER_URL: spark://spark-master:7077
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-partypick}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Seoul
+    AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: Asia/Seoul
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-}
+    AIRFLOW__WEBSERVER__WORKERS: "2"
+    AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "30"
+    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "spark://spark-master", "port": 7077, "extra": {"deploy-mode": "client"}}'
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./batch:/opt/partypick/batch:ro
+    - ./data:/opt/partypick/data:ro
+    - airflow_logs:/opt/airflow/logs
+
+services:
+  # ---------------------------------------------------------------- 항상 켜는 것
+  postgres:
+    image: postgres:16
+    ports: ["127.0.0.1:5432:5432"]
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-partypick}
+      POSTGRES_USER: ${POSTGRES_USER:-partypick}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 채우세요}
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
+    restart: unless-stopped
+
+  elasticsearch:
+    build: ./infra/elasticsearch      # 한국어 형태소 분석기(nori)를 넣은 이미지
+    image: partypick-final-elasticsearch:8.17.1
+    ports: ["127.0.0.1:9200:9200"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
+    volumes: ["es_data:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    mem_limit: 2g
+    restart: unless-stopped
+
+  kibana:
+    image: kibana:8.17.1
+    profiles: [kibana]
+    ports: ["127.0.0.1:5601:5601"]
+    environment:
+      ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+    mem_limit: 1g
+    restart: unless-stopped
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.9.10
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_HEAP_OPTS: -Xmx256m
+    volumes: ["zookeeper_data:/var/lib/zookeeper/data", "zookeeper_log:/var/lib/zookeeper/log"]
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # 접속 주소가 셋이다. 컨테이너는 kafka:29092, B 컴퓨터는 127.0.0.1:9092, A 컴퓨터는 <B의 Tailscale 이름>:9094.
+  # Kafka는 처음 접속한 뒤 "이 주소로 다시 오라"고 알려 주므로, A가 쓰는 주소를 따로 둬야 한다.
+  kafka:
+    image: confluentinc/cp-kafka:7.9.10
+    ports: ["127.0.0.1:9092:9092", "127.0.0.1:9094:9094"]
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: INNER://0.0.0.0:29092,LOCAL://0.0.0.0:9092,REMOTE://0.0.0.0:9094
+      KAFKA_ADVERTISED_LISTENERS: INNER://kafka:29092,LOCAL://127.0.0.1:9092,REMOTE://${B_TAILNET_HOST:-127.0.0.1}:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INNER:PLAINTEXT,LOCAL:PLAINTEXT,REMOTE:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INNER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 168      # 7일 (README 3.3)
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    volumes: ["kafka_data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka:29092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+    depends_on: [zookeeper]
+    mem_limit: 1g
+    restart: unless-stopped
+
+  # 토픽 8개를 만들고 끝난다 (계약 ①). 이미 있으면 그대로 둔다.
+  kafka-init:
+    image: confluentinc/cp-kafka:7.9.10
+    depends_on:
+      kafka: { condition: service_healthy }
+    command:
+      - sh
+      - -c
+      - |
+        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats; do
+          kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+        kafka-topics --bootstrap-server kafka:29092 --list
+    restart: "no"
+
+  flink-jobmanager:
+    <<: *flink
+    command: jobmanager
+    ports: ["127.0.0.1:8081:8081"]
+    environment:
+      <<: *inner-hosts
+      FLINK_PROPERTIES: &flink-properties |
+        jobmanager.rpc.address: flink-jobmanager
+        jobmanager.memory.process.size: 1024m
+        taskmanager.memory.process.size: 2560m
+        taskmanager.memory.task.off-heap.size: 256m
+        taskmanager.numberOfTaskSlots: 6
+        state.backend.type: hashmap
+        execution.checkpointing.interval: 60 s
+        execution.checkpointing.mode: EXACTLY_ONCE
+        execution.checkpointing.dir: file:///opt/flink/checkpoints
+        execution.checkpointing.externalized-checkpoint-retention: RETAIN_ON_CANCELLATION
+        execution.checkpointing.num-retained: 3
+        restart-strategy.type: fixed-delay
+        restart-strategy.fixed-delay.attempts: 10
+        restart-strategy.fixed-delay.delay: 10 s
+    mem_limit: 1200m
+
+  flink-taskmanager:
+    <<: *flink
+    command: taskmanager
+    environment:
+      <<: *inner-hosts
+      FLINK_PROPERTIES: *flink-properties
+    depends_on: [flink-jobmanager]
+    mem_limit: 2800m
+
+  # ---------------------------------------------------------------- 배치 (--profile batch)
+  # HDFS는 Docker 안에서만 쓴다. 컨테이너 주소: hdfs://namenode:8020
+  namenode:
+    image: apache/hadoop:3.4.1
+    profiles: [batch]
+    hostname: namenode
+    command: ["hdfs", "namenode"]
+    ports: ["127.0.0.1:9870:9870"]
+    environment: &hdfs-env
+      CORE-SITE.XML_fs.defaultFS: hdfs://namenode:8020
+      HDFS-SITE.XML_dfs.replication: "1"
+      HDFS-SITE.XML_dfs.permissions.enabled: "false"
+      HDFS-SITE.XML_dfs.namenode.name.dir: /data/nn
+      HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
+      HADOOP_HEAPSIZE_MAX: 512m
+      ENSURE_NAMENODE_DIR: /data/nn       # 이 폴더가 없을 때만 처음 한 번 포맷한다
+    volumes: ["namenode_data:/data"]
+    mem_limit: 768m
+    restart: unless-stopped
+
+  datanode:
+    image: apache/hadoop:3.4.1
+    profiles: [batch]
+    hostname: datanode
+    command: ["hdfs", "datanode"]
+    environment:
+      CORE-SITE.XML_fs.defaultFS: hdfs://namenode:8020
+      HDFS-SITE.XML_dfs.replication: "1"
+      HDFS-SITE.XML_dfs.permissions.enabled: "false"
+      HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
+      HADOOP_HEAPSIZE_MAX: 512m
+    volumes: ["datanode_data:/data"]
+    depends_on: [namenode]
+    mem_limit: 768m
+    restart: unless-stopped
+
+  spark-master:
+    <<: *spark
+    hostname: spark-master
+    command: spark-class org.apache.spark.deploy.master.Master --host spark-master --port 7077 --webui-port 8080
+    ports: ["127.0.0.1:8083:8080"]
+    mem_limit: 768m
+
+  spark-worker:
+    <<: *spark
+    hostname: spark-worker
+    command: spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077 --cores 2 --memory 2g --webui-port 8081
+    depends_on: [spark-master]
+    mem_limit: 2500m
+
+  airflow-init:
+    <<: *airflow
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        python - <<'PY'
+        import os, psycopg2
+        conn = psycopg2.connect(host="postgres", port=5432, dbname=os.environ["POSTGRES_DB"],
+                                user=os.environ["POSTGRES_USER"], password=os.environ["POSTGRES_PASSWORD"])
+        conn.autocommit = True
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_database WHERE datname = 'airflow'")
+            if not cur.fetchone():
+                cur.execute("CREATE DATABASE airflow")
+        PY
+        airflow db migrate
+        airflow users create --role Admin --username "$${AIRFLOW_ADMIN_USER}" --password "$${AIRFLOW_ADMIN_PASSWORD}" \
+          --firstname admin --lastname partypick --email admin@example.com || true
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow
+    command: webserver
+    ports: ["127.0.0.1:8082:8080"]
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    mem_limit: 1500m
+    restart: unless-stopped
+
+  # 작업이 이 컨테이너에서 돈다 (spark-submit 드라이버 포함). Spark가 다시 접속하므로 hostname을 고정한다.
+  airflow-scheduler:
+    <<: *airflow
+    hostname: airflow-scheduler
+    command: scheduler
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+      spark-master: { condition: service_started }
+    mem_limit: 2500m
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  es_data:
+  zookeeper_data:
+  zookeeper_log:
+  kafka_data:
+  flink_checkpoints:
+  namenode_data:
+  datanode_data:
+  airflow_logs:

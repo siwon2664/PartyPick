@@ -1,0 +1,8 @@
+# B: collectors and loaders (Python 3.12+)
+requests==2.32.5
+python-dotenv==1.0.1
+kafka-python==2.0.4
+psycopg2-binary==2.9.10
+elasticsearch==8.17.1
+pandas==2.3.3
+pyarrow==23.0.0
