@@ -10,6 +10,7 @@ import pandas as pd
 from scipy import sparse
 
 DATA = Path(__file__).resolve().parents[1] / "data"
+ALPHA = 2.0     # 인기 가중치. valid(12/18 평가셋)에서 0.5~6 중 골랐다: 1.5보다 game·user 둘 다 좋고, 3 이상은 인기 게임 쪽으로 쏠림
 
 
 class Recommender:
@@ -102,7 +103,7 @@ class Recommender:
         profile /= max(np.linalg.norm(profile), 1e-9)
         return self.cand_tags @ profile + alpha * self.pop
 
-    def solo_extras(self, apps, weights, ids, allowed=None, alpha=1.5, k=5):
+    def solo_extras(self, apps, weights, ids, allowed=None, alpha=ALPHA, k=5):
         """개인 추천 화면용 → (ids 각각의 '상위 몇 %', 덜 해본 보유 게임 ids).
 
         상위 %: 조건 필터 전 전체 후보 중 내 점수 등수. 덜 해본: 보유 후보 중 그 게임 보유자 중앙값보다
@@ -120,7 +121,7 @@ class Recommender:
         top = np.argsort(-t, kind="stable")[:k]
         return pct, self.cand_ids[top[np.isfinite(t[top])]]
 
-    def party(self, members, alpha=1.5, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
+    def party(self, members, alpha=ALPHA, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
               allowed: np.ndarray | None = None) -> np.ndarray:
         """members: [(apps, weights), ...], allowed: 조건 필터 결과 (None이면 전부 허용)
 
