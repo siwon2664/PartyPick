@@ -1,0 +1,22 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": false,
+    "_meta": {
+      "contract": "README 3.4 알림, 3.6. 별칭 alerts로만 접근. B (Flink 작업 prices → game_stats_loader)가 씀. 문서 ID app_id-type-한국날짜. 7일 지나면 지움",
+      "meaning": "type sale_start = 지난 시간 할인 0 → 이번 할인 > 0, value = 할인율 (0~1). 더한 항목: price_krw, initial_krw, discount_end_at (12/19)"
+    },
+    "properties": {
+      "app_id": { "type": "integer" },
+      "type": { "type": "keyword" },
+      "value": { "type": "float" },
+      "detected_at": { "type": "date" },
+      "price_krw": { "type": "integer" },
+      "initial_krw": { "type": "integer" },
+      "discount_end_at": { "type": "date" }
+    }
+  }
+}
