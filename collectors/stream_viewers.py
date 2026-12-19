@@ -17,9 +17,9 @@ from datetime import datetime
 
 import requests
 
-from collectors.common import (LIVE, UTC, FetchError, append_jsonl, iso_utc, kst_naive_to_utc, load_env, log,
-                               next_tick, partition_path, request_json, safe_error, setup_logging, to_int, to_str,
-                               write_collection_log)
+from collectors import common
+from collectors.common import (UTC, FetchError, kst_naive_to_utc, load_env, log, loop, request_json, run_forever,
+                               safe_error, setup_logging, single_instance, to_int, to_str)
 
 EVERY_SEC = 300
 TWITCH_MAX = 1000          # 시청자 많은 순 상위 약 1,000개 (README 4.5의 하루 30만 건과 맞춤)
@@ -173,53 +173,8 @@ class Soop:
 # ---------- 한 바퀴 ----------
 
 def run_cycle(fetcher, polled_at):
-    """받은 만큼 저장하고 수집 기록을 남긴다. 중간에 실패하면 partial, 하나도 못 받으면 fail."""
-    source = f"stream_viewers/{fetcher.name}"
-    stamp = iso_utc(polled_at)
-    started = time.monotonic()
-    collected, error = [], None
-    try:
-        fetcher.fetch(stamp, collected)  # 중간에 실패해도 그때까지 받은 줄은 collected에 남는다
-    except Exception as e:  # 한 곳이 실패해도 다른 곳과 다음 바퀴는 계속 돈다
-        error = safe_error(e)
-    rows = dedupe(collected)
-    append_jsonl(partition_path(source, polled_at), rows)
-    status = "ok" if error is None and rows else ("partial" if rows else "fail")
-    write_collection_log(source, polled_at, status, len(rows))
-    log.info("%s %s %s %d줄 %.1f초%s", fetcher.name, stamp, status, len(rows), time.monotonic() - started,
-             f" ({error})" if error else "")
-    return status, rows
-
-
-def loop(fetcher, stop):
-    """5분 배수 시각마다 한 바퀴. 늦어서 지난 시각은 건너뛰고 다음 배수를 기다린다."""
-    while not stop.is_set():
-        tick = next_tick(datetime.now(UTC), EVERY_SEC)
-        if stop.wait(max(0.0, (tick - datetime.now(UTC)).total_seconds())):
-            break
-        try:
-            run_cycle(fetcher, tick)
-        except Exception as e:  # 저장 실패 등. 멈추지 않고 다음 바퀴로
-            log.error("%s %s 바퀴 오류: %s", fetcher.name, iso_utc(tick), safe_error(e))
-
-
-def single_instance():
-    """같은 수집기가 두 번 켜지면 줄이 두 배가 된다. 잠금 파일로 막는다 (Windows)."""
-    LIVE.mkdir(parents=True, exist_ok=True)
-    f = open(LIVE / "stream_viewers.lock", "a+")
-    try:
-        import msvcrt
-        f.seek(0)
-        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-    except ImportError:
-        import fcntl
-        try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return None
-    except OSError:
-        return None
-    return f
+    """한 플랫폼 한 바퀴. 같은 방송이 두 번 나오면 처음 것만 남긴다."""
+    return common.run_cycle(f"stream_viewers/{fetcher.name}", polled_at, fetcher.fetch, clean=dedupe)
 
 
 def main(argv=None):
@@ -241,21 +196,15 @@ def main(argv=None):
             t.join()
         return 0
 
-    lock = single_instance()
+    lock = single_instance("stream_viewers")
     if lock is None:
         log.info("이미 켜져 있어 끝낸다")
         return 0
     log.info("방송 수집기 시작: %s, %d초마다", ", ".join(f.name for f in fetchers), EVERY_SEC)
     stop = threading.Event()
-    threads = [threading.Thread(target=loop, args=(f, stop), name=f.name, daemon=True) for f in fetchers]
-    for t in threads:
-        t.start()
-    try:
-        while any(t.is_alive() for t in threads):
-            time.sleep(1)
-    except KeyboardInterrupt:
-        stop.set()
-        log.info("멈춤")
+    threads = [threading.Thread(target=loop, args=(f.name, EVERY_SEC, lambda t, f=f: run_cycle(f, t), stop),
+                                name=f.name, daemon=True) for f in fetchers]
+    run_forever(threads, stop)
     return 0
 
 

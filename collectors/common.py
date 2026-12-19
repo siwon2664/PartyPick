@@ -63,10 +63,10 @@ def kst_naive_to_utc(text):
         return None
 
 
-def next_tick(now, every_sec):
-    """now 다음에 오는 every_sec 배수 시각 (UTC 기준)."""
-    ts = int(now.timestamp())
-    return datetime.fromtimestamp((ts // every_sec + 1) * every_sec, UTC)
+def next_tick(now, every_sec, offset_sec=0):
+    """now 다음에 오는 (every_sec 배수 + offset_sec) 시각 (UTC 기준). 매일 05:00 KST = (86400, 72000)."""
+    ts = int(now.timestamp()) - offset_sec
+    return datetime.fromtimestamp((ts // every_sec + 1) * every_sec + offset_sec, UTC)
 
 
 def to_int(value):
@@ -162,3 +162,70 @@ def append_jsonl(path, rows):
 def write_collection_log(source, polled_at, status, row_count):
     append_jsonl(LIVE / "collection_log.jsonl",
                  [{"source": source, "polled_at": iso_utc(polled_at), "status": status, "row_count": row_count}])
+
+
+# ---------- 한 바퀴와 반복 ----------
+
+def run_cycle(source, polled_at, fetch, clean=None, raw_source=None):
+    """fetch(polled_at 문자열, rows)가 rows에 줄을 채운다. 받은 만큼 저장하고 수집 기록을 남긴다.
+
+    fetch가 중간에 실패해도 그때까지 받은 줄은 남긴다 → partial. 하나도 못 받으면 fail.
+    raw_source: 파일을 둘 곳이 source와 다를 때 (동접은 단계별 기록, 파일은 한 곳).
+    """
+    stamp = iso_utc(polled_at)
+    started = time.monotonic()
+    collected, error = [], None
+    try:
+        fetch(stamp, collected)
+    except Exception as e:  # 한 곳이 실패해도 다른 곳과 다음 바퀴는 계속 돈다
+        error = safe_error(e)
+    rows = clean(collected) if clean else collected
+    append_jsonl(partition_path(raw_source or source, polled_at), rows)
+    status = "ok" if error is None and rows else ("partial" if rows else "fail")
+    write_collection_log(source, polled_at, status, len(rows))
+    log.info("%s %s %s %d줄 %.1f초%s", source, stamp, status, len(rows), time.monotonic() - started,
+             f" ({error})" if error else "")
+    return status, rows
+
+
+def loop(name, every_sec, job, stop, offset_sec=0):
+    """정해진 시각마다 job(tick). 늦어서 지난 시각은 건너뛰고 다음 시각을 기다린다."""
+    while not stop.is_set():
+        tick = next_tick(datetime.now(UTC), every_sec, offset_sec)
+        if stop.wait(max(0.0, (tick - datetime.now(UTC)).total_seconds())):
+            break
+        try:
+            job(tick)
+        except Exception as e:  # 저장 실패 등. 멈추지 않고 다음 바퀴로
+            log.error("%s %s 바퀴 오류: %s", name, iso_utc(tick), safe_error(e))
+
+
+def single_instance(name):
+    """같은 수집기가 두 번 켜지면 줄이 두 배가 된다. 잠금 파일로 막는다. 이미 켜져 있으면 None."""
+    LIVE.mkdir(parents=True, exist_ok=True)
+    f = open(LIVE / f"{name}.lock", "a+")
+    try:
+        import msvcrt
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    except ImportError:
+        import fcntl
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return None
+    except OSError:
+        return None
+    return f
+
+
+def run_forever(threads, stop):
+    """스레드가 도는 동안 기다린다. Ctrl+C면 stop을 켜고 멈춘다."""
+    for t in threads:
+        t.start()
+    try:
+        while any(t.is_alive() for t in threads):
+            time.sleep(1)
+    except KeyboardInterrupt:
+        stop.set()
+        log.info("멈춤")
