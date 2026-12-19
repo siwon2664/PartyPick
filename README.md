@@ -1042,6 +1042,13 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 
 장르 비중은 `GET /api/v1/trends/genres` → `{"data": [{"genre": "공포", "players_now": 312000, "share": 0.18}], "meta": {...}}`
 
+**트렌드 API 만든 상태 (12/19 B ✅)**: `backend/trends/` (`views.py`, 규칙은 `service.py`, 시험 `python -X utf8 manage.py test trends` 12개). 실제 Elasticsearch로 불러 응답 16~270ms ✅
+- 붙이는 법 (A의 파일이라 B가 고치지 않음): `config/settings.py`의 `INSTALLED_APPS`에 `'trends'`, `config/urls.py`에 `path('', include('trends.urls'))`. 주소는 위 계약대로 `/api/v1/trends`, `/api/v1/trends/genres`. Elasticsearch 주소는 환경 변수 `ES_URL` (없으면 `http://127.0.0.1:9200`)
+- 7d·30d `series`는 Spark `game-daily`가 생기기 전까지 `game-stats-ts-*`를 한국 날짜로 평균 낸 값이고 `meta.source`가 `game-stats-ts`다 🔸
+- `platform`을 고르면 `trend`의 `viewers_now`, `viewer_ratio`, `status`가 그 플랫폼 값이다. 평소 시청자가 20명보다 적으면 그 배율은 `trend`에서 null (원래 값은 `platforms`에 있음)
+- 장르 비중: `genre`는 한국어, 더한 항목 `genre_en` (스팀 장르), `meta.players_total`. 한 게임이 장르 여럿이라 `share` 합은 1을 넘는다. 앞서 해보기·무료는 장르가 아니라서 뺌 🔸
+- 응답은 30초 동안 같은 값을 다시 준다 (값이 1분마다 바뀜)
+
 **이벤트** `POST /api/v1/events`
 ```json
 { "type": "final_pick", "run_id": "b7e0d4c2-1f3a-4b5c-8d6e-7f8091a2b3c4", "app_id": 3241660 }
