@@ -3,7 +3,8 @@
 #   로그인할 때 켜고, 5분마다 한 번 더 켜 본다. 이미 돌고 있으면 수집기가 잠금 파일을 보고 스스로 끝내므로
 #   꺼졌을 때만 다시 살아난다. 관리자 권한은 필요 없다 (지금 사용자로 등록).
 #
-#   등록:  powershell -ExecutionPolicy Bypass -File collectors\register_task.ps1
+#   등록:  pwsh -ExecutionPolicy Bypass -File collectors\register_task.ps1
+#          (PowerShell 7. 5.1의 powershell은 BOM 없는 UTF-8을 읽으면 한글이 깨진다)
 #   해제:  Unregister-ScheduledTask -TaskName "PartyPick stream_viewers" -Confirm:$false
 
 $ErrorActionPreference = "Stop"
