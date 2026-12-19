@@ -1,0 +1,197 @@
+"""트렌드 API (README 5.3 계약 ④). B (박상범)가 만들고 A의 화면이 읽는다.
+
+GET /api/v1/trends?window=1h&platform=all&limit=10
+  - 순위와 `trend`는 Elasticsearch `game-stats` (Flink 1분 집계)
+  - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸), 7d·30d는 `game-stats-ts-*`를 한국 날짜로 평균 낸 값 🔸
+    (Spark 일 집계 `game-daily`가 생기면 그쪽으로 바꾼다. 그때 meta.source도 `game-daily`)
+GET /api/v1/trends/genres
+  - `game-stats.players_now` × `games.genres`
+"""
+
+import logging
+import os
+import time
+from datetime import datetime, timedelta, timezone
+
+from django.http import JsonResponse
+from django.views.decorators.http import require_GET
+from elasticsearch import Elasticsearch
+
+from . import service as S
+
+log = logging.getLogger(__name__)
+STATS, TS, GAMES = "game-stats", "game-stats-ts-*", "games"
+CACHE_SEC = 30
+_cache = {}
+_es = None
+
+
+def es():
+    global _es
+    if _es is None:
+        _es = Elasticsearch(os.environ.get("ES_URL", "http://127.0.0.1:9200"), request_timeout=10)
+    return _es
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+def reply(data, status=200):
+    return JsonResponse(data, status=status, json_dumps_params={"ensure_ascii": False}, safe=False)
+
+
+def error(code, message, status):
+    return reply({"error": {"code": code, "message": message}}, status)
+
+
+def cached(key, make):
+    hit = _cache.get(key)
+    if hit and time.monotonic() - hit[0] < CACHE_SEC:
+        return hit[1]
+    value = make()
+    _cache[key] = (time.monotonic(), value)
+    return value
+
+
+# ---------- Elasticsearch 읽기 ----------
+
+def current_docs(platform):
+    field = "viewers_now" if platform == "all" else f"viewers.{platform}"
+    r = es().search(index=STATS, size=5000, query={"bool": {
+        "filter": [{"range": {field: {"gt": 0}}}], "must_not": [{"term": {"status": "stale"}}]}},
+        aggs={"last": {"max": {"field": "updated_at"}}})
+    docs = [h["_source"] for h in r["hits"]["hits"]]
+    last = r["aggregations"]["last"].get("value_as_string")
+    return docs, last
+
+
+def last_update():
+    r = es().search(index=STATS, size=0, aggs={"last": {"max": {"field": "updated_at"}}})
+    text = r["aggregations"]["last"].get("value_as_string")
+    return parse_es_date(text)
+
+
+def parse_es_date(text):
+    if not text:
+        return None
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
+
+
+def names(ids):
+    if not ids:
+        return {}
+    r = es().mget(index=GAMES, ids=[str(i) for i in ids], source=["name"])
+    return {int(d["_id"]): d["_source"].get("name") for d in r["docs"] if d.get("found")}
+
+
+def minute_points(ids, end):
+    """게임마다 [(ts, 문서)] 시각 순. 앞 값을 이을 수 있게 한 시간보다 10분 더 앞부터."""
+    start = end - timedelta(minutes=70)
+    r = es().search(index=TS, size=10000, ignore_unavailable=True, allow_no_indices=True,
+                    query={"bool": {"filter": [{"terms": {"app_id": ids}},
+                                               {"range": {"ts": {"gte": start.strftime("%Y-%m-%dT%H:%M:%SZ")}}}]}},
+                    sort=[{"ts": "asc"}])
+    out = {i: [] for i in ids}
+    for h in r["hits"]["hits"]:
+        s = h["_source"]
+        out.setdefault(s["app_id"], []).append((S.parse_utc(s["ts"]), s))
+    return out
+
+
+def daily_points(ids, platform, today, days):
+    """게임마다 {한국 날짜: (평균 시청자, 평균 동접)}."""
+    field = "viewers_now" if platform == "all" else f"viewers.{platform}"
+    start = today - timedelta(days=days - 1)
+    r = es().search(index=TS, size=0, ignore_unavailable=True, allow_no_indices=True,
+                    query={"bool": {"filter": [{"terms": {"app_id": ids}},
+                                               {"range": {"ts": {"gte": start.isoformat(), "time_zone": "+09:00"}}}]}},
+                    aggs={"app": {"terms": {"field": "app_id", "size": len(ids)}, "aggs": {
+                        "day": {"date_histogram": {"field": "ts", "calendar_interval": "1d", "time_zone": "+09:00",
+                                                   "format": "yyyy-MM-dd"},
+                                "aggs": {"v": {"avg": {"field": field}}, "p": {"avg": {"field": "players_now"}}}}}}})
+    out = {i: {} for i in ids}
+    if not r.get("aggregations"):
+        return out
+    for b in r["aggregations"]["app"]["buckets"]:
+        for d in b["day"]["buckets"]:
+            if d["doc_count"]:
+                out[int(b["key"])][datetime.strptime(d["key_as_string"], "%Y-%m-%d").date()] = (
+                    d["v"]["value"], d["p"]["value"])
+    return out
+
+
+def ts_index_names():
+    return list(es().indices.get(index=TS, expand_wildcards="open", allow_no_indices=True))
+
+
+# ---------- API ----------
+
+def build_trends(window, platform, limit):
+    now = now_utc()
+    docs, last_text = current_docs(platform)
+    last = parse_es_date(last_text) or last_update()
+    top = S.rank(docs, platform, limit)
+    ids = [d["app_id"] for d, _ in top]
+    name = names(ids)
+    if window == "1h":
+        end = min(now, last) if last else now
+        series = {i: S.fill_minutes(p, end, platform) for i, p in minute_points(ids, end).items()} if ids else {}
+        source = "game-stats"
+    else:
+        days = 7 if window == "7d" else 30
+        today = S.kst_today(now)
+        series = {i: S.fill_days(p, today, days) for i, p in daily_points(ids, platform, today, days).items()} if ids else {}
+        source = "game-stats-ts"
+    data = [{"rank": n + 1, "app_id": d["app_id"], "name": name.get(d["app_id"]), "trend": t,
+             "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}
+            for n, (d, t) in enumerate(top)]
+    baseline = max(docs, key=lambda d: d.get("updated_at") or "").get("baseline") if docs else None
+    meta = {"updated_at": S.kst_iso(last), "source": source, "window": window, "baseline": baseline,
+            "coverage_from": S.coverage_from(ts_index_names()), "delayed": S.is_delayed(last, now)}
+    return {"data": data, "meta": meta}
+
+
+@require_GET
+def trends(request):
+    try:
+        window, platform, limit = S.parse_query(request.GET)
+    except S.QueryError as e:
+        return error("INVALID_TREND_QUERY", str(e), 400)
+    try:
+        body = cached(("trends", window, platform, limit), lambda: build_trends(window, platform, limit))
+    except Exception as e:
+        log.warning("트렌드 조회 실패: %s", type(e).__name__)
+        return error("SEARCH_UNAVAILABLE", "트렌드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+    return reply(body)
+
+
+def build_genres():
+    now = now_utc()
+    players = {}
+    r = es().search(index=STATS, size=10000, source=["app_id", "players_now"], query={"bool": {
+        "filter": [{"range": {"players_now": {"gt": 0}}}], "must_not": [{"term": {"status": "stale"}}]}},
+        aggs={"last": {"max": {"field": "updated_at"}}})
+    for h in r["hits"]["hits"]:
+        players[h["_source"]["app_id"]] = h["_source"]["players_now"]
+    last = parse_es_date(r["aggregations"]["last"].get("value_as_string"))
+    genres_of = {}
+    ids = list(players)
+    for i in range(0, len(ids), 2000):
+        g = es().mget(index=GAMES, ids=[str(a) for a in ids[i:i + 2000]], source=["genres"])
+        for d in g["docs"]:
+            if d.get("found"):
+                genres_of[int(d["_id"])] = d["_source"].get("genres") or []
+    rows, total = S.genre_shares(players, genres_of)
+    return {"data": rows, "meta": {"updated_at": S.kst_iso(last), "source": "game-stats", "players_total": total,
+                                   "delayed": S.is_delayed(last, now)}}
+
+
+@require_GET
+def genres(request):
+    try:
+        body = cached(("genres",), build_genres)
+    except Exception as e:
+        log.warning("장르 비중 조회 실패: %s", type(e).__name__)
+        return error("SEARCH_UNAVAILABLE", "장르 비중을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+    return reply(body)
