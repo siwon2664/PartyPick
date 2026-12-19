@@ -1,0 +1,27 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": false,
+    "_meta": {
+      "contract": "README 3.6. 별칭 coplay로만 접근. 보유 게임 통계를 다시 만들 때 coplay-YYYYMMDD를 새로 만들고 별칭을 옮긴다 (전체 교체)",
+      "meaning": "app_id를 1시간 이상 한 학습용 사용자(sample) 중 other.app_id도 1시간 이상 한 비율이 pct, 학습용 전체에서의 비율이 base_pct, lift = pct / base_pct. others는 pct x log2(lift) 순"
+    },
+    "properties": {
+      "app_id": { "type": "integer" },
+      "sample": { "type": "integer" },
+      "others": {
+        "properties": {
+          "app_id": { "type": "integer" },
+          "pct": { "type": "float" },
+          "base_pct": { "type": "float" },
+          "lift": { "type": "float" },
+          "n_both": { "type": "integer" }
+        }
+      },
+      "updated_at": { "type": "date" }
+    }
+  }
+}

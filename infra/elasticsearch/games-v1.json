@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "tokenizer": {
+        "ko_tokenizer": { "type": "nori_tokenizer", "decompound_mode": "mixed" }
+      },
+      "analyzer": {
+        "ko": { "type": "custom", "tokenizer": "ko_tokenizer", "filter": ["lowercase", "nori_readingform"] }
+      },
+      "normalizer": {
+        "lower": { "type": "custom", "filter": ["lowercase"] }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "_meta": {
+      "contract": "README 3.6 계약 ②. 별칭 games로만 접근. 쓸 때는 _update + doc_as_upsert만",
+      "owners": {
+        "B_daily": "name, name_en, aliases, description, tags, genres, platforms, languages, release_date, is_free, online_coop, online_pvp, local_multi, max_players, review_count, positive_ratio, header_image, korean, is_candidate, info_updated_at",
+        "B_hourly": "price_krw, discount_pct, price_updated_at",
+        "A": "doc_text, doc_hash, doc_vector, embedding_model, doc_updated_at"
+      }
+    },
+    "properties": {
+      "app_id": { "type": "integer" },
+
+      "name": { "type": "text", "analyzer": "ko", "fields": { "raw": { "type": "keyword", "normalizer": "lower" } } },
+      "name_en": { "type": "text", "analyzer": "ko", "fields": { "raw": { "type": "keyword", "normalizer": "lower" } } },
+      "aliases": { "type": "text", "analyzer": "ko", "fields": { "raw": { "type": "keyword", "normalizer": "lower" } } },
+      "description": { "type": "text", "analyzer": "ko" },
+      "tags": { "type": "keyword" },
+      "genres": { "type": "keyword" },
+      "platforms": { "type": "keyword" },
+      "languages": { "type": "keyword" },
+      "release_date": { "type": "date", "format": "strict_date" },
+      "is_free": { "type": "boolean" },
+      "online_coop": { "type": "boolean" },
+      "online_pvp": { "type": "boolean" },
+      "local_multi": { "type": "boolean" },
+      "max_players": { "type": "integer" },
+      "review_count": { "type": "integer" },
+      "positive_ratio": { "type": "float" },
+      "header_image": { "type": "keyword", "index": false },
+      "korean": { "type": "boolean" },
+      "is_candidate": { "type": "boolean" },
+      "info_updated_at": { "type": "date" },
+
+      "price_krw": { "type": "integer" },
+      "discount_pct": { "type": "float" },
+      "price_updated_at": { "type": "date" },
+
+      "doc_text": { "type": "text", "analyzer": "ko" },
+      "doc_hash": { "type": "keyword" },
+      "doc_vector": { "type": "dense_vector", "dims": 1536, "index": true, "similarity": "cosine" },
+      "embedding_model": { "type": "keyword" },
+      "doc_updated_at": { "type": "date" }
+    }
+  }
+}

@@ -568,7 +568,7 @@ erDiagram
 
 | 쓰는 사람 | 필드 | 주기 |
 |---|---|---|
-| B (Spark) | `name, aliases, description, tags, genres, platforms, languages, release_date, is_free, online_coop, online_pvp, local_multi, max_players, review_count, positive_ratio, info_updated_at` | 하루 |
+| B (Spark) | `name, aliases, description, tags, genres, platforms, languages, release_date, is_free, online_coop, online_pvp, local_multi, max_players, review_count, positive_ratio, info_updated_at` + 12/19에 더함: `name_en`, `header_image`, `korean` (한국어 지원, A의 필터가 씀), `is_candidate` (추천 후보 24,274개. 색인에는 공유 데이터의 게임 256,632개가 모두 있으니 후보만 볼 때 `term is_candidate: true`) | 하루 |
 | B (Flink) | `price_krw, discount_pct, price_updated_at` | 1시간 |
 | A (임베딩) | `doc_text, doc_hash, doc_vector, embedding_model, doc_updated_at` | 하루, `doc_hash`가 바뀐 게임만 |
 
@@ -577,6 +577,8 @@ erDiagram
 - 벡터는 `dense_vector`, 1536차원, 코사인. 임베딩 모델을 바꾸면 `games-v2`를 새로 만들고 별칭만 옮긴다
 - 게임 문서 `doc_text`는 이름 · 짧은 설명 · 태그 · 함께하기 (온라인 협동, 최대 인원) · 한국어 지원 순서로 적는다. 가격·리뷰 수·동접처럼 바뀌는 값은 넣지 않는다
 - 한국어 검색은 nori 형태소 분석기를 쓴다 🔸
+- 매핑 파일: `infra/elasticsearch/games-v1.json`, `coplay.json`. 넣는 코드: `python -X utf8 -m batch.games_index`, `python -X utf8 -m batch.coplay` (Spark 정제 전까지 공유 데이터로 넣음, 12/19 ✅ games 256,632건 · coplay 9,301건)
+- `tags`는 한국어 태그 (공유 데이터 `tags_ko`), 비율 (`positive_ratio`, `discount_pct`)은 0~1. 한국어 별칭 (예: 레포)은 아직 없고 매핑 표를 만들 때 `aliases`에 더한다
 
 ### 3.7 장기 보관 (HDFS)
 
