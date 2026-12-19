@@ -1,0 +1,16 @@
+platform,category_id,category_name,is_game,app_id,note
+twitch,509658,Just Chatting,false,,게임이 아님
+twitch,509672,IRL,false,,게임이 아님
+twitch,509663,Special Events,false,,게임이 아님
+twitch,498566,Slots,false,,도박 방송
+twitch,29452,Virtual Casino,false,,도박 방송
+twitch,272263131,"Animals, Aquariums, and Zoos",false,,게임이 아님
+twitch,1669431183,DJs,false,,게임이 아님
+twitch,32399,Counter-Strike,true,730,Twitch의 Counter-Strike는 지금 CS2
+twitch,386821,Black Desert,true,582660,한국 상점에 없어 Kaggle 정보만 있음
+soop,00040162,리썰 컴퍼니,true,1966720,README 3.5 예시
+soop,00040032,메이플스토리,true,216150,한국 상점에 없어 Kaggle 정보만 있음
+soop,00040067,로스트아크,true,1599340,한국 상점에 없어 Kaggle 정보만 있음
+soop,00040066,PUBG: 배틀그라운드,true,578080,
+soop,00040121,종합게임,false,,여러 게임을 묶은 카테고리
+chzzk,various_games,종합 게임,false,,여러 게임을 묶은 카테고리
