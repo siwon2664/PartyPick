@@ -6,3 +6,4 @@ psycopg2-binary==2.9.10
 elasticsearch==8.17.1
 pandas==2.3.3
 pyarrow==23.0.0
+scipy==1.18.1
