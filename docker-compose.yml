@@ -193,6 +193,28 @@ services:
     depends_on: [flink-jobmanager]
     mem_limit: 2800m
 
+  # Flink 작업 game-stats를 올리고, 사라지면 (Docker 재시작 등) 1분 안에 체크포인트에서 이어 올린다
+  flink-submit:
+    <<: *flink
+    command: ["sh", "/opt/flink/streaming/submit.sh"]
+    environment:
+      <<: *inner-hosts
+      FLINK_PROPERTIES: *flink-properties   # 체크포인트 설정은 작업을 올리는 쪽 설정을 따른다
+    depends_on: [flink-jobmanager, flink-taskmanager]
+    mem_limit: 768m
+
+  # Kafka game-stats → Elasticsearch game-stats, game-stats-ts-* (Flink 2.2용 Elasticsearch 커넥터가 없어서 파이썬으로)
+  game-stats-loader:
+    <<: *flink
+    command: ["python", "/opt/flink/streaming/game_stats_loader.py"]
+    environment:
+      <<: *inner-hosts
+    volumes:
+      - ./streaming:/opt/flink/streaming
+      - ./infra/elasticsearch:/opt/partypick/es:ro
+    depends_on: [kafka, elasticsearch]
+    mem_limit: 256m
+
   # ---------------------------------------------------------------- 배치 (--profile batch)
   # HDFS는 Docker 안에서만 쓴다. 컨테이너 주소: hdfs://namenode:8020
   namenode:

@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": false,
+    "_meta": {
+      "contract": "README 3.4, 3.6. 별칭 game-stats로만 접근. B (Flink)가 1분마다 _update + doc_as_upsert",
+      "meaning": "viewers는 플랫폼별 지금 시청자 (스팀 게임에 이어진 카테고리만), viewer_ratio는 플랫폼별 배율의 평균 (평소 시청자 20명 이상인 플랫폼만), 배율의 평소는 baseline (3d = 최근 3일 평균, 1h = 최근 1시간 평균). updated_at은 문서에 쓰인 가장 늦은 수집 시각. 24시간 갱신이 없으면 status = stale",
+      "added": "viewers_now, viewer_ratios, players_at, baseline (12/19 B가 더함)"
+    },
+    "properties": {
+      "app_id": { "type": "integer" },
+      "viewers": {
+        "properties": {
+          "twitch": { "type": "integer" },
+          "chzzk": { "type": "integer" },
+          "soop": { "type": "integer" }
+        }
+      },
+      "viewers_now": { "type": "integer" },
+      "viewer_ratio": { "type": "float" },
+      "viewer_ratios": {
+        "properties": {
+          "twitch": { "type": "float" },
+          "chzzk": { "type": "float" },
+          "soop": { "type": "float" }
+        }
+      },
+      "players_now": { "type": "integer" },
+      "player_ratio": { "type": "float" },
+      "players_at": { "type": "date" },
+      "chat_per_min": { "type": "float" },
+      "status": { "type": "keyword" },
+      "recent_positive_ratio": { "type": "float" },
+      "final_picks_7d": { "type": "integer" },
+      "baseline": { "type": "keyword" },
+      "updated_at": { "type": "date" }
+    }
+  }
+}

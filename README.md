@@ -551,6 +551,9 @@ erDiagram
 - 손으로 고친 값은 `mapping/category_map_manual.csv` (Git)에 두고, 자동 결과보다 항상 먼저 쓴다. A도 이 파일에 줄을 더할 수 있다
 - 별칭: 이어진 카테고리 이름을 `games.aliases`에 넣어 "리썰 컴퍼니"로도 Lethal Company를 찾게 한다
 - Flink는 이 표를 10분마다 다시 읽는다
+- 만드는 코드: `python -X utf8 -m batch.category_map` (PostgreSQL `category_map`과 `data/clean/category_map/`에 씀, `games.aliases`도 고침). 12/19 ✅ 카테고리 3,236개. 시청자 기준으로 스팀 게임에 이어진 비율은 Twitch 54%, 치지직 64%, SOOP 12% (SOOP는 LoL·스타크래프트·서든어택처럼 스팀에 없는 게임이 많음). 확인 전은 각 1~5%
+- 사람이 볼 목록: `data/clean/category_map/review_top.csv` (시청자 많은 순 200개. 확인 전, 스팀에 없다고 나온 게임, 이름이 같은 게임 여럿 중 고른 것)
+- Twitch는 IGDB에 없는 카테고리를 이름으로 잇지 않는다 (Poker, Art 같은 방송이 같은 이름 게임에 붙어서). 한국 상점에 없는 게임 (로스트아크, 메이플스토리, 패스 오브 엑자일 2)도 스팀 `app_id`로 잇는다
 
 ### 3.6 검색 색인 (Elasticsearch)
 
@@ -578,7 +581,16 @@ erDiagram
 - 게임 문서 `doc_text`는 이름 · 짧은 설명 · 태그 · 함께하기 (온라인 협동, 최대 인원) · 한국어 지원 순서로 적는다. 가격·리뷰 수·동접처럼 바뀌는 값은 넣지 않는다
 - 한국어 검색은 nori 형태소 분석기를 쓴다 🔸
 - 매핑 파일: `infra/elasticsearch/games-v1.json`, `coplay.json`. 넣는 코드: `python -X utf8 -m batch.games_index`, `python -X utf8 -m batch.coplay` (Spark 정제 전까지 공유 데이터로 넣음, 12/19 ✅ games 256,632건 · coplay 9,301건)
-- `tags`는 한국어 태그 (공유 데이터 `tags_ko`), 비율 (`positive_ratio`, `discount_pct`)은 0~1. 한국어 별칭 (예: 레포)은 아직 없고 매핑 표를 만들 때 `aliases`에 더한다
+- `tags`는 한국어 태그 (공유 데이터 `tags_ko`), 비율 (`positive_ratio`, `discount_pct`)은 0~1. `aliases`에는 영어 이름과 매핑 표에 이어진 방송 카테고리 이름 (예: 리썰 컴퍼니)이 들어간다 (12/19 ✅ 1,568개 게임). "레포" 같은 줄임말은 아직 없다
+
+**`game-stats` 색인 (12/19 B가 만듦 ✅)**: Flink 작업 `streaming/game_stats.py`가 Kafka `game-stats`에 내고, `streaming/game_stats_loader.py`가 색인에 넣는다 (Docker `flink-submit`, `game-stats-loader`가 알아서 올림). 별칭 `game-stats` (실제 색인 `game-stats-v1`), 매핑 `infra/elasticsearch/game-stats.json`, `game-stats-ts.json`
+- 12/19에 더한 항목: `viewers_now` (세 플랫폼 합), `viewer_ratios{twitch, chzzk, soop}` (플랫폼별 배율, 5.3 API 예시의 플랫폼별 값), `players_at` (동접을 잰 시각. 동접은 게임에 따라 5분·1시간·하루마다 잼), `baseline` (`3d`/`1h`)
+- `viewers.{플랫폼}`이 null이면 수집을 시작한 뒤 그 플랫폼에서 이 게임 방송을 본 적이 없다는 뜻. 본 적이 있는데 지금 방송이 없으면 0. Twitch는 시청자 상위 1,000개 방송만 모은다
+- `viewer_ratio`는 플랫폼별 배율의 평균인데, 평소 시청자가 20명보다 적은 플랫폼은 뺀다 🔸 (2명 → 20명이 10배로 튀어서). 뺄 것밖에 없으면 null
+- 배율의 평소 값에서 지금 값은 뺀다. 평소가 없거나 0이면 배율은 null이고 `status`는 `calm`
+- `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
+- `chat_per_min`, `recent_positive_ratio`, `final_picks_7d`는 채팅·리뷰 수집기와 `user-events`가 생기면 채운다. 그 전에는 문서에 없다 (null로 읽으면 된다)
+- `live-streams` 색인은 아직 없다
 
 ### 3.7 장기 보관 (HDFS)
 
