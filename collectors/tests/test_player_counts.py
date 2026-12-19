@@ -59,6 +59,14 @@ class RankingTest(unittest.TestCase):
 
 
 class FetchTest(unittest.TestCase):
+    def test_404_is_null_row_not_failure(self):
+        f = pc.Fetcher()
+        err = common.FetchError("http 404")
+        err.status = 404
+        with mock.patch("collectors.player_counts.request_json", side_effect=err):
+            self.assertEqual(f.one(1205430, POLLED), {"app_id": 1205430, "player_count": None, "polled_at": POLLED})
+
+
     def test_failed_games_are_skipped_and_reported(self):
         f = pc.Fetcher(workers=2)
 

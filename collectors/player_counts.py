@@ -120,7 +120,13 @@ class Fetcher:
         return self.local.s
 
     def one(self, app_id, polled_at):
-        return parse(app_id, request_json(self._session(), "GET", URL, params={"appid": app_id}), polled_at)
+        try:
+            js = request_json(self._session(), "GET", URL, params={"appid": app_id})
+        except FetchError as e:
+            if getattr(e, "status", None) == 404:  # 동접 정보가 없는 앱 (추가 콘텐츠 등). result=42처럼 null
+                return message(app_id, None, polled_at)
+            raise
+        return parse(app_id, js, polled_at)
 
     def fetch(self, app_ids, polled_at, rows):
         """여러 게임을 동시에 받는다. 실패한 게임은 줄을 쓰지 않고 (모르는 값) 끝에 partial로 알린다."""
