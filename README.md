@@ -344,7 +344,7 @@ flowchart LR
 
 **시간대 계약**: 저장은 모두 UTC, 날짜 파티션과 "오늘·어제·최근 7일"은 **KST 날짜** 기준, API 응답은 ISO 8601 `+09:00`.
 
-**Kafka 메시지 (계약 ①)**: 토픽은 8개다. 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`.
+**Kafka 메시지 (계약 ①)**: 토픽은 9개다. 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices` (12/19 더함: Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1.
 
 | 정한 것 | 내용 |
 |---|---|
@@ -589,7 +589,10 @@ erDiagram
 - `viewer_ratio`는 플랫폼별 배율의 평균인데, 평소 시청자가 20명보다 적은 플랫폼은 뺀다 🔸 (2명 → 20명이 10배로 튀어서). 뺄 것밖에 없으면 null
 - 배율의 평소 값에서 지금 값은 뺀다. 평소가 없거나 0이면 배율은 null이고 `status`는 `calm`
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
-- `chat_per_min`, `recent_positive_ratio`, `final_picks_7d`는 채팅·리뷰 수집기와 `user-events`가 생기면 채운다. 그 전에는 문서에 없다 (null로 읽으면 된다)
+- `chat_per_min`, `recent_positive_ratio`, `final_picks_7d`는 채팅·리뷰 수집기와 `user-events`가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다)
+
+**가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 작업 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
+- `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다. 급상승 (`surge`)은 아직 없음
 - `live-streams` 색인은 아직 없다
 
 ### 3.7 장기 보관 (HDFS)
@@ -652,7 +655,7 @@ erDiagram
 
 | 저장소 | 담는 데이터 | 기준 키 | 쓰는 시점 | 읽는 기능 | 여기에 둔 이유 |
 |---|---|---|---|---|---|
-| Kafka | 수집 원본·이벤트 (8개 토픽) | 토픽별 key (`platform:category_id`, `app_id`, `session_id`) | 수집 즉시 | Flink, HDFS 적재 | 수집과 처리를 분리, 재처리 (리플레이) |
+| Kafka | 수집 원본·이벤트 (9개 토픽) | 토픽별 key (`platform:category_id`, `app_id`, `session_id`) | 수집 즉시 | Flink, HDFS 적재 | 수집과 처리를 분리, 재처리 (리플레이) |
 | Elasticsearch | 게임 검색, 게임 문서 벡터, 같이 하는 게임, 최신 통계, 시계열, 방송 목록, 알림 | 3.6 문서 ID | 1분·5분·하루 | 홈·트렌드·찾기·추천 후보·카드·알림 | 검색·필터·벡터 검색·집계를 한 곳에서 함 (벡터 DB를 따로 두지 않음), 화면이 1분마다 읽음 |
 | PostgreSQL | 세션·플레이어·파티·추천 결과·이벤트·찜·매핑 표·수집 기록 | 3.5 PK | 사용자 동작 시, 매핑 표는 하루 | 추천·비교·찜 | 관계와 트랜잭션 |
 | HDFS | 원본·정제, 실험 자료 | 날짜 파티션 | 매시 적재, 매일 정제 | Spark, 실험 학습 | 값싸게 오래 보관, 재처리 |
@@ -735,7 +738,7 @@ flowchart LR
   end
   subgraph RT[실시간]
     COL[수집기<br/>플랫폼 어댑터]
-    KF[(대기열<br/>Kafka 8개 토픽)]
+    KF[(대기열<br/>Kafka 9개 토픽)]
     FL[매핑·1분 집계·감지<br/>Flink]
   end
   subgraph ST2[저장]
