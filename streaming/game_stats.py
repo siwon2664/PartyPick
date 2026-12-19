@@ -168,7 +168,9 @@ class GameStats(KeyedProcessFunction):
         st = self.state.value()
         if st and st["now"]:
             app = ctx.get_current_key()
-            yield Row(k=str(app), v=L.to_json(L.make_doc(app, st, STARTED_AT)))
+            doc = L.mark_surge(st, L.make_doc(app, st, STARTED_AT))
+            self.state.update(st)
+            yield Row(k=str(app), v=L.to_json(doc))
 
 
 def players_event(row):

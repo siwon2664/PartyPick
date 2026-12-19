@@ -146,7 +146,7 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
-  # 토픽 9개를 만들고 끝난다 (계약 ①. game-prices는 12/19에 더함). 이미 있으면 그대로 둔다.
+  # 토픽 10개를 만들고 끝난다 (계약 ①. game-prices, live-streams는 12/19에 더함). 이미 있으면 그대로 둔다.
   kafka-init:
     image: confluentinc/cp-kafka:7.9.10
     depends_on:
@@ -155,7 +155,7 @@ services:
       - sh
       - -c
       - |
-        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats game-prices; do
+        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats game-prices live-streams; do
           kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
         kafka-topics --bootstrap-server kafka:29092 --list

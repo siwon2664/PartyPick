@@ -183,5 +183,29 @@ def make_doc(app_id, state, started_at, computed_at=None):
     }
 
 
+def mark_surge(state, doc):
+    """급상승 = 상태가 hot이 아니었다가 hot이 됨 (README 3.4 알림 surge 🔸). doc에 surge_started를 넣고 상태에 기억한다.
+
+    처음 내는 문서 (지난 상태를 모름)는 알리지 않는다."""
+    prev = state.get("last_status")
+    doc["surge_started"] = prev is not None and prev != "hot" and doc["status"] == "hot"
+    state["last_status"] = doc["status"]
+    return doc
+
+
+LIVE_FIELDS = ("platform", "stream_id", "category_id", "category_name", "title", "viewer_count", "language",
+               "started_at", "polled_at")
+
+
+def live_doc(msg, cmap):
+    """stream-viewers 한 줄 → live-streams 문서 (+ app_id). 스팀 게임에 이어지지 않은 방송은 None."""
+    app = cmap.get((msg.get("platform"), msg.get("category_id")))
+    if app is None or not msg.get("stream_id"):
+        return None
+    doc = {k: msg.get(k) for k in LIVE_FIELDS}
+    doc["app_id"] = app
+    return doc
+
+
 def to_json(doc):
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
