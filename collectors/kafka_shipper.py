@@ -7,6 +7,7 @@
 | 파일                                        | 토픽           | key (README 3.3)        |
 | data/live/stream_viewers/*/dt=*/hour=*.jsonl | stream-viewers | platform:category_id    |
 | data/live/player_counts/dt=*/hour=*.jsonl    | player-counts  | app_id                  |
+| data/live/prices/dt=*/hour=*.jsonl           | prices         | app_id                  |
 
 - 값은 파일의 한 줄 그대로 (`/raw` 한 줄 = Kafka 메시지, 계약 ③). 메시지 시각은 polled_at
 - 아직 다 쓰지 않은 마지막 줄 (줄바꿈 전)은 다음 바퀴에 보낸다
@@ -27,6 +28,7 @@ from collectors.common import LIVE, UTC, load_env, log, safe_error, setup_loggin
 ROUTES = [  # (data/live 아래 폴더, 토픽, key 만들기)
     ("stream_viewers", "stream-viewers", lambda m: f"{m['platform']}:{m['category_id'] or ''}"),
     ("player_counts", "player-counts", lambda m: str(m["app_id"])),
+    ("prices", "prices", lambda m: str(m["app_id"])),
 ]
 STATE = "kafka_shipper_state.json"
 EVERY_SEC = 5
