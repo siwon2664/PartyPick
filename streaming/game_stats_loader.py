@@ -30,7 +30,9 @@ MAPPINGS = Path(os.environ.get("ES_MAPPINGS", "/opt/partypick/es"))
 INDEX, ALIAS, TS_PREFIX = "game-stats-v1", "game-stats", "game-stats-ts-"
 GAMES, ALERTS_INDEX, ALERTS = "games", "alerts-v1", "alerts"
 LATER = ("chat_per_min", "recent_positive_ratio", "final_picks_7d")  # 다른 계산이 채울 항목: null이면 색인 값을 덮지 않음
-TOPICS = ("game-stats", "game-prices")
+TOPICS = ("game-stats", "game-prices", "live-streams")
+LIVE_INDEX, LIVE = "live-streams-v1", "live-streams"
+LIVE_KEEP = "now-10m"     # 이보다 오래 안 보인 방송은 끝난 것 (README 3.6)
 KST = timezone(timedelta(hours=9))
 TS_FIELDS = ("app_id", "viewers", "viewers_now", "viewer_ratio", "viewer_ratios", "players_now", "player_ratio",
              "status", "baseline", "updated_at")
@@ -47,12 +49,34 @@ def actions_for(doc):
     minute = at.replace(second=0)
     ts = {k: doc.get(k) for k in TS_FIELDS}
     ts["ts"] = minute.strftime("%Y-%m-%dT%H:%M:%SZ")
-    latest = {k: v for k, v in doc.items() if not (k in LATER and v is None)}
-    return [
+    latest = {k: v for k, v in doc.items() if not (k in LATER and v is None) and k != "surge_started"}
+    out = [
         {"_op_type": "update", "_index": ALIAS, "_id": str(doc["app_id"]), "doc": latest, "doc_as_upsert": True},
         {"_op_type": "index", "_index": TS_PREFIX + at.astimezone(KST).strftime("%Y.%m.%d"),
          "_id": f"{doc['app_id']}-{minute.strftime('%Y%m%d%H%M')}", "_source": ts},
     ]
+    if doc.get("surge_started"):
+        out.append({"_op_type": "index", "_index": ALERTS,
+                    "_id": f"{doc['app_id']}-surge-{at.astimezone(KST).strftime('%Y%m%d')}",
+                    "_source": {"app_id": doc["app_id"], "type": "surge", "value": doc.get("viewer_ratio"),
+                                "detected_at": doc["updated_at"], "viewers_now": doc.get("viewers_now"),
+                                "players_now": doc.get("players_now"), "player_ratio": doc.get("player_ratio")}})
+    return out
+
+
+def live_actions(docs):
+    """live-streams 메시지 → 방송마다 가장 늦은 것만 문서로 (id platform:stream_id)."""
+    latest = {}
+    for d in docs:
+        key = f"{d['platform']}:{d['stream_id']}"
+        if key not in latest or (d.get("polled_at") or "") >= (latest[key].get("polled_at") or ""):
+            latest[key] = d
+    return [{"_op_type": "index", "_index": LIVE, "_id": k, "_source": d} for k, d in latest.items()]
+
+
+def drop_ended_streams(es):
+    r = es.delete_by_query(index=LIVE, conflicts="proceed", query={"range": {"polled_at": {"lt": LIVE_KEEP}}})
+    return r.get("deleted", 0)
 
 
 def price_actions(doc):
@@ -103,6 +127,11 @@ def ensure(es):
         es.indices.create(index=ALERTS_INDEX, settings=body["settings"], mappings=body["mappings"])
     if not es.indices.exists_alias(name=ALERTS, index=ALERTS_INDEX):
         es.indices.put_alias(index=ALERTS_INDEX, name=ALERTS)
+    if not es.indices.exists(index=LIVE_INDEX):
+        body = json.loads((MAPPINGS / "live-streams.json").read_text("utf-8"))
+        es.indices.create(index=LIVE_INDEX, settings=body["settings"], mappings=body["mappings"])
+    if not es.indices.exists_alias(name=LIVE, index=LIVE_INDEX):
+        es.indices.put_alias(index=LIVE_INDEX, name=LIVE)
 
 
 def drop_old_alerts(es, days=7):
@@ -142,19 +171,20 @@ def main():
             time.sleep(10)
     consumer = KafkaConsumer(*TOPICS, bootstrap_servers=KAFKA, group_id="game-stats-loader",
                              auto_offset_reset="earliest", enable_auto_commit=False, max_poll_records=5000)
-    stale_at = drop_at = alerts_at = 0
+    stale_at = drop_at = alerts_at = live_at = 0
     while True:
         batch = consumer.poll(timeout_ms=1000)
-        docs, prices = [], []
+        docs, prices, live = [], [], []
         for records in batch.values():
             for r in records:
                 try:
-                    (prices if r.topic == "game-prices" else docs).append(json.loads(r.value))
+                    {"game-prices": prices, "live-streams": live}.get(r.topic, docs).append(json.loads(r.value))
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
-        if docs or prices:
+        if docs or prices or live:
             actions = [a for d in latest_only(docs) for a in actions_for(d)]
             actions += [a for d in latest_prices(prices) for a in price_actions(d)]
+            actions += live_actions(live)
             while True:
                 try:
                     ok, errors = helpers.bulk(es, actions, raise_on_error=False)
@@ -165,7 +195,7 @@ def main():
             if errors:
                 log.warning("실패 %d건 (첫 오류 종류: %s)", len(errors), next(iter(errors[0].values())).get("error", {}).get("type"))
             consumer.commit()
-            log.info("메시지 %d (가격 %d) → 문서 %d", len(docs) + len(prices), len(prices), ok)
+            log.info("메시지 %d (가격 %d, 방송 %d) → 문서 %d", len(docs) + len(prices) + len(live), len(prices), len(live), ok)
         now = time.time()
         if now - stale_at >= 600:
             try:
@@ -173,6 +203,14 @@ def main():
             except Exception as e:
                 log.warning("stale 표시 실패: %s", type(e).__name__)
             stale_at = now
+        if now - live_at >= 60:
+            try:
+                n = drop_ended_streams(es)
+                if n:
+                    log.info("끝난 방송 지움 %d건", n)
+            except Exception as e:
+                log.warning("끝난 방송 지우기 실패: %s", type(e).__name__)
+            live_at = now
         if now - alerts_at >= 3600:
             try:
                 drop_old_alerts(es)
