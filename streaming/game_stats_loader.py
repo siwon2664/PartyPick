@@ -6,6 +6,11 @@ docker compose의 `game-stats-loader`로 돈다. Flink Elasticsearch 커넥터�
 - 넣는 데 성공한 뒤에만 Kafka 위치를 기록한다. 같은 메시지가 다시 와도 같은 문서를 덮어써서 결과가 같다
 - `game-stats`는 `_update + doc_as_upsert` (계약 ②). 이 작업이 만들지 않는 항목 (chat_per_min 등)은 건드리지 않는다
 - 10분마다: 24시간 갱신이 없는 문서를 `status = stale`로. 하루마다: 30일 지난 `game-stats-ts-*` 색인을 지운다
+
+Kafka `game-prices` (Flink 작업 prices)도 넣는다
+- `games`의 B (Flink) 필드 `price_krw, discount_pct, price_updated_at`만 `_update` (계약 ②). 가격을 모르면 (null) 건드리지
+  않는다 (수집 실패 → 이전 가격 유지, README 4.9)
+- `sale_started`면 `alerts`에 `sale_start` 문서 (id `app_id-sale_start-한국날짜`). 7일 지난 알림은 1시간마다 지운다
 """
 
 import json
@@ -23,6 +28,9 @@ ES_URL = os.environ.get("ES_URL", "http://elasticsearch:9200")
 KAFKA = os.environ.get("KAFKA_BOOTSTRAP_SERVERS", "kafka:29092")
 MAPPINGS = Path(os.environ.get("ES_MAPPINGS", "/opt/partypick/es"))
 INDEX, ALIAS, TS_PREFIX = "game-stats-v1", "game-stats", "game-stats-ts-"
+GAMES, ALERTS_INDEX, ALERTS = "games", "alerts-v1", "alerts"
+LATER = ("chat_per_min", "recent_positive_ratio", "final_picks_7d")  # 다른 계산이 채울 항목: null이면 색인 값을 덮지 않음
+TOPICS = ("game-stats", "game-prices")
 KST = timezone(timedelta(hours=9))
 TS_FIELDS = ("app_id", "viewers", "viewers_now", "viewer_ratio", "viewer_ratios", "players_now", "player_ratio",
              "status", "baseline", "updated_at")
@@ -39,11 +47,39 @@ def actions_for(doc):
     minute = at.replace(second=0)
     ts = {k: doc.get(k) for k in TS_FIELDS}
     ts["ts"] = minute.strftime("%Y-%m-%dT%H:%M:%SZ")
+    latest = {k: v for k, v in doc.items() if not (k in LATER and v is None)}
     return [
-        {"_op_type": "update", "_index": ALIAS, "_id": str(doc["app_id"]), "doc": doc, "doc_as_upsert": True},
+        {"_op_type": "update", "_index": ALIAS, "_id": str(doc["app_id"]), "doc": latest, "doc_as_upsert": True},
         {"_op_type": "index", "_index": TS_PREFIX + at.astimezone(KST).strftime("%Y.%m.%d"),
          "_id": f"{doc['app_id']}-{minute.strftime('%Y%m%d%H%M')}", "_source": ts},
     ]
+
+
+def price_actions(doc):
+    """game-prices 메시지 하나 → games 가격 갱신 (+ 할인 시작 알림)."""
+    out = []
+    if doc.get("price_krw") is not None:
+        out.append({"_op_type": "update", "_index": GAMES, "_id": str(doc["app_id"]),
+                    "doc": {"price_krw": doc["price_krw"], "discount_pct": doc.get("discount_pct"),
+                            "price_updated_at": doc["price_updated_at"]}})
+    if doc.get("sale_started"):
+        day = parse(doc["price_updated_at"]).astimezone(KST).strftime("%Y%m%d")
+        out.append({"_op_type": "index", "_index": ALERTS, "_id": f"{doc['app_id']}-sale_start-{day}",
+                    "_source": {"app_id": doc["app_id"], "type": "sale_start", "value": doc.get("discount_pct"),
+                                "detected_at": doc["price_updated_at"], "price_krw": doc.get("price_krw"),
+                                "initial_krw": doc.get("initial_krw"), "discount_end_at": doc.get("discount_end_at")}})
+    return out
+
+
+def latest_prices(docs):
+    """한 묶음 안에서 게임마다 가장 늦은 가격만. 할인 시작은 하나라도 있으면 남긴다."""
+    out = {}
+    for d in docs:
+        keep = out.get(d["app_id"])
+        if keep is None or d["price_updated_at"] >= keep["price_updated_at"]:
+            out[d["app_id"]] = d
+    starts = [d for d in docs if d.get("sale_started")]
+    return list(out.values()) + [d for d in starts if out[d["app_id"]] is not d]
 
 
 def latest_only(docs):
@@ -62,6 +98,18 @@ def ensure(es):
         es.indices.put_alias(index=INDEX, name=ALIAS)
     tpl = json.loads((MAPPINGS / "game-stats-ts.json").read_text("utf-8"))
     es.indices.put_index_template(name="game-stats-ts", **tpl)
+    if not es.indices.exists(index=ALERTS_INDEX):
+        body = json.loads((MAPPINGS / "alerts.json").read_text("utf-8"))
+        es.indices.create(index=ALERTS_INDEX, settings=body["settings"], mappings=body["mappings"])
+    if not es.indices.exists_alias(name=ALERTS, index=ALERTS_INDEX):
+        es.indices.put_alias(index=ALERTS_INDEX, name=ALERTS)
+
+
+def drop_old_alerts(es, days=7):
+    r = es.delete_by_query(index=ALERTS, conflicts="proceed",
+                           query={"range": {"detected_at": {"lt": f"now-{days}d"}}})
+    if r.get("deleted"):
+        log.info("알림 지움 %d건", r["deleted"])
 
 
 def mark_stale(es):
@@ -92,20 +140,21 @@ def main():
         except Exception as e:
             log.warning("Elasticsearch 준비 안 됨: %s", type(e).__name__)
             time.sleep(10)
-    consumer = KafkaConsumer("game-stats", bootstrap_servers=KAFKA, group_id="game-stats-loader",
+    consumer = KafkaConsumer(*TOPICS, bootstrap_servers=KAFKA, group_id="game-stats-loader",
                              auto_offset_reset="earliest", enable_auto_commit=False, max_poll_records=5000)
-    stale_at = drop_at = 0
+    stale_at = drop_at = alerts_at = 0
     while True:
         batch = consumer.poll(timeout_ms=1000)
-        docs = []
+        docs, prices = [], []
         for records in batch.values():
             for r in records:
                 try:
-                    docs.append(json.loads(r.value))
+                    (prices if r.topic == "game-prices" else docs).append(json.loads(r.value))
                 except ValueError:
-                    log.warning("깨진 메시지 건너뜀 (partition %s offset %s)", r.partition, r.offset)
-        if docs:
+                    log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
+        if docs or prices:
             actions = [a for d in latest_only(docs) for a in actions_for(d)]
+            actions += [a for d in latest_prices(prices) for a in price_actions(d)]
             while True:
                 try:
                     ok, errors = helpers.bulk(es, actions, raise_on_error=False)
@@ -116,7 +165,7 @@ def main():
             if errors:
                 log.warning("실패 %d건 (첫 오류 종류: %s)", len(errors), next(iter(errors[0].values())).get("error", {}).get("type"))
             consumer.commit()
-            log.info("메시지 %d → 문서 %d", len(docs), ok)
+            log.info("메시지 %d (가격 %d) → 문서 %d", len(docs) + len(prices), len(prices), ok)
         now = time.time()
         if now - stale_at >= 600:
             try:
@@ -124,6 +173,12 @@ def main():
             except Exception as e:
                 log.warning("stale 표시 실패: %s", type(e).__name__)
             stale_at = now
+        if now - alerts_at >= 3600:
+            try:
+                drop_old_alerts(es)
+            except Exception as e:
+                log.warning("옛 알림 지우기 실패: %s", type(e).__name__)
+            alerts_at = now
         if now - drop_at >= 86400:
             try:
                 drop_old_ts(es)

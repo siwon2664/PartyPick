@@ -105,6 +105,9 @@ class GameStateTest(unittest.TestCase):
         self.assertIsNone(doc["viewers_now"])
         self.assertIsNone(doc["viewer_ratio"])
         self.assertEqual(doc["status"], "calm")
+        for k in ("chat_per_min", "recent_positive_ratio", "final_picks_7d"):
+            self.assertIn(k, doc)                              # 계약 ①: 필드를 빼지 않고 null
+            self.assertIsNone(doc[k])
 
     def test_status(self):
         self.assertEqual(L.status_of(1.5, 1.2), "hot")
@@ -116,7 +119,9 @@ class GameStateTest(unittest.TestCase):
 class LoaderTest(unittest.TestCase):
     def test_actions(self):
         doc = {"app_id": 3241660, "viewers": {"soop": 1}, "status": "calm", "updated_at": "2026-12-19T15:05:00Z"}
-        up, ts = GL.actions_for(doc)
+        up, ts = GL.actions_for({**doc, "chat_per_min": None, "final_picks_7d": 3})
+        self.assertNotIn("chat_per_min", up["doc"])                  # null은 색인 값을 덮지 않음
+        self.assertEqual(up["doc"]["final_picks_7d"], 3)
         self.assertEqual((up["_op_type"], up["_index"], up["_id"], up["doc_as_upsert"]),
                          ("update", "game-stats", "3241660", True))
         self.assertEqual(ts["_index"], "game-stats-ts-2026.12.20")   # 한국 날짜
