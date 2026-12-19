@@ -89,14 +89,14 @@ services:
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms1g -Xmx1g
+      ES_JAVA_OPTS: -Xms1536m -Xmx1536m   # 12/19 1g → 1.5g (힙을 77%까지 써서). 나머지 1.5g는 파일 캐시
     volumes: ["es_data:/usr/share/elasticsearch/data"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30
-    mem_limit: 2g
+    mem_limit: 3g
     restart: unless-stopped
 
   kibana:
