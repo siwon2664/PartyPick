@@ -8,8 +8,10 @@
 | data/live/stream_viewers/*/dt=*/hour=*.jsonl | stream-viewers | platform:category_id    |
 | data/live/player_counts/dt=*/hour=*.jsonl    | player-counts  | app_id                  |
 | data/live/prices/dt=*/hour=*.jsonl           | prices         | app_id                  |
+| data/live/reviews/dt=*/hour=*.jsonl          | reviews        | app_id                  |
+| data/live/chat_counts/dt=*/hour=*.jsonl      | chat-counts    | game_id (12/20)         |
 
-- 값은 파일의 한 줄 그대로 (`/raw` 한 줄 = Kafka 메시지, 계약 ③). 메시지 시각은 polled_at
+- 값은 파일의 한 줄 그대로 (`/raw` 한 줄 = Kafka 메시지, 계약 ③). 메시지 시각은 polled_at (채팅 수는 minute)
 - 아직 다 쓰지 않은 마지막 줄 (줄바꿈 전)은 다음 바퀴에 보낸다
 
     python -X utf8 -m collectors.kafka_shipper           # 계속 돈다 (5초마다)
@@ -30,6 +32,7 @@ ROUTES = [  # (data/live 아래 폴더, 토픽, key 만들기)
     ("player_counts", "player-counts", lambda m: str(m["app_id"])),
     ("prices", "prices", lambda m: str(m["app_id"])),
     ("reviews", "reviews", lambda m: str(m["app_id"])),
+    ("chat_counts", "chat-counts", lambda m: str(m["game_id"] or "")),
 ]
 STATE = "kafka_shipper_state.json"
 EVERY_SEC = 5
@@ -37,9 +40,9 @@ BATCH_BYTES = 4_000_000  # 한 번에 읽는 양 (밀린 줄이 많을 때 나�
 
 
 def event_ms(message):
-    """polled_at → 밀리초. 없거나 못 읽으면 None (Kafka가 보낸 시각을 쓴다)."""
+    """polled_at (채팅 수는 minute) → 밀리초. 없거나 못 읽으면 None (Kafka가 보낸 시각을 쓴다)."""
     try:
-        at = datetime.strptime(message["polled_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        at = datetime.strptime(message.get("polled_at") or message["minute"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
         return int(at.timestamp() * 1000)
     except (KeyError, TypeError, ValueError):
         return None
