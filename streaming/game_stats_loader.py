@@ -21,6 +21,10 @@ Kafka `game-reviews` (Flink 흐름 reviews, 12/20)도 넣는다
 Kafka `game-picks` (Flink 흐름 picks, 12/20)도 넣는다
 - `game-stats`의 `final_picks_7d, picks_updated_at`과 `name`만 고친다. 홈 "많이 고르는 게임"에 나와야 하므로 방송·동접이 없는 게임도
   문서를 만든다 (upsert. 그런 문서에는 status, updated_at이 없다)
+
+Kafka `game-chat` (Flink 흐름 chat, 12/20)도 넣는다
+- `game-stats`의 `chat_per_min, chat_channels, chat_minute`만 `_update` (upsert 안 함, 문서가 없으면 건너뜀).
+  지켜보는 채널이 없어지면 `chat_per_min`을 null로 고친다
 """
 
 import json
@@ -40,9 +44,10 @@ MAPPINGS = Path(os.environ.get("ES_MAPPINGS", "/opt/partypick/es"))
 INDEX, ALIAS, TS_PREFIX = "game-stats-v1", "game-stats", "game-stats-ts-"
 GAMES, ALERTS_INDEX, ALERTS = "games", "alerts-v1", "alerts"
 LATER = ("chat_per_min", "recent_positive_ratio", "final_picks_7d")  # 다른 계산이 채울 항목: null이면 색인 값을 덮지 않음
-TOPICS = ("game-stats", "game-prices", "live-streams", "game-reviews", "game-picks")
+TOPICS = ("game-stats", "game-prices", "live-streams", "game-reviews", "game-picks", "game-chat")
 REVIEW_FIELDS = ("recent_positive_ratio", "recent_reviews_30d", "reviews_updated_at")
 PICK_FIELDS = ("final_picks_7d", "picks_updated_at")
+CHAT_FIELDS = ("chat_per_min", "chat_channels", "chat_minute")
 LIVE_INDEX, LIVE = "live-streams-v1", "live-streams"
 LIVE_KEEP = "now-10m"     # 이보다 오래 안 보인 방송은 끝난 것 (README 3.6)
 KST = timezone(timedelta(hours=9))
@@ -158,8 +163,18 @@ def pick_actions(docs, names=None):
     return out
 
 
+def chat_actions(docs):
+    """game-chat 메시지 → game-stats 분당 채팅 갱신 (null도 그대로 씀). 한 묶음 안에서 게임마다 마지막 것만."""
+    latest = {}
+    for d in docs:
+        if d["app_id"] not in latest or d["chat_minute"] >= latest[d["app_id"]]["chat_minute"]:
+            latest[d["app_id"]] = d
+    return [{"_op_type": "update", "_index": ALIAS, "_id": str(a), "doc": {k: d.get(k) for k in CHAT_FIELDS}}
+            for a, d in latest.items()]
+
+
 def real_errors(errors):
-    """문서가 없어 못 고친 최근 평판 (404)은 오류로 치지 않는다."""
+    """문서가 없어 못 고친 최근 평판·채팅 (404)은 오류로 치지 않는다."""
     return [e for e in errors if next(iter(e.values())).get("status") != 404]
 
 
@@ -243,15 +258,15 @@ def main():
     stale_at = drop_at = alerts_at = live_at = 0
     while True:
         batch = consumer.poll(timeout_ms=1000)
-        docs, prices, live, revs, picks = [], [], [], [], []
+        docs, prices, live, revs, picks, chats = [], [], [], [], [], []
         for records in batch.values():
             for r in records:
                 try:
                     {"game-prices": prices, "live-streams": live, "game-reviews": revs,
-                     "game-picks": picks}.get(r.topic, docs).append(json.loads(r.value))
+                     "game-picks": picks, "game-chat": chats}.get(r.topic, docs).append(json.loads(r.value))
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
-        if docs or prices or live or revs or picks:
+        if docs or prices or live or revs or picks or chats:
             names.fill([d["app_id"] for d in docs + picks] + [d["app_id"] for d in prices if d.get("sale_started")])
             actions = [a for d in latest_only(docs) for a in actions_for(d, names.get(d["app_id"]))]
             actions += [a for d in latest_prices(prices)
@@ -259,6 +274,7 @@ def main():
             actions += live_actions(live)
             actions += review_actions(revs)
             actions += pick_actions(picks, names)
+            actions += chat_actions(chats)
             while True:
                 try:
                     ok, errors = helpers.bulk(es, actions, raise_on_error=False)
@@ -270,9 +286,9 @@ def main():
             if errors:
                 log.warning("실패 %d건 (첫 오류 종류: %s)", len(errors), next(iter(errors[0].values())).get("error", {}).get("type"))
             consumer.commit()
-            log.info("메시지 %d (가격 %d, 방송 %d, 리뷰 %d, 선택 %d) → 문서 %d",
-                     len(docs) + len(prices) + len(live) + len(revs) + len(picks), len(prices), len(live), len(revs),
-                     len(picks), ok)
+            log.info("메시지 %d (가격 %d, 방송 %d, 리뷰 %d, 선택 %d, 채팅 %d) → 문서 %d",
+                     len(docs) + len(prices) + len(live) + len(revs) + len(picks) + len(chats), len(prices), len(live),
+                     len(revs), len(picks), len(chats), ok)
         now = time.time()
         if now - stale_at >= 600:
             try:

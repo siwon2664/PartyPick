@@ -28,6 +28,7 @@ SOURCES = {  # 이름: (data/live 폴더들, collection_log source 앞부분, Ka
     "player_counts": (["player_counts"], "player_counts/", "player-counts"),
     "prices": (["prices"], "prices", "prices"),
     "reviews": (["reviews"], "reviews", "reviews"),
+    "chat_counts": (["chat_counts"], "chat_counts", "chat-counts"),
 }
 TOLERANCE = 0.01
 SETTLE = timedelta(minutes=15)

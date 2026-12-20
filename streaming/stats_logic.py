@@ -174,7 +174,7 @@ def make_doc(app_id, state, started_at, computed_at=None):
         "players_now": players_now,
         "player_ratio": player_ratio,
         "players_at": iso(pc[0]) if pc else None,
-        "chat_per_min": None,            # 채팅 수집기가 생기면 채움 (계약 ①: 모르는 값도 null로 넣음)
+        "chat_per_min": None,            # Flink 흐름 chat이 따로 채움 (계약 ①: 모르는 값도 null로 넣음)
         "status": status_of(viewer_ratio, player_ratio),
         "recent_positive_ratio": None,   # 리뷰 수집기가 생기면 채움
         "final_picks_7d": None,          # user-events가 생기면 채움
