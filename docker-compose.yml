@@ -29,10 +29,12 @@ x-inner-hosts: &inner-hosts
   POSTGRES_USER: ${POSTGRES_USER:-partypick}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 채우세요}
 
+# Spark 클러스터 (master·worker)는 12/20부터 기본으로 켜지 않는다 (메모리). Spark는 Airflow 안에서 local[2]로 돈다.
+# 클러스터가 꼭 필요할 때만: docker compose --profile spark-cluster up -d
 x-spark: &spark
   build: ./infra/spark
   image: partypick-final-spark:3.5.4
-  profiles: [batch]
+  profiles: [spark-cluster]
   volumes:
     - ./batch:/opt/partypick/batch:ro
     - ./data:/opt/partypick/data:ro
@@ -47,7 +49,7 @@ x-airflow: &airflow
     <<: *inner-hosts
     HDFS_URL: hdfs://namenode:8020
     WEBHDFS_URL: http://namenode:9870
-    SPARK_MASTER_URL: spark://spark-master:7077
+    SPARK_MASTER_URL: local[2]          # 12/20: 클러스터 대신 Airflow 컨테이너 안에서 (드라이버 메모리는 작업에서 1500m 이하)
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-partypick}:${POSTGRES_PASSWORD}@postgres:5432/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -55,9 +57,9 @@ x-airflow: &airflow
     AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: Asia/Seoul
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-}
-    AIRFLOW__WEBSERVER__WORKERS: "2"
+    AIRFLOW__WEBSERVER__WORKERS: "1"    # 화면을 보는 사람이 한두 명이라 1개로 (메모리)
     AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "30"
-    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "spark://spark-master", "port": 7077, "extra": {"deploy-mode": "client"}}'
+    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "local[2]", "extra": {"deploy-mode": "client"}}'
   volumes:
     - ./dags:/opt/airflow/dags
     - ./batch:/opt/partypick/batch:ro
@@ -295,17 +297,16 @@ services:
     ports: ["127.0.0.1:8082:8080"]
     depends_on:
       airflow-init: { condition: service_completed_successfully }
-    mem_limit: 1500m
+    mem_limit: 1g
     restart: unless-stopped
 
-  # 작업이 이 컨테이너에서 돈다 (spark-submit 드라이버 포함). Spark가 다시 접속하므로 hostname을 고정한다.
+  # 작업이 이 컨테이너에서 돈다. Spark도 여기서 local[2]로 돈다 (12/20부터, 메모리 때문에 클러스터를 뺌).
   airflow-scheduler:
     <<: *airflow
     hostname: airflow-scheduler
     command: scheduler
     depends_on:
       airflow-init: { condition: service_completed_successfully }
-      spark-master: { condition: service_started }
     mem_limit: 2500m
     restart: unless-stopped
 

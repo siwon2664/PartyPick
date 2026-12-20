@@ -5,11 +5,10 @@
 #
 #   작업 이름   체크포인트 폴더                 파일
 #   game-stats  /opt/flink/checkpoints          game_stats.py   (방송·동접 1분 집계)
-#   prices      /opt/flink/checkpoints/prices   prices_job.py   (가격 반영·할인 시작)
-#   live-streams /opt/flink/checkpoints/live-streams live_streams_job.py (지금 방송 목록)
+#   side        /opt/flink/checkpoints/side     side_jobs.py    (가격 반영·할인 시작 + 지금 방송 목록, 12/20에 합침)
 
 JM=flink-jobmanager:8081
-JOBS="game-stats:/opt/flink/checkpoints:game_stats.py prices:/opt/flink/checkpoints/prices:prices_job.py live-streams:/opt/flink/checkpoints/live-streams:live_streams_job.py"
+JOBS="game-stats:/opt/flink/checkpoints:game_stats.py side:/opt/flink/checkpoints/side:side_jobs.py"
 
 running() {
   curl -fsS "http://$JM/jobs/overview" 2>/dev/null \
