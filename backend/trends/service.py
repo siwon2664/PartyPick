@@ -41,6 +41,55 @@ def parse_query(params):
     return window, platform, limit
 
 
+# ---------- 방송 목록 (GET /api/v1/live-streams) ----------
+
+LIVE_DEFAULT_LIMIT, LIVE_MAX_LIMIT = 20, 50
+
+
+def parse_live_query(params):
+    """app_id (없으면 전체), platform, limit (기본 20, 최대 50). 다른 값이면 QueryError (→ 400 INVALID_LIVE_QUERY)."""
+    platform = params.get("platform", "all")
+    if platform not in PLATFORM_PARAMS:
+        raise QueryError("platform은 all, twitch, chzzk, soop 중 하나예요.")
+    app_id = params.get("app_id")
+    if app_id not in (None, ""):
+        try:
+            app_id = int(app_id)
+        except ValueError:
+            raise QueryError("app_id는 숫자예요.") from None
+        if app_id <= 0:
+            raise QueryError("app_id는 숫자예요.")
+    else:
+        app_id = None
+    try:
+        limit = int(params.get("limit", LIVE_DEFAULT_LIMIT))
+    except (TypeError, ValueError):
+        raise QueryError("limit은 1~50 사이 숫자예요.") from None
+    if not 1 <= limit <= LIVE_MAX_LIMIT:
+        raise QueryError("limit은 1~50 사이 숫자예요.")
+    return app_id, platform, limit
+
+
+def stream_url(doc):
+    """방송을 볼 주소. 채널 값이 없으면 (12/20 전에 받은 방송) null."""
+    ch, sid = doc.get("channel_id"), doc.get("stream_id")
+    if not ch:
+        return None
+    return {"twitch": f"https://www.twitch.tv/{ch}",
+            "chzzk": f"https://chzzk.naver.com/live/{ch}",
+            "soop": f"https://play.sooplive.co.kr/{ch}/{sid}" if sid else None}.get(doc.get("platform"))
+
+
+def live_item(doc, name):
+    started = doc.get("started_at")
+    return {"platform": doc.get("platform"), "stream_id": doc.get("stream_id"), "app_id": doc.get("app_id"),
+            "name": name, "category_name": doc.get("category_name"), "title": doc.get("title"),
+            "channel_id": doc.get("channel_id"), "channel_name": doc.get("channel_name"),
+            "viewer_count": doc.get("viewer_count"), "language": doc.get("language"),
+            "started_at": kst_iso(parse_utc(started)) if started else None,
+            "thumbnail_url": doc.get("thumbnail_url"), "url": stream_url(doc)}
+
+
 def parse_utc(text):
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 

@@ -331,7 +331,7 @@ flowchart LR
 
 | 원본 | 저장 항목 | 식별자 · 중복 판단 | 시각 |
 |---|---|---|---|
-| `stream-viewers` (방송 3곳 공통) | `platform, stream_id, category_id, category_name, title, viewer_count, language, started_at, polled_at` | (`platform`, `stream_id`, `polled_at`) | `polled_at` UTC, `started_at` 원본을 UTC로 변환 |
+| `stream-viewers` (방송 3곳 공통) | `platform, stream_id, category_id, category_name, title, viewer_count, language, started_at, polled_at` + 12/20 더함 `channel_id, channel_name, thumbnail_url, adult` (방송 주소를 만드는 채널 값: Twitch 로그인 이름·치지직 채널 ID·SOOP 방송인 ID, 방송인 이름, 썸네일, 성인 방송 여부. 모르면 null) | (`platform`, `stream_id`, `polled_at`) | `polled_at` UTC, `started_at` 원본을 UTC로 변환 |
 | `chat-counts` | `channel, game_id, minute, message_count` | (`channel`, `minute`) | 분 단위 UTC |
 | `player-counts` | `app_id, player_count, polled_at` | (`app_id`, `polled_at`) | UTC |
 | `reviews` | `app_id, recommendation_id, voted_up, playtime_at_review, timestamp_created, language` (본문·작성자 미저장) | `recommendation_id` | Unix → UTC |
@@ -565,7 +565,7 @@ erDiagram
 | `game-stats` | `app_id` | - | `status` | `updated_at` | `viewers.*, viewer_ratio, players_now, player_ratio, chat_per_min, recent_positive_ratio, final_picks_7d` | Flink 1분 upsert | 24시간 갱신 없는 문서는 `status=stale` |
 | `game-stats-ts-YYYY.MM.DD` | `app_id`+분 | - | `app_id` | `ts` | 위와 같음 | Flink 1분 | 30일 지나면 색인 삭제 |
 | `game-daily` | `app_id`+`dt` | - | `app_id` | `dt` | `game_daily` 항목 | Airflow 매일 (Spark 결과 적재, 같은 날짜 덮어씀) | 90일 보관 |
-| `live-streams` | `platform`+`stream_id` | `title` | `platform, app_id, language` | `started_at, polled_at` | `viewer_count` | 5분 폴링마다 upsert | `polled_at`이 10분 넘은 문서 삭제 (방송 종료) |
+| `live-streams` | `platform`+`stream_id` | `title` | `platform, app_id, language, channel_id, channel_name, adult` (12/20 뒤 셋 더함, `thumbnail_url`은 저장만) | `started_at, polled_at` | `viewer_count` | 5분 폴링마다 upsert | `polled_at`이 10분 넘은 문서 삭제 (방송 종료) |
 | `alerts` | `app_id`+`type`+`dt` | - | `type, app_id` | `detected_at` | `value` | 감지 즉시 | 7일 지나면 삭제 |
 
 **`games` 색인 필드 나누기 (계약 ②)**: 한 문서를 두 사람이 나눠 쓴다. 자기 필드만 고쳐 서로 덮어쓰지 않는다.
@@ -1090,6 +1090,28 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 - 장르 비중: `genre`는 한국어, 더한 항목 `genre_en` (스팀 장르), `meta.players_total`. 한 게임이 장르 여럿이라 `share` 합은 1을 넘는다. 앞서 해보기·무료는 장르가 아니라서 뺌 🔸
 - 응답은 30초 동안 같은 값을 다시 준다 (값이 1분마다 바뀜)
 
+**방송 목록 (12/20 B ✅)** `GET /api/v1/live-streams?app_id=3241660&platform=all&limit=20` (같은 `backend/trends/`, 붙이는 법도 위와 같음)
+
+```json
+{ "data": [ { "platform": "chzzk", "stream_id": "22857945", "app_id": 1599340, "name": "로스트아크", "category_name": "로스트아크",
+              "title": "…", "channel_id": "c395…", "channel_name": "방송인", "viewer_count": 8062, "language": null,
+              "started_at": "2026-12-20T12:44:16+09:00", "thumbnail_url": "https://…/image_480.jpg",
+              "url": "https://chzzk.naver.com/live/c395…" } ],
+  "meta": { "updated_at": "2026-12-20T18:30:00+09:00", "source": "live-streams", "total": 25,
+            "by_platform": { "twitch": 25, "chzzk": 0, "soop": 0 }, "delayed": false } }
+```
+
+| 항목 | 정한 것 |
+|---|---|
+| 요청 값 | `app_id` (없으면 모든 게임), `platform` all·twitch·chzzk·soop, `limit` 기본 20 · 최대 50. 다른 값은 400 `INVALID_LIVE_QUERY`, 검색 서버 장애는 503 `SEARCH_UNAVAILABLE` |
+| 순서 | 시청자 많은 순 |
+| 들어가는 방송 | 스팀 게임에 이어진 방송 (매핑 표)만. 5분마다 바뀌고 10분 넘게 안 보이면 빠짐. 성인 방송 (`adult = true`)은 뺀다. Twitch는 응답의 성인 표시가 늘 false라 걸러지지 않을 수 있다 🔸 |
+| `url` | Twitch `twitch.tv/{channel_id}`, 치지직 `chzzk.naver.com/live/{channel_id}`, SOOP `play.sooplive.co.kr/{channel_id}/{stream_id}`. 세 곳 모두 열리는 것 확인 ✅. 채널 값이 없으면 null |
+| `meta` | `updated_at`은 마지막 수집 바퀴, `total`은 조건에 맞는 방송 수, `by_platform`은 그 게임 (또는 전체)의 플랫폼별 방송 수. 15분 넘게 수집이 없으면 `delayed: true` |
+| `name` | `games`의 게임 이름. `category_name`은 방송 플랫폼의 카테고리 이름 |
+
+실제 Elasticsearch로 불러 첫 호출 309ms, 그 뒤 3~9ms ✅. 시험 17개 ✅
+
 **이벤트** `POST /api/v1/events`
 ```json
 { "type": "final_pick", "run_id": "b7e0d4c2-1f3a-4b5c-8d6e-7f8091a2b3c4", "app_id": 3241660 }
@@ -1191,6 +1213,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/16 | "같이 하는 게임"을 lift가 아니라 `pct × log2(lift)` 순으로 남김 | lift만 쓰면 R.E.P.O.에서 PEAK가 233등. 이 순서로는 1등 | 데이터: `coplay` |
 | 12/16 | 공용 서비스는 B 컴퓨터에 두고 A는 Tailscale로 접속 🔸 (제안, 12/17 시험 뒤 확정) | 두 컴퓨터가 서로 다른 네트워크에 있음. 공유기 포트를 열면 비밀번호 없는 Elasticsearch·Kafka가 밖에 드러남 | 실행 환경: 포트는 `127.0.0.1`에만 열고 Kafka에 A용 주소 (9094)를 따로 둠 |
 | 12/16 | 코드 폴더를 담당별로 나눔 (부록) | 한 저장소에 둘이 올리므로 같은 파일을 고치는 일을 줄임 | 트렌드 API는 `backend/trends/`에 B가 만듦 |
+| 12/20 | **방송 목록 API와 방송 채널 항목** (박상범) | 화면의 "지금 방송"에서 바로 방송으로 가려면 채널 주소와 방송인 이름이 필요 | `stream-viewers` 메시지와 `live-streams` 색인에 `channel_id, channel_name, thumbnail_url, adult` 더함 (계약 더하기만). `GET /api/v1/live-streams` (5.3) |
 | 12/20 | **`/clean`의 `games_dim`, `owned_games`, `coplay`를 Spark로 만듦** (박상범) | 계약 ③의 B → A 표. `coplay`는 Spark에서 행렬을 나눠 곱함 (짝을 그대로 만들면 18억 쌍) | `games_dim`에 열 4개 더함. `coplay` 색인을 `coplay-20261220`으로 바꿈 (내용 같음). A는 `/clean`이나 지금처럼 `data/`를 읽으면 된다 |
 | 12/20 | **단계별 건수 대조와 Kibana 대시보드** (박상범) | 4.6의 대조를 한 시간마다 자동으로 하고 발표 때 한 화면으로 보이려고 | 색인 `pipeline-checks` 더함, `game-stats`·`game-stats-ts-*`·`alerts`·`game-daily`에 항목 `name` 더함 (계약 더하기만). A가 할 일은 `docs/인수인계_A_김시원.md` 12/20 절에 모음 |
 | 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |

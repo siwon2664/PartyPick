@@ -17,7 +17,7 @@ from collectors.common import UTC
 
 POLLED = "2026-12-19T06:05:00Z"
 CONTRACT_KEYS = ["platform", "stream_id", "category_id", "category_name", "title", "viewer_count", "language",
-                 "started_at", "polled_at"]
+                 "started_at", "polled_at", "channel_id", "channel_name", "thumbnail_url", "adult"]
 
 
 class RowTest(unittest.TestCase):
@@ -51,6 +51,19 @@ class RowTest(unittest.TestCase):
         self.assertEqual(r["category_name"], "R.E.P.O.")
         self.assertEqual(r["viewer_count"], 28269)
         self.assertEqual(r["started_at"], "2026-12-19T04:31:39Z")
+
+    def test_channel_fields(self):
+        t = sv.twitch_row({"id": "1", "user_login": "abc", "user_name": "에이비씨", "is_mature": False,
+                           "thumbnail_url": "https://x/live_abc-{width}x{height}.jpg"}, POLLED)
+        self.assertEqual((t["channel_id"], t["channel_name"], t["adult"]), ("abc", "에이비씨", False))
+        self.assertEqual(t["thumbnail_url"], "https://x/live_abc-440x248.jpg")
+        c = sv.chzzk_row({"liveId": 1, "channelId": "c39", "channelName": "치지직", "adult": True,
+                          "liveThumbnailImageUrl": "https://y/image_{type}.jpg"}, POLLED)
+        self.assertEqual((c["channel_id"], c["adult"], c["thumbnail_url"]), ("c39", True, "https://y/image_480.jpg"))
+        s = sv.soop_row({"broad_no": "2", "user_id": "bj", "user_nick": "비제이", "broad_grade": "19",
+                         "broad_thumb": "//liveimg.sooplive.co.kr/m/2"}, POLLED, {})
+        self.assertEqual((s["channel_id"], s["adult"], s["thumbnail_url"]), ("bj", True, "https://liveimg.sooplive.co.kr/m/2"))
+        self.assertIsNone(sv.soop_row({"broad_no": "3"}, POLLED, {})["adult"])   # 모르면 null
 
     def test_soop_bad_count_is_null_not_zero(self):
         r = sv.soop_row({"broad_no": "1", "broad_cate_no": "00000001", "total_view_cnt": "abc"}, POLLED, {})

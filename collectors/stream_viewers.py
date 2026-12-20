@@ -28,11 +28,25 @@ CATEGORY_REFRESH_SEC = 24 * 3600
 PLATFORMS = ("twitch", "chzzk", "soop")
 
 
-def message(platform, stream_id, category_id, category_name, title, viewer_count, language, started_at, polled_at):
-    """계약 ①의 항목 순서 그대로. 모르는 값도 빼지 않고 None."""
+def message(platform, stream_id, category_id, category_name, title, viewer_count, language, started_at, polled_at,
+            channel_id=None, channel_name=None, thumbnail_url=None, adult=None):
+    """계약 ①의 항목 순서 그대로. 모르는 값도 빼지 않고 None.
+    12/20 더함: channel_id (방송 주소를 만드는 채널 값: Twitch 로그인 이름, 치지직 채널 ID, SOOP 방송인 ID),
+    channel_name (방송인 이름), thumbnail_url, adult (성인 방송이면 true)."""
     return {"platform": platform, "stream_id": to_str(stream_id), "category_id": to_str(category_id),
             "category_name": to_str(category_name), "title": title, "viewer_count": to_int(viewer_count),
-            "language": to_str(language), "started_at": started_at, "polled_at": polled_at}
+            "language": to_str(language), "started_at": started_at, "polled_at": polled_at,
+            "channel_id": to_str(channel_id), "channel_name": to_str(channel_name),
+            "thumbnail_url": thumb(thumbnail_url), "adult": adult}
+
+
+def thumb(url):
+    """크기 자리 ({width}x{height}, {type})를 채우고 //로 시작하면 https:를 붙인다."""
+    url = to_str(url)
+    if not url:
+        return None
+    url = url.replace("{width}x{height}", "440x248").replace("{type}", "480")
+    return "https:" + url if url.startswith("//") else url
 
 
 def dedupe(rows):
@@ -50,20 +64,27 @@ def dedupe(rows):
 
 def twitch_row(s, polled_at):
     return message("twitch", s.get("id"), s.get("game_id"), s.get("game_name"), s.get("title"),
-                   s.get("viewer_count"), s.get("language"), s.get("started_at") or None, polled_at)
+                   s.get("viewer_count"), s.get("language"), s.get("started_at") or None, polled_at,
+                   s.get("user_login"), s.get("user_name"), s.get("thumbnail_url"),
+                   s.get("is_mature") if isinstance(s.get("is_mature"), bool) else None)
 
 
 def chzzk_row(s, polled_at):
     # 치지직 응답에는 언어가 없다 → None
     return message("chzzk", s.get("liveId"), s.get("liveCategory"), s.get("liveCategoryValue"), s.get("liveTitle"),
-                   s.get("concurrentUserCount"), None, kst_naive_to_utc(s.get("openDate")), polled_at)
+                   s.get("concurrentUserCount"), None, kst_naive_to_utc(s.get("openDate")), polled_at,
+                   s.get("channelId"), s.get("channelName"), s.get("liveThumbnailImageUrl"),
+                   s.get("adult") if isinstance(s.get("adult"), bool) else None)
 
 
 def soop_row(s, polled_at, categories):
     # SOOP 목록에는 카테고리 이름과 언어가 없다. 이름은 카테고리 목록에서 찾고, 언어는 None
     cate = to_str(s.get("broad_cate_no"))
+    grade = to_str(s.get("broad_grade"))
     return message("soop", s.get("broad_no"), cate, categories.get(cate), s.get("broad_title"),
-                   s.get("total_view_cnt"), None, kst_naive_to_utc(s.get("broad_start")), polled_at)
+                   s.get("total_view_cnt"), None, kst_naive_to_utc(s.get("broad_start")), polled_at,
+                   s.get("user_id"), s.get("user_nick"), s.get("broad_thumb"),
+                   None if grade is None else grade == "19")
 
 
 # ---------- 플랫폼별 받기 ----------

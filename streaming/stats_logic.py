@@ -194,7 +194,7 @@ def mark_surge(state, doc):
 
 
 LIVE_FIELDS = ("platform", "stream_id", "category_id", "category_name", "title", "viewer_count", "language",
-               "started_at", "polled_at")
+               "started_at", "polled_at", "channel_id", "channel_name", "thumbnail_url", "adult")  # 뒤 넷은 12/20 더함
 
 
 def live_doc(msg, cmap):

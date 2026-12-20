@@ -6,6 +6,8 @@ GET /api/v1/trends?window=1h&platform=all&limit=10
     아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
 GET /api/v1/trends/genres
   - `game-stats.players_now` × `games.genres`
+GET /api/v1/live-streams?app_id=3241660&platform=all&limit=20
+  - Elasticsearch `live-streams` (스팀 게임에 이어진 지금 방송, 5분마다). 시청자 많은 순. 성인 방송 (adult=true)은 뺀다
 """
 
 import logging
@@ -20,7 +22,7 @@ from elasticsearch import Elasticsearch
 from . import service as S
 
 log = logging.getLogger(__name__)
-STATS, TS, GAMES, DAILY = "game-stats", "game-stats-ts-*", "games", "game-daily"
+STATS, TS, GAMES, DAILY, LIVE = "game-stats", "game-stats-ts-*", "games", "game-daily", "live-streams"
 CACHE_SEC = 30
 _cache = {}
 _es = None
@@ -213,4 +215,40 @@ def genres(request):
     except Exception as e:
         log.warning("장르 비중 조회 실패: %s", type(e).__name__)
         return error("SEARCH_UNAVAILABLE", "장르 비중을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
+    return reply(body)
+
+
+def build_live(app_id, platform, limit):
+    now = now_utc()
+    pick = [{"term": {"platform": platform}}] if platform != "all" else []
+    if app_id is not None:
+        pick.append({"term": {"app_id": app_id}})
+    r = es().search(index=LIVE, size=limit, track_total_hits=True,
+                    query={"bool": {"must_not": [{"term": {"adult": True}}]}},   # 성인 방송은 빼고 (모름은 둠)
+                    post_filter={"bool": {"filter": pick}},                        # 고른 것만 목록에, 갱신 시각은 전체로
+                    sort=[{"viewer_count": {"order": "desc", "missing": "_last"}}, {"stream_id": "asc"}],
+                    aggs={"last": {"max": {"field": "polled_at"}},
+                          "picked": {"filter": {"bool": {"filter": [f for f in pick if "app_id" in f["term"]]}},
+                                     "aggs": {"platform": {"terms": {"field": "platform", "size": 3}}}}})
+    docs = [h["_source"] for h in r["hits"]["hits"]]
+    name = names(sorted({d["app_id"] for d in docs if d.get("app_id")}))
+    last = parse_es_date(r["aggregations"]["last"].get("value_as_string"))
+    counts = {p: 0 for p in S.PLATFORMS}
+    counts.update({b["key"]: b["doc_count"] for b in r["aggregations"]["picked"]["platform"]["buckets"]})
+    return {"data": [S.live_item(d, name.get(d.get("app_id"))) for d in docs],
+            "meta": {"updated_at": S.kst_iso(last), "source": "live-streams", "total": r["hits"]["total"]["value"],
+                     "by_platform": counts, "delayed": S.is_delayed(last, now)}}
+
+
+@require_GET
+def live_streams(request):
+    try:
+        app_id, platform, limit = S.parse_live_query(request.GET)
+    except S.QueryError as e:
+        return error("INVALID_LIVE_QUERY", str(e), 400)
+    try:
+        body = cached(("live", app_id, platform, limit), lambda: build_live(app_id, platform, limit))
+    except Exception as e:
+        log.warning("방송 목록 조회 실패: %s", type(e).__name__)
+        return error("SEARCH_UNAVAILABLE", "방송 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
     return reply(body)

@@ -6,4 +6,5 @@ from . import views
 urlpatterns = [
     path("api/v1/trends", views.trends),
     path("api/v1/trends/genres", views.genres),
+    path("api/v1/live-streams", views.live_streams),
 ]
