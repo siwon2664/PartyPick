@@ -581,7 +581,7 @@ erDiagram
 - 벡터는 `dense_vector`, 1536차원, 코사인. 임베딩 모델을 바꾸면 `games-v2`를 새로 만들고 별칭만 옮긴다
 - 게임 문서 `doc_text`는 이름 · 짧은 설명 · 태그 · 함께하기 (온라인 협동, 최대 인원) · 한국어 지원 순서로 적는다. 가격·리뷰 수·동접처럼 바뀌는 값은 넣지 않는다
 - 한국어 검색은 nori 형태소 분석기를 쓴다 🔸
-- 매핑 파일: `infra/elasticsearch/games-v1.json`, `coplay.json`. 넣는 코드: `python -X utf8 -m batch.games_index`, `python -X utf8 -m batch.coplay` (Spark 정제 전까지 공유 데이터로 넣음, 12/19 ✅ games 256,632건 · coplay 9,301건)
+- 매핑 파일: `infra/elasticsearch/games-v1.json`, `coplay.json`. 넣는 코드: `python -X utf8 -m batch.games_index`, `python -X utf8 -m batch.coplay` (Spark 정제 전까지 공유 데이터로 넣음, 12/19 ✅ games 256,632건 · coplay 9,301건). 12/20부터 `coplay`는 Spark `/clean/coplay`에서 넣는다 (3.7, 색인 `coplay-20261220`, 결과는 같음)
 - `tags`는 한국어 태그 (공유 데이터 `tags_ko`), 비율 (`positive_ratio`, `discount_pct`)은 0~1. `aliases`에는 영어 이름과 매핑 표에 이어진 방송 카테고리 이름 (예: 리썰 컴퍼니)이 들어간다 (12/19 ✅ 1,568개 게임). "레포" 같은 줄임말은 아직 없다
 
 **`game-stats` 색인 (12/19 B가 만듦 ✅)**: Flink 작업 `streaming/game_stats.py`가 Kafka `game-stats`에 내고, `streaming/game_stats_loader.py`가 색인에 넣는다 (Docker `flink-submit`, `game-stats-loader`가 알아서 올림). 별칭 `game-stats` (실제 색인 `game-stats-v1`), 매핑 `infra/elasticsearch/game-stats.json`, `game-stats-ts.json`
@@ -639,6 +639,12 @@ erDiagram
 
 - `/raw`의 한 줄은 Kafka 메시지 그대로다
 - 공유 데이터와 스팀 응답의 긍정 비율·할인율은 0~100 정수다. B가 `/clean`과 색인에 넣을 때 100으로 나눠 0~1로 맞춘다
+- **`games_dim`, `owned_games`, `coplay` 만든 상태 (12/20 B ✅)**: `batch/static_clean.py` (Spark), Airflow `static_clean` (손으로 켬: 원본 올리기 → Spark → `coplay` 색인). 공유 데이터를 `/raw/static/{games, games_text, owned_games}/v=20261216/`에 그대로 올리고, `/clean/{games_dim, owned_games, coplay}/dt=2026-12-20/`에 쓴다. Spark 36초 (`local[2]`)
+  - 건수 ✅: `games_dim` 256,632 (후보 24,274), `owned_games` 5,001,361 (원본과 같음), `coplay` 823,340행·게임 9,301개
+  - `owned_games.split`은 user_hash 앞 8자리 규칙 (계약 ⑦). 사용자 22,501명 모두 `reco/make_eval_set.py`의 `split_of`와 같다 ✅ (test 2,201, valid 2,217, train 18,083명. 플레이 시간이 공개된 학습용은 16,166명)
+  - `coplay`는 `batch/coplay.py`와 같은 규칙. 사용자마다 게임 짝을 그대로 만들면 18억 쌍이라, 사용자 × 게임 행렬을 한 번 만들어 나눠 주고 A 게임 400개 묶음 (24개)마다 Spark 작업이 곱셈으로 센다. pandas 계산과 823,340행이 모두 같다 ✅. 100등 경계에서 점수가 같을 때 순서를 app_id 순으로 고정했다 (12/19 색인과 8행 다름)
+  - `games_dim`에 더한 열: `name_en, korean, header_image, price_updated_at`. 가격 (`price_krw`, `discount_pct`)은 `/clean/prices`에 있으면 가장 최근 수집값 (후보 24,271개), 없으면 공유 데이터 값. 비율은 0~1
+  - 보유 게임은 다시 모으지 않으므로 (CLAUDE.md) 매일 돌리지 않는다. 게임 정보가 바뀌는 일 배치는 새 게임 수집기가 생기면 붙인다
 - HDFS가 준비되기 전에는 A가 팀 공유 데이터 (`data/`에 푼 것)로 먼저 시작한다: `games_dim`은 `01_games/games` (태그는 `tags_ko`, 설명은 `games_text`), `owned_games`는 `02_owned_internal/owned_games` (플레이 시간은 둘 다 분)
 
 ### 3.8 누락·실패 시 처리
@@ -1185,6 +1191,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/16 | "같이 하는 게임"을 lift가 아니라 `pct × log2(lift)` 순으로 남김 | lift만 쓰면 R.E.P.O.에서 PEAK가 233등. 이 순서로는 1등 | 데이터: `coplay` |
 | 12/16 | 공용 서비스는 B 컴퓨터에 두고 A는 Tailscale로 접속 🔸 (제안, 12/17 시험 뒤 확정) | 두 컴퓨터가 서로 다른 네트워크에 있음. 공유기 포트를 열면 비밀번호 없는 Elasticsearch·Kafka가 밖에 드러남 | 실행 환경: 포트는 `127.0.0.1`에만 열고 Kafka에 A용 주소 (9094)를 따로 둠 |
 | 12/16 | 코드 폴더를 담당별로 나눔 (부록) | 한 저장소에 둘이 올리므로 같은 파일을 고치는 일을 줄임 | 트렌드 API는 `backend/trends/`에 B가 만듦 |
+| 12/20 | **`/clean`의 `games_dim`, `owned_games`, `coplay`를 Spark로 만듦** (박상범) | 계약 ③의 B → A 표. `coplay`는 Spark에서 행렬을 나눠 곱함 (짝을 그대로 만들면 18억 쌍) | `games_dim`에 열 4개 더함. `coplay` 색인을 `coplay-20261220`으로 바꿈 (내용 같음). A는 `/clean`이나 지금처럼 `data/`를 읽으면 된다 |
 | 12/20 | **단계별 건수 대조와 Kibana 대시보드** (박상범) | 4.6의 대조를 한 시간마다 자동으로 하고 발표 때 한 화면으로 보이려고 | 색인 `pipeline-checks` 더함, `game-stats`·`game-stats-ts-*`·`alerts`·`game-daily`에 항목 `name` 더함 (계약 더하기만). A가 할 일은 `docs/인수인계_A_김시원.md` 12/20 절에 모음 |
 | 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |

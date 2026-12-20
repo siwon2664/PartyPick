@@ -65,6 +65,7 @@ x-airflow: &airflow
   volumes:
     - ./dags:/opt/airflow/dags
     - ./batch:/opt/partypick/batch:ro
+    - ./collectors:/opt/partypick/collectors:ro   # batch 코드가 collectors.common (경로·시각 도구)을 씀
     - ./data:/opt/partypick/data:ro
     - ./infra/elasticsearch:/opt/partypick/es:ro
     - airflow_logs:/opt/airflow/logs

@@ -2,16 +2,20 @@
 
 import json
 import math
+import os
+from pathlib import Path
 
 from elasticsearch import Elasticsearch
 
 from collectors.common import ROOT, load_env
 
-MAPPINGS = ROOT / "infra" / "elasticsearch"
+MAPPINGS = Path(os.environ.get("ES_MAPPINGS") or ROOT / "infra" / "elasticsearch")  # Airflow 안에서는 /opt/partypick/es
 
 
 def connect():
-    url = load_env().get("ES_URL") or "http://127.0.0.1:9200"
+    """.env의 ES_URL, 없으면 (Airflow 컨테이너) 환경 변수, 그것도 없으면 이 컴퓨터."""
+    env = load_env() if (ROOT / ".env").exists() else {}
+    url = env.get("ES_URL") or os.environ.get("ES_URL") or "http://127.0.0.1:9200"
     return Elasticsearch(url, request_timeout=120)
 
 
