@@ -91,3 +91,40 @@ class ParseTest(SimpleTestCase):
         for a in ids:
             self.assertIn("협동", meta.loc[a, "tags_ko"])
             self.assertNotIn("공포", meta.loc[a, "tags_ko"])
+
+
+class HomeTest(SimpleTestCase):
+    """Elasticsearch를 흉내 내 홈 묶음의 거르기와 합치기만 확인한다."""
+
+    def setUp(self):
+        from trends import views as T
+        self.T = T
+        T._cache.clear()
+        self.addCleanup(T._cache.clear)
+
+    def test_home(self):
+        class FakeES:
+            def search(self, index, **kw):
+                doc = ({"app_id": 2, "type": "sale_start", "value": 0.5, "price_krw": 550,
+                        "detected_at": "2026-12-20T13:10:00Z"} if index == "alerts"
+                       else {"app_id": 3, "name": "선택만 있는 게임", "final_picks_7d": 4})
+                return {"hits": {"hits": [{"_source": doc}]}}
+
+            def mget(self, index, ids, source):
+                return {"docs": [{"_id": "1", "found": True, "_source": {"name": "뜨는 게임", "header_image": "x.jpg"}},
+                                 {"_id": "2", "found": True, "_source": {"name": "할인 게임"}}, {"_id": "3", "found": False}]}
+
+        trends = {"data": [{"app_id": 1, "name": None, "trend": {"status": "hot"}},
+                           {"app_id": 9, "name": "평소", "trend": {"status": "calm"}}],
+                  "meta": {"updated_at": "t", "baseline": "1h", "delayed": False, "window": "1h"}}
+        with patch.object(self.T, "es", FakeES), patch.object(self.T, "build_trends", return_value=trends):
+            body = self.client.get("/api/v1/home").json()
+        d = body["data"]
+        self.assertEqual([(g["name"], g["header_image"]) for g in d["trending"]], [("뜨는 게임", "x.jpg")])
+        self.assertEqual((d["sales"][0]["name"], d["sales"][0]["detected_at"]), ("할인 게임", "2026-12-20T22:10:00+09:00"))
+        self.assertEqual((d["picks"][0]["name"], d["picks"][0]["header_image"]), ("선택만 있는 게임", None))
+        self.assertEqual(body["meta"], {"updated_at": "t", "baseline": "1h", "delayed": False})
+
+    def test_search_down(self):
+        with patch.object(self.T, "es", side_effect=ConnectionError):
+            self.assertEqual(self.client.get("/api/v1/home").status_code, 503)

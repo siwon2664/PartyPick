@@ -17,11 +17,12 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 
-from recommend import views
+from recommend import home, views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/recommend/party/', views.party),
     path('api/recommend/parse/', views.parse),
+    path('api/v1/home', home.home),
     path('', include('trends.urls')),
 ]
