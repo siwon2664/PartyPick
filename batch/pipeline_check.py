@@ -190,6 +190,13 @@ def run(hours=6, now=None):
                 counts = {"collector_rows": logged.get(name), "file_rows": file_rows,
                           "kafka_msgs": kafka_count(consumer, topic, us, ue, now), "hdfs_rows": raw}
                 docs.append(doc("hourly", name, start, counts, now, collected=name in logged))
+            ue_raw = 0   # user-events: 수집기 파일이 없어 Kafka → HDFS만 맞춰 본다 (12/20)
+            p = hdfs_path("user_events", d, h)
+            if hdfs.status(p, strict=False) is not None:
+                with hdfs.read(p) as r:
+                    ue_raw = count_lines(gzip.decompress(r.read()))
+            docs.append(doc("hourly", "user_events", start,
+                            {"kafka_msgs": kafka_count(consumer, "user-events", us, ue, now), "hdfs_rows": ue_raw}, now))
             counts = {"kafka_minutes": game_stats_minutes(consumer, us, ue, now), "es_docs": es_ts_count(es, us, ue)}
             docs.append(doc("hourly", "game_stats", start, counts, now))
     finally:

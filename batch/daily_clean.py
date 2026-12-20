@@ -4,8 +4,10 @@
 
 읽는 것  /raw/{stream_viewers/*, player_counts, prices, collection_log}/dt={dt}/  + PostgreSQL category_map
          /raw/reviews/ 전부 (리뷰는 쓴 날과 받은 날이 달라서. 지난 30일을 나중에 채워 받음)
+         /raw/user_events/dt={dt-1, dt, dt+1}/ (Kafka 시각으로 나뉘어 있어 경계의 이벤트를 놓치지 않게, 12/20)
 쓰는 것  /clean/stream_viewers, /clean/player_counts, /clean/prices, /clean/game_daily  (dt 파티션, 그날만 덮어씀)
          /clean/reviews (리뷰를 쓴 한국 날짜 파티션. 모든 /raw를 다시 읽어 만들므로 있는 날짜를 모두 덮어씀)
+         /clean/user_events (created_at의 한국 날짜 = dt인 이벤트, event_id로 중복을 뺌. 12/20)
          /checks/daily_clean/dt={dt}/  (단계별 건수, README 4.6)
 
 game_daily 규칙
@@ -41,6 +43,9 @@ RV = T.StructType([T.StructField(n, t) for n, t in [
     ("app_id", T.LongType()), ("recommendation_id", T.StringType()), ("voted_up", T.BooleanType()),
     ("playtime_at_review", T.LongType()), ("timestamp_created", T.StringType()), ("language", T.StringType()),
     ("polled_at", T.StringType())]])
+UE = T.StructType([T.StructField(n, t) for n, t in [
+    ("event_id", T.StringType()), ("session_id", T.StringType()), ("type", T.StringType()), ("run_id", T.StringType()),
+    ("app_id", T.LongType()), ("created_at", T.StringType())]])
 LG = T.StructType([T.StructField(n, T.StringType()) for n in ["source", "polled_at", "status"]]
                   + [T.StructField("row_count", T.LongType())])
 
@@ -95,6 +100,22 @@ def category_map(spark):
 
 def write(df, table):
     (df.write.mode("overwrite").partitionBy("dt").parquet(f"{HDFS}/clean/{table}"))
+
+
+def user_events(raw, dt):
+    """/clean/user_events: created_at의 한국 날짜가 dt인 것, event_id로 한 번만. created_at은 시각 (UTC)."""
+    return (raw.where(F.col("event_id").isNotNull() & F.col("type").isNotNull())
+            .withColumn("created_at", F.col("created_at").cast("timestamp"))
+            .where(F.to_date(F.from_utc_timestamp("created_at", "Asia/Seoul")) == F.lit(dt).cast("date"))
+            .dropDuplicates(["event_id"])
+            .withColumn("app_id", F.col("app_id").cast("int"))
+            .withColumn("dt", F.lit(dt).cast("date")))
+
+
+def around(dt):
+    from datetime import date, timedelta
+    d = date.fromisoformat(dt)
+    return [(d + timedelta(days=i)).isoformat() for i in (-1, 0, 1)]
 
 
 def game_daily(sv, pc, pr, cycles, dt, rv_day=None):
@@ -175,7 +196,12 @@ def main(dt):
           .withColumn("dt", F.to_date(F.from_utc_timestamp("timestamp_created", "Asia/Seoul"))).cache())
     rv_day = rv.where(F.col("dt") == day)
 
+    ue_paths = [p for d in around(dt) for p in raw_paths(spark, ["user_events"], d)]
+    ue_raw = spark.read.schema(UE).json(ue_paths) if ue_paths else spark.createDataFrame([], UE)
+    ue = user_events(ue_raw, dt).cache()
+
     write(sv, "stream_viewers")
+    write(ue, "user_events")
     write(rv, "reviews")
     write(pc, "player_counts")
     write(pr, "prices")
@@ -190,7 +216,7 @@ def main(dt):
               "ok_cycles": {r["platform"]: r["n"] for r in
                             cycles.groupBy("platform").agg(F.count("*").alias("n")).collect()},
               "raw_reviews_all": rv_raw.count(), "clean_reviews_all": rv.count(), "reviews_on_dt": rv_day.count(),
-              "game_daily": gd.count()}
+              "game_daily": gd.count(), "raw_user_events_3days": ue_raw.count(), "clean_user_events": ue.count()}
     spark.createDataFrame([(json.dumps(counts, ensure_ascii=False),)], ["value"]) \
         .coalesce(1).write.mode("overwrite").text(f"{HDFS}/checks/daily_clean/dt={dt}")
     print("건수", json.dumps(counts, ensure_ascii=False))
