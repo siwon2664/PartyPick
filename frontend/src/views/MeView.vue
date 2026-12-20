@@ -31,7 +31,7 @@ async function submit() {
   <p class="sub">내 스팀 플레이 기록으로 취향을 보고, 아직 없는 게임과 사 두고 덜 해 본 게임을 골라 드려요.</p>
 
   <section>
-    <h2>내 스팀 계정</h2>
+    <h3>내 스팀 계정</h3>
     <form class="row" @submit.prevent="submit">
       <input v-model="me" placeholder="스팀 ID 또는 프로필 주소" />
     </form>
@@ -48,19 +48,19 @@ async function submit() {
     <p v-if="STATUS[result.members[0].status]" class="notes">{{ STATUS[result.members[0].status] }}</p>
 
     <section>
-      <h2>새로 해 볼 만한 게임</h2>
-      <p v-if="!result.games.length">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
-      <ol class="games">
+      <h3>새로 해 볼 만한 게임</h3>
+      <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+      <ol class="cards">
         <GameCard v-for="g in result.games" :key="g.app_id" :game="g">
-          <template #badge><span class="badge">{{ rankLabel(g) }}</span></template>
+          <template #badge>{{ rankLabel(g) }}</template>
         </GameCard>
       </ol>
     </section>
 
     <section v-if="result.backlog.length">
-      <h2>사 두고 덜 해 본 게임</h2>
+      <h3>사 두고 덜 해 본 게임</h3>
       <p class="sub">다른 보유자보다 적게 플레이한 게임 중 취향에 가까운 순서예요.</p>
-      <ol class="games">
+      <ol class="cards">
         <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" />
       </ol>
     </section>

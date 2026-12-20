@@ -30,7 +30,7 @@ async function submit() {
   <p class="sub">같이 할 사람들의 스팀 계정을 넣으면, 모두의 취향에 맞는 게임을 골라 드려요.</p>
 
   <section>
-    <h2>파티원</h2>
+    <h3>파티원</h3>
     <div v-for="(_, i) in members" :key="i" class="row">
       <input v-model="members[i]" :placeholder="`파티원 ${i + 1}: 스팀 ID 또는 프로필 주소`" />
       <button v-if="members.length > 1" class="ghost" @click="members.splice(i, 1)" aria-label="파티원 삭제">✕</button>
@@ -51,8 +51,8 @@ async function submit() {
         <li v-if="STATUS[m.status]">파티원 {{ i + 1 }} · {{ STATUS[m.status] }}</li>
       </template>
     </ul>
-    <p v-if="!result.games.length">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
-    <ol class="games">
+    <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+    <ol class="cards">
       <GameCard v-for="g in result.games" :key="g.app_id" :game="g" />
     </ol>
   </section>
