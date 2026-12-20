@@ -93,6 +93,12 @@ class FakeES:
         if index == views.STATS:
             return {"hits": {"hits": [{"_source": d} for d in self.docs] if size else []},
                     "aggregations": {"last": {"value_as_string": "2026-12-19T12:00:00.000Z"}}}
+        if index == views.LIVE:
+            self.live_kw = {**kw, "query": query}
+            return {"hits": {"total": {"value": 2}, "hits": [{"_source": s} for s in LIVE_DOCS]},
+                    "aggregations": {"last": {"value_as_string": "2026-12-19T11:55:00.000Z"},
+                                     "picked": {"platform": {"buckets": [{"key": "chzzk", "doc_count": 1},
+                                                                         {"key": "soop", "doc_count": 1}]}}}}
         if index == views.DAILY:  # Spark 일 집계: 12/18만 있음 (12/19는 아직 배치 전)
             return {"hits": {"hits": [{"_source": {"app_id": 3241660, "dt": "2026-12-18", "viewers_avg_twitch": 30.0,
                                                    "viewers_avg_chzzk": 10.0, "viewers_avg_soop": None,
@@ -111,6 +117,33 @@ class FakeES:
             def get(self, **kw):
                 return {"game-stats-ts-2026.12.19": {}}
         return I()
+
+
+LIVE_DOCS = [
+    {"platform": "chzzk", "stream_id": "22857945", "category_id": "Lost_Ark", "category_name": "로스트아크",
+     "title": "t1", "viewer_count": 8062, "language": None, "started_at": "2026-12-19T03:44:16Z",
+     "polled_at": "2026-12-19T11:55:00Z", "app_id": 3241660, "channel_id": "c395", "channel_name": "방송인",
+     "thumbnail_url": "https://y/image_480.jpg", "adult": False},
+    {"platform": "soop", "stream_id": "299", "category_id": "1", "category_name": "R", "title": "t2",
+     "viewer_count": 100, "language": None, "started_at": None, "polled_at": "2026-12-19T11:55:00Z",
+     "app_id": 3241660},   # 12/20 전에 받은 방송: 채널 값 없음
+]
+
+
+class LiveTest(SimpleTestCase):
+    def test_query(self):
+        self.assertEqual(S.parse_live_query({}), (None, "all", 20))
+        self.assertEqual(S.parse_live_query({"app_id": "730", "platform": "soop", "limit": "50"}), (730, "soop", 50))
+        for bad in ({"app_id": "x"}, {"app_id": "-1"}, {"platform": "youtube"}, {"limit": "0"}, {"limit": "51"}):
+            with self.assertRaises(S.QueryError):
+                S.parse_live_query(bad)
+
+    def test_urls(self):
+        self.assertEqual(S.stream_url({"platform": "twitch", "channel_id": "abc"}), "https://www.twitch.tv/abc")
+        self.assertEqual(S.stream_url({"platform": "chzzk", "channel_id": "c39"}), "https://chzzk.naver.com/live/c39")
+        self.assertEqual(S.stream_url({"platform": "soop", "channel_id": "bj", "stream_id": "2"}),
+                         "https://play.sooplive.co.kr/bj/2")
+        self.assertIsNone(S.stream_url({"platform": "soop", "stream_id": "2"}))
 
 
 class GameDailyTest(SimpleTestCase):
@@ -174,6 +207,21 @@ class ApiTest(SimpleTestCase):
             r = self.client.get("/api/v1/trends")
         self.assertEqual(r.status_code, 503)
         self.assertEqual(r.json()["error"]["code"], "SEARCH_UNAVAILABLE")
+
+    def test_live_streams(self):
+        r = self.client.get("/api/v1/live-streams?app_id=3241660&limit=5")
+        self.assertEqual(r.status_code, 200)
+        body = r.json()
+        a, b = body["data"]
+        self.assertEqual((a["name"], a["viewer_count"], a["url"]), ("R.E.P.O.", 8062, "https://chzzk.naver.com/live/c395"))
+        self.assertEqual(a["started_at"], "2026-12-19T12:44:16+09:00")
+        self.assertIsNone(b["url"])                                         # 채널 값 없음 → null
+        self.assertIsNone(b["started_at"])
+        self.assertEqual(body["meta"], {"updated_at": "2026-12-19T20:55:00+09:00", "source": "live-streams",
+                                        "total": 2, "by_platform": {"twitch": 0, "chzzk": 1, "soop": 1},
+                                        "delayed": False})
+        self.assertEqual(self.fake.live_kw["query"]["bool"]["must_not"], [{"term": {"adult": True}}])
+        self.assertEqual(self.client.get("/api/v1/live-streams?limit=99").json()["error"]["code"], "INVALID_LIVE_QUERY")
 
     def test_genres(self):
         body = self.client.get("/api/v1/trends/genres").json()
