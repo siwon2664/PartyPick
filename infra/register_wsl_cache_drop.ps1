@@ -7,8 +7,12 @@ $name = "PartyPick wsl-cache-drop"
 # conhost --headless: 30분마다 검은 창이 뜨지 않게
 $action = New-ScheduledTaskAction -Execute "conhost.exe" `
     -Argument '--headless wsl.exe -d docker-desktop sh -c "sync; echo 1 > /proc/sys/vm/drop_caches"'
-$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 30)).Repetition
+# 로그인할 때부터 30분마다 + 지금 등록한 때부터 30분마다 (로그인 트리거만 두면 다음 로그인 전까지 반복이 안 시작됨)
+$every = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 30)).Repetition
+$logon = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$logon.Repetition = $every
+$now = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)
+$trigger = @($logon, $now)
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings `
