@@ -11,32 +11,74 @@
       "added": "viewers_now, viewer_ratios, players_at, baseline (12/19 B가 더함)"
     },
     "properties": {
-      "app_id": { "type": "integer" },
+      "app_id": {
+        "type": "integer"
+      },
       "viewers": {
         "properties": {
-          "twitch": { "type": "integer" },
-          "chzzk": { "type": "integer" },
-          "soop": { "type": "integer" }
+          "twitch": {
+            "type": "integer"
+          },
+          "chzzk": {
+            "type": "integer"
+          },
+          "soop": {
+            "type": "integer"
+          }
         }
       },
-      "viewers_now": { "type": "integer" },
-      "viewer_ratio": { "type": "float" },
+      "viewers_now": {
+        "type": "integer"
+      },
+      "viewer_ratio": {
+        "type": "float"
+      },
       "viewer_ratios": {
         "properties": {
-          "twitch": { "type": "float" },
-          "chzzk": { "type": "float" },
-          "soop": { "type": "float" }
+          "twitch": {
+            "type": "float"
+          },
+          "chzzk": {
+            "type": "float"
+          },
+          "soop": {
+            "type": "float"
+          }
         }
       },
-      "players_now": { "type": "integer" },
-      "player_ratio": { "type": "float" },
-      "players_at": { "type": "date" },
-      "chat_per_min": { "type": "float" },
-      "status": { "type": "keyword" },
-      "recent_positive_ratio": { "type": "float" },
-      "final_picks_7d": { "type": "integer" },
-      "baseline": { "type": "keyword" },
-      "updated_at": { "type": "date" }
+      "players_now": {
+        "type": "integer"
+      },
+      "player_ratio": {
+        "type": "float"
+      },
+      "players_at": {
+        "type": "date"
+      },
+      "chat_per_min": {
+        "type": "float"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "recent_positive_ratio": {
+        "type": "float"
+      },
+      "final_picks_7d": {
+        "type": "integer"
+      },
+      "baseline": {
+        "type": "keyword"
+      },
+      "updated_at": {
+        "type": "date"
+      },
+      "recent_reviews_30d": {
+        "type": "integer"
+      },
+      "reviews_updated_at": {
+        "type": "date"
+      }
     }
   }
 }

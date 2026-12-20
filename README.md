@@ -344,7 +344,7 @@ flowchart LR
 
 **시간대 계약**: 저장은 모두 UTC, 날짜 파티션과 "오늘·어제·최근 7일"은 **KST 날짜** 기준, API 응답은 ISO 8601 `+09:00`.
 
-**Kafka 메시지 (계약 ①)**: 토픽은 10개다. 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1.
+**Kafka 메시지 (계약 ①)**: 토픽은 11개다 (12/20 `game-reviews` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`.
 
 | 정한 것 | 내용 |
 |---|---|
@@ -590,7 +590,7 @@ erDiagram
 - `viewer_ratio`는 플랫폼별 배율의 평균인데, 평소 시청자가 20명보다 적은 플랫폼은 뺀다 🔸 (2명 → 20명이 10배로 튀어서). 뺄 것밖에 없으면 null
 - 배율의 평소 값에서 지금 값은 뺀다. 평소가 없거나 0이면 배율은 null이고 `status`는 `calm`
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
-- `chat_per_min`, `recent_positive_ratio`, `final_picks_7d`는 채팅·리뷰 수집기와 `user-events`가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다)
+- `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`, `final_picks_7d`는 채팅 수집기와 `user-events`가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다)
 
 **가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
 - `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다
@@ -600,11 +600,18 @@ erDiagram
 
 **Flink 작업은 2개 (12/20)**: `game-stats` (`game_stats.py`)와 `side` (`side_jobs.py`, 가격 비교와 방송 목록을 한 작업으로). 작업마다 파이썬 프로세스가 따로 떠서 메모리 때문에 합쳤다. `flink-submit`이 둘 다 지켜본다
 
+**리뷰와 최근 평판 (12/20 B가 만듦)**: 수집기 `collectors/reviews.py` (10분마다, `IUserReviewsService/GetAppReviews`, 2.5초 간격, 한 바퀴 요청 200번).
+- 동접 1~50위는 매 바퀴, 51~550위는 1시간에 한 번씩 새 리뷰를 받는다. 남은 요청으로 처음 보는 게임의 지난 30일 리뷰를 채운다 (550개를 다 채우는 데 몇 시간 🔸)
+- Flink 흐름 `reviews` (`streaming/reviews_job.py`, side 작업 안): 게임마다 최근 30일 긍정 비율. 리뷰가 10개보다 적으면 null 🔸. 같은 리뷰는 한 번만 센다. 하루마다 다시 낸다
+- 적재기가 `game-stats`의 `recent_positive_ratio, recent_reviews_30d` (더함), `reviews_updated_at` (더함)만 고친다. 리뷰만으로 `game-stats` 문서를 만들지 않는다
+- 일 집계 `game_daily.new_reviews, positive_ratio` = 그날 (한국 날짜) 쓴 리뷰 수와 추천 비율. 받지 않는 게임 (동접 550위 밖)과 그날 리뷰가 없는 게임은 null. `/clean/reviews`는 리뷰를 쓴 날짜로 나눈다
+- 30일치 상태는 Flink 체크포인트에 있다. Kafka는 7일만 보관해서, 체크포인트 없이 처음부터 다시 올리면 7일치로 다시 시작한다 🔸
+
 **일 배치 (12/20 B가 만듦 ✅)**: Airflow DAG 2개 (`dags/data/`).
 - `raw_to_hdfs` (매시 20분): `batch/raw_to_hdfs.py`가 수집기 파일을 `/raw/{source}/dt=/hour=HH/part-0.jsonl.gz`로 올린다. 같은 시간은 같은 경로에 덮어써서 중복이 없다. `collection_log`도 `/raw/collection_log/`에
 - `daily_batch` (매일 06:00 KST, dt = 전날): `upload_raw` → `spark_clean` (`batch/daily_clean.py`, Airflow 안에서 `local[2]`) → `load_game_daily` (`batch/load_game_daily.py`). 실패하면 3번 다시
 - `/clean/stream_viewers`, `/clean/player_counts`, `/clean/prices`, `/clean/game_daily` (dt 파티션, 그날만 덮어씀). 단계별 건수는 `/checks/daily_clean/dt=`
-- `game_daily` 시청자 = 매핑 표로 스팀 게임에 이어진 방송만, 수집기가 ok로 돈 바퀴 수로 나눈 평균 (방송 없던 바퀴는 0, 하루 내내 안 돈 플랫폼은 null). `new_reviews`, `positive_ratio`는 리뷰 수집기가 없어 null
+- `game_daily` 시청자 = 매핑 표로 스팀 게임에 이어진 방송만, 수집기가 ok로 돈 바퀴 수로 나눈 평균 (방송 없던 바퀴는 0, 하루 내내 안 돈 플랫폼은 null). `new_reviews`, `positive_ratio`는 아래 리뷰 참고 (12/20부터)
 - 색인 `game-daily` (실제 `game-daily-v1`, 매핑 `infra/elasticsearch/game-daily.json`, 문서 ID `app_id-YYYY-MM-DD`). 같은 날짜를 다시 넣으면 덮어쓰고 그날 빠진 게임은 지운다. 90일 지나면 지운다
 - 12/19 확인 ✅: Spark 26초, `game_daily` 24,566행 = 색인 24,566건, 시청자 상위 300개 게임의 플랫폼별 평균·최고가 수집 파일로 직접 계산한 값과 같음
 - 메모리 (12/20 잼 ✅): HDFS 약 1GB, Airflow 스케줄러 0.75GB (Spark가 도는 동안 최고 1.8GB), Airflow 화면 0.85GB. 화면은 볼 때만 켠다: `docker compose --profile batch up -d airflow-webserver` → http://127.0.0.1:8082

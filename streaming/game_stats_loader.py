@@ -11,6 +11,10 @@ Kafka `game-prices` (Flink 작업 prices)도 넣는다
 - `games`의 B (Flink) 필드 `price_krw, discount_pct, price_updated_at`만 `_update` (계약 ②). 가격을 모르면 (null) 건드리지
   않는다 (수집 실패 → 이전 가격 유지, README 4.9)
 - `sale_started`면 `alerts`에 `sale_start` 문서 (id `app_id-sale_start-한국날짜`). 7일 지난 알림은 1시간마다 지운다
+
+Kafka `game-reviews` (Flink 흐름 reviews, 12/20)도 넣는다
+- `game-stats`의 `recent_positive_ratio, recent_reviews_30d, reviews_updated_at`만 `_update` (upsert 안 함: 방송·동접이 없는
+  게임 문서를 리뷰만으로 만들지 않는다. 문서가 아직 없으면 건너뛰고, 하루 뒤 다시 온다)
 """
 
 import json
@@ -30,7 +34,8 @@ MAPPINGS = Path(os.environ.get("ES_MAPPINGS", "/opt/partypick/es"))
 INDEX, ALIAS, TS_PREFIX = "game-stats-v1", "game-stats", "game-stats-ts-"
 GAMES, ALERTS_INDEX, ALERTS = "games", "alerts-v1", "alerts"
 LATER = ("chat_per_min", "recent_positive_ratio", "final_picks_7d")  # 다른 계산이 채울 항목: null이면 색인 값을 덮지 않음
-TOPICS = ("game-stats", "game-prices", "live-streams")
+TOPICS = ("game-stats", "game-prices", "live-streams", "game-reviews")
+REVIEW_FIELDS = ("recent_positive_ratio", "recent_reviews_30d", "reviews_updated_at")
 LIVE_INDEX, LIVE = "live-streams-v1", "live-streams"
 LIVE_KEEP = "now-10m"     # 이보다 오래 안 보인 방송은 끝난 것 (README 3.6)
 KST = timezone(timedelta(hours=9))
@@ -93,6 +98,21 @@ def price_actions(doc):
                                 "detected_at": doc["price_updated_at"], "price_krw": doc.get("price_krw"),
                                 "initial_krw": doc.get("initial_krw"), "discount_end_at": doc.get("discount_end_at")}})
     return out
+
+
+def review_actions(docs):
+    """game-reviews 메시지 → game-stats 최근 평판 갱신. 한 묶음 안에서 게임마다 가장 늦은 것만."""
+    latest = {}
+    for d in docs:
+        if d["app_id"] not in latest or d["reviews_updated_at"] >= latest[d["app_id"]]["reviews_updated_at"]:
+            latest[d["app_id"]] = d
+    return [{"_op_type": "update", "_index": ALIAS, "_id": str(a), "doc": {k: d.get(k) for k in REVIEW_FIELDS}}
+            for a, d in latest.items()]
+
+
+def real_errors(errors):
+    """문서가 없어 못 고친 최근 평판 (404)은 오류로 치지 않는다."""
+    return [e for e in errors if next(iter(e.values())).get("status") != 404]
 
 
 def latest_prices(docs):
@@ -174,17 +194,18 @@ def main():
     stale_at = drop_at = alerts_at = live_at = 0
     while True:
         batch = consumer.poll(timeout_ms=1000)
-        docs, prices, live = [], [], []
+        docs, prices, live, revs = [], [], [], []
         for records in batch.values():
             for r in records:
                 try:
-                    {"game-prices": prices, "live-streams": live}.get(r.topic, docs).append(json.loads(r.value))
+                    {"game-prices": prices, "live-streams": live, "game-reviews": revs}.get(r.topic, docs).append(json.loads(r.value))
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
-        if docs or prices or live:
+        if docs or prices or live or revs:
             actions = [a for d in latest_only(docs) for a in actions_for(d)]
             actions += [a for d in latest_prices(prices) for a in price_actions(d)]
             actions += live_actions(live)
+            actions += review_actions(revs)
             while True:
                 try:
                     ok, errors = helpers.bulk(es, actions, raise_on_error=False)
@@ -192,10 +213,12 @@ def main():
                 except Exception as e:  # Elasticsearch가 잠깐 안 되면 기다렸다 같은 묶음을 다시
                     log.warning("넣기 실패, 다시: %s", type(e).__name__)
                     time.sleep(10)
+            errors = real_errors(errors)
             if errors:
                 log.warning("실패 %d건 (첫 오류 종류: %s)", len(errors), next(iter(errors[0].values())).get("error", {}).get("type"))
             consumer.commit()
-            log.info("메시지 %d (가격 %d, 방송 %d) → 문서 %d", len(docs) + len(prices) + len(live), len(prices), len(live), ok)
+            log.info("메시지 %d (가격 %d, 방송 %d, 리뷰 %d) → 문서 %d", len(docs) + len(prices) + len(live) + len(revs),
+                     len(prices), len(live), len(revs), ok)
         now = time.time()
         if now - stale_at >= 600:
             try:

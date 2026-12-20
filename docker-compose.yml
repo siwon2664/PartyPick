@@ -160,7 +160,7 @@ services:
       - sh
       - -c
       - |
-        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats game-prices live-streams; do
+        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats game-prices live-streams game-reviews; do
           kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
         kafka-topics --bootstrap-server kafka:29092 --list
