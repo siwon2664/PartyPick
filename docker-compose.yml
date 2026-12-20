@@ -144,7 +144,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: 168      # 7일 (README 3.3)
-      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m   # 12/20 512m → 384m (메시지 양이 작음, 메모리 아끼기)
     volumes: ["kafka_data:/var/lib/kafka/data"]
     healthcheck:
       test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka:29092", "--list"]
@@ -176,9 +176,10 @@ services:
     ports: ["127.0.0.1:8081:8081"]
     environment:
       <<: *inner-hosts
+      # 12/20 jobmanager.memory.process.size 1024m → 768m (작업 2개뿐). 아래 블록 안에는 주석을 넣지 않는다 (값이 됨)
       FLINK_PROPERTIES: &flink-properties |
         jobmanager.rpc.address: flink-jobmanager
-        jobmanager.memory.process.size: 1024m
+        jobmanager.memory.process.size: 768m
         taskmanager.memory.process.size: 2560m
         taskmanager.memory.task.off-heap.size: 256m
         taskmanager.numberOfTaskSlots: 6
@@ -238,7 +239,7 @@ services:
       HDFS-SITE.XML_dfs.permissions.enabled: "false"
       HDFS-SITE.XML_dfs.namenode.name.dir: /data/nn
       HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
-      HADOOP_HEAPSIZE_MAX: 512m
+      HADOOP_HEAPSIZE_MAX: 256m          # 12/20 512m → 256m (HDFS 데이터가 작음)
       ENSURE_NAMENODE_DIR: /data/nn       # 이 폴더가 없을 때만 처음 한 번 포맷한다
     volumes: ["namenode_data:/data"]
     mem_limit: 768m
@@ -254,7 +255,7 @@ services:
       HDFS-SITE.XML_dfs.replication: "1"
       HDFS-SITE.XML_dfs.permissions.enabled: "false"
       HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
-      HADOOP_HEAPSIZE_MAX: 512m
+      HADOOP_HEAPSIZE_MAX: 256m          # 12/20 512m → 256m (HDFS 데이터가 작음)
     volumes: ["datanode_data:/data"]
     depends_on: [namenode]
     mem_limit: 768m

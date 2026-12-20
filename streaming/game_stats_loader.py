@@ -12,6 +12,9 @@ Kafka `game-prices` (Flink 작업 prices)도 넣는다
   않는다 (수집 실패 → 이전 가격 유지, README 4.9)
 - `sale_started`면 `alerts`에 `sale_start` 문서 (id `app_id-sale_start-한국날짜`). 7일 지난 알림은 1시간마다 지운다
 
+12/20: 15분 동안 메시지가 하나도 없으면 끝낸다 (Kafka가 다시 켜진 뒤 붙지 못하고 멈추는 일이 있었음). docker의
+restart가 다시 켠다. 채팅 수가 1분마다 오므로 보통은 15분 동안 조용할 일이 없다
+
 12/20: 문서에 게임 이름 `name` (games 색인의 name)을 같이 넣는다 (Kibana에서 번호 대신 이름을 보려고)
 
 Kafka `game-reviews` (Flink 흐름 reviews, 12/20)도 넣는다
@@ -51,6 +54,7 @@ CHAT_FIELDS = ("chat_per_min", "chat_channels", "chat_minute")
 LIVE_INDEX, LIVE = "live-streams-v1", "live-streams"
 LIVE_KEEP = "now-10m"     # 이보다 오래 안 보인 방송은 끝난 것 (README 3.6)
 KST = timezone(timedelta(hours=9))
+STALL_SEC = 900        # 이만큼 메시지가 없으면 끝내고 다시 켜지게 한다
 TS_FIELDS = ("app_id", "viewers", "viewers_now", "viewer_ratio", "viewer_ratios", "players_now", "player_ratio",
              "status", "baseline", "updated_at")
 log = logging.getLogger("game_stats_loader")
@@ -256,6 +260,7 @@ def main():
     consumer = KafkaConsumer(*TOPICS, bootstrap_servers=KAFKA, group_id="game-stats-loader",
                              auto_offset_reset="earliest", enable_auto_commit=False, max_poll_records=5000)
     stale_at = drop_at = alerts_at = live_at = 0
+    heard_at = time.time()
     while True:
         batch = consumer.poll(timeout_ms=1000)
         docs, prices, live, revs, picks, chats = [], [], [], [], [], []
@@ -266,6 +271,11 @@ def main():
                      "game-picks": picks, "game-chat": chats}.get(r.topic, docs).append(json.loads(r.value))
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
+        if batch:
+            heard_at = time.time()
+        elif time.time() - heard_at > STALL_SEC:
+            log.error("%d초 동안 메시지가 없어 끝냄 (docker가 다시 켬)", STALL_SEC)
+            return 1
         if docs or prices or live or revs or picks or chats:
             names.fill([d["app_id"] for d in docs + picks] + [d["app_id"] for d in prices if d.get("sale_started")])
             actions = [a for d in latest_only(docs) for a in actions_for(d, names.get(d["app_id"]))]
