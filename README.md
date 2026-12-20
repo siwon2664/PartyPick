@@ -591,11 +591,13 @@ erDiagram
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
 - `chat_per_min`, `recent_positive_ratio`, `final_picks_7d`는 채팅·리뷰 수집기와 `user-events`가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다)
 
-**가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 작업 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
+**가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
 - `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다
 - 급상승 `surge` 🔸: `game-stats` 상태가 `hot`이 아니었다가 `hot`이 되면 (Flink가 `game-stats` 메시지에 더한 항목 `surge_started: true`). `value` = `viewer_ratio`, 더한 항목 `viewers_now, players_now, player_ratio`. 하루에 한 게임 한 번 (문서 ID `app_id-surge-한국날짜`)
 
-**`live-streams` 색인 (12/19 B가 만듦 ✅)**: Flink 작업 `streaming/live_streams_job.py`가 방송마다 매핑 표로 `app_id`를 붙여 Kafka `live-streams`로 내고, 적재기가 색인 (별칭, 실제 `live-streams-v1`, 매핑 `infra/elasticsearch/live-streams.json`, 제목은 nori)에 넣는다
+**`live-streams` 색인 (12/19 B가 만듦 ✅)**: Flink 흐름 `streaming/live_streams_job.py`가 방송마다 매핑 표로 `app_id`를 붙여 Kafka `live-streams`로 내고, 적재기가 색인 (별칭, 실제 `live-streams-v1`, 매핑 `infra/elasticsearch/live-streams.json`, 제목은 nori)에 넣는다
+
+**Flink 작업은 2개 (12/20)**: `game-stats` (`game_stats.py`)와 `side` (`side_jobs.py`, 가격 비교와 방송 목록을 한 작업으로). 작업마다 파이썬 프로세스가 따로 떠서 메모리 때문에 합쳤다. `flink-submit`이 둘 다 지켜본다
 - 스팀 게임에 이어진 방송만 넣는다 (매핑 표 계약 ⑥. 12/19 21:05 바퀴 3,407개, 파일과 플랫폼별로 같음 ✅). 필드는 `stream-viewers`와 같고 `app_id`를 더함
 - `polled_at`이 10분 넘은 방송은 1분마다 지운다 (끝난 방송). 수집이 멈추면 10분 뒤 목록이 빈다 → 화면은 지연 안내
 
@@ -1157,6 +1159,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/16 | "같이 하는 게임"을 lift가 아니라 `pct × log2(lift)` 순으로 남김 | lift만 쓰면 R.E.P.O.에서 PEAK가 233등. 이 순서로는 1등 | 데이터: `coplay` |
 | 12/16 | 공용 서비스는 B 컴퓨터에 두고 A는 Tailscale로 접속 🔸 (제안, 12/17 시험 뒤 확정) | 두 컴퓨터가 서로 다른 네트워크에 있음. 공유기 포트를 열면 비밀번호 없는 Elasticsearch·Kafka가 밖에 드러남 | 실행 환경: 포트는 `127.0.0.1`에만 열고 Kafka에 A용 주소 (9094)를 따로 둠 |
 | 12/16 | 코드 폴더를 담당별로 나눔 (부록) | 한 저장소에 둘이 올리므로 같은 파일을 고치는 일을 줄임 | 트렌드 API는 `backend/trends/`에 B가 만듦 |
+| 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
