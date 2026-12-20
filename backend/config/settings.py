@@ -14,9 +14,12 @@ import os
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BASE_DIR.parent))   # 저장소 루트의 reco 패키지를 쓰기 위해
+load_dotenv(os.environ.get('ENV_FILE', BASE_DIR.parent / '.env'))   # 이미 있는 환경 변수가 우선
 
 
 # Quick-start development settings - unsuitable for production
