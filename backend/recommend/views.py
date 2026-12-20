@@ -28,7 +28,7 @@ from django.views.decorators.http import require_POST
 from reco.llm import Reranker, parse_query
 from reco.methods import Recommender
 
-from . import steam
+from . import limits, steam
 
 log = logging.getLogger(__name__)
 MAX_MEMBERS = 8
@@ -97,6 +97,9 @@ def party(request):
     except (ValueError, KeyError, TypeError, AssertionError):
         return bad(f"요청 형식을 확인해 주세요: members는 1~{MAX_MEMBERS}명, k는 1~20")
 
+    if not limits.take_profiles(request, sum(isinstance(m, str) for m in members)):
+        return bad("오늘 조회할 수 있는 프로필 수를 넘었어요. 내일 다시 시도해 주세요", 429)
+
     rec = recommender()
     try:
         parsed = [_member(rec, m) for m in members]
@@ -113,7 +116,8 @@ def party(request):
 
     reasons = {}
     # 모두 비공개면 근거가 없어 LLM이 플레이 기록을 지어내므로 이유를 쓰지 않는다
-    if body.get("reasons", True) and ids and any(m["status"] != "private" for m in info):
+    if body.get("reasons", True) and ids and any(m["status"] != "private" for m in info) \
+            and limits.take_llm():
         try:                                   # 이유는 덤이라 LLM이 실패해도 추천은 돌려준다
             reasons = dict(reranker().rerank(inputs, ids, k=k, mode="reason"))
         except Exception:
@@ -138,6 +142,8 @@ def parse(request):
         assert 1 <= len(query) <= 300
     except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
         return bad("query에 300자 이하 검색 문장을 넣어 주세요")
+    if not limits.take_llm():
+        return bad("오늘 문장 검색 횟수를 다 썼어요. 조건을 직접 골라 주세요", 429)
     try:
         filters = parse_query(query)
     except Exception:

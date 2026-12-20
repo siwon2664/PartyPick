@@ -1,6 +1,9 @@
 import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.test import SimpleTestCase
 
 from . import steam
@@ -128,3 +131,50 @@ class HomeTest(SimpleTestCase):
     def test_search_down(self):
         with patch.object(self.T, "es", side_effect=ConnectionError):
             self.assertEqual(self.client.get("/api/v1/home").status_code, 503)
+
+
+class LimitTest(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    @patch("recommend.steam.owned_games", return_value=[(730, 600)])
+    @patch("recommend.steam.resolve", side_effect=lambda m: m)
+    def test_profiles(self, resolve, owned):
+        body = {"members": ["76561198000000000"] * 8, "reasons": False}
+        self.assertEqual([post(self.client, body).status_code for _ in range(7)], [200] * 6 + [429])   # 48명까지
+        self.assertEqual(owned.call_count, 48)                           # 막힌 요청은 스팀을 부르지 않는다
+        with patch("recommend.limits.PROFILES_TOTAL", 50):               # 쿠키를 지워도 전체 한도에 걸린다
+            self.assertEqual(post(self.client_class(), body).status_code, 429)
+        self.assertEqual(post(self.client_class(), body).status_code, 200)
+
+    @patch("recommend.limits.LLM_TOTAL", 1)
+    @patch("recommend.views.parse_query", return_value={})
+    def test_llm(self, parse_query):
+        ask = lambda: self.client.post("/api/recommend/parse/", '{"query": "협동"}', content_type="application/json")
+        self.assertEqual([ask().status_code, ask().status_code], [200, 429])
+        with patch("recommend.views.reranker") as r:                     # 추천은 이유 없이 계속 된다
+            d = post(self.client, {"members": [{"owned": [{"app_id": 730, "playtime_forever": 600}]}]})
+        self.assertEqual(d.status_code, 200)
+        r.assert_not_called()
+
+
+class SpaTest(SimpleTestCase):
+    def test_spa(self):
+        with tempfile.TemporaryDirectory() as d:
+            dist = Path(d, "dist")
+            (dist / "assets").mkdir(parents=True)
+            (dist / "index.html").write_text("vue")
+            (dist / "assets/a.js").write_text("js")
+            Path(d, "secret.txt").write_text("secret")
+            with self.settings(DIST=dist):
+                get = lambda u: self.client.get(u)
+                body = lambda r: b"".join(r.streaming_content)
+                for u in ("/", "/party", "/trends?game=1"):
+                    self.assertEqual(body(get(u)), b"vue")
+                self.assertEqual(body(get("/assets/a.js")), b"js")
+                self.assertEqual(get("/assets/no.js").status_code, 404)
+                self.assertEqual(get("/api/no").status_code, 404)
+                for u in ("/../secret.txt", "/%2e%2e/secret.txt", "/..%5csecret.txt"):
+                    r = get(u)
+                    self.assertNotIn(b"secret", body(r) if r.streaming else r.content)

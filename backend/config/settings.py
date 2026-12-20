@@ -33,6 +33,21 @@ DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
+if not DEBUG and SECRET_KEY.startswith('dev-only'):
+    raise RuntimeError('공개용 서버에는 .env의 DJANGO_SECRET_KEY가 필요해요')
+
+# 로그인 기능이 없고 호출 횟수만 세므로 세션과 횟수를 서버 메모리에 둔다
+CACHES = {'default': {
+    'BACKEND': 'django.core.cache.backends.locmem.LocMemCache',
+    'OPTIONS': {'MAX_ENTRIES': 50_000},
+}}
+SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
+SESSION_COOKIE_NAME = 'pp_session'
+SESSION_COOKIE_AGE = 86400
+SESSION_COOKIE_SECURE = not DEBUG
+
+DIST = BASE_DIR.parent / 'frontend' / 'dist'   # npm run build 결과
+
 
 # Application definition
 
