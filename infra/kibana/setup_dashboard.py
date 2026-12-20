@@ -147,8 +147,19 @@ def visualizations():
                   {"d": date_col("dt", "날짜", "1d"), "a": terms_col("name", "게임", "p", 5),
                    "p": metric_col("max", "players_avg", "동접 평균")},
                   ["a", "d", "p"], "lnsXY", xy("bar", "d", ["p"], "a")))
+    # ---- 맨 아래: 가공이 빈 건수 (일별, Spark 일 배치, 12/21) ----
+    v.append(lens("pp-quality", "가공이 빈 건수 (일별): 매핑 확인 전 시청자 비율, 변환 실패, 값 없음", "pp-checks",
+                  {"d": date_col("hour_at", "날짜 (한국)", "1d"), "s": terms_col("source", "원본", "n", 10),
+                   "n": metric_col("max", "total_rows", "줄 수"),
+                   "u": metric_col("max", "unmapped_viewer_ratio", "확인 전 시청자", "percent"),
+                   "nc": metric_col("max", "no_category_rows", "카테고리 없음"),
+                   "pf": metric_col("max", "parse_fail", "변환 실패"), "e": metric_col("max", "empty_rows", "값 없음")},
+                  ["d", "s", "n", "u", "nc", "pf", "e"], "lnsDatatable", table(["d", "s", "n", "u", "nc", "pf", "e"], "d"),
+                  "kind : quality"))
     return v
 
+
+PANEL_TIME = {"pp-quality": "now-14d"}   # 하루에 한 번 쌓이는 값이라 대시보드 기본 24시간보다 길게 본다
 
 LAYOUT = [  # (id, x, y, w, h)  한 줄 너비 48
     ("pp-checks-bad", 0, 0, 10, 8), ("pp-checks-rows", 10, 0, 38, 8),
@@ -157,6 +168,7 @@ LAYOUT = [  # (id, x, y, w, h)  한 줄 너비 48
     ("pp-status", 0, 34, 12, 12), ("pp-hot", 12, 34, 36, 12),
     ("pp-alerts", 0, 46, 24, 12), ("pp-live", 24, 46, 24, 12),
     ("pp-daily", 0, 58, 48, 12),
+    ("pp-quality", 0, 70, 48, 12),
 ]
 
 
@@ -165,10 +177,12 @@ def dashboard():
     for i, (vid, x, y, w, h) in enumerate(LAYOUT):
         ref = f"panel_{i}"
         panels.append({"type": "lens", "panelIndex": str(i), "gridData": {"x": x, "y": y, "w": w, "h": h, "i": str(i)},
-                       "embeddableConfig": {"enhancements": {}}, "panelRefName": ref})
+                       "embeddableConfig": {"enhancements": {},
+                                            **({"timeRange": {"from": PANEL_TIME[vid], "to": "now"}} if vid in PANEL_TIME else {})},
+                       "panelRefName": ref})
         refs.append({"type": "lens", "id": vid, "name": f"{i}:{ref}"})
     return {"id": "partypick-pipeline", "type": "dashboard", "attributes": {
-        "title": "파티픽 데이터 파이프라인", "description": "README 4.6. 윗줄: 단계별 건수 대조. 아랫줄: 트렌드·알림·방송·일 집계",
+        "title": "파티픽 데이터 파이프라인", "description": "README 4.6. 윗줄: 단계별 건수 대조. 아랫줄: 트렌드·알림·방송·일 집계. 맨 아래: 가공이 빈 건수 (일별)",
         "panelsJSON": json.dumps(panels, ensure_ascii=False), "timeRestore": True, "timeFrom": "now-24h", "timeTo": "now",
         "refreshInterval": {"pause": False, "value": 60000},
         "optionsJSON": json.dumps({"useMargins": True, "syncColors": True, "hidePanelTitles": False}),

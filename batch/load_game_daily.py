@@ -78,7 +78,7 @@ def read_parquet(dt, hdfs=None):
 
 
 def put_daily_checks(es, dt, hdfs=None):
-    """Spark가 남긴 /checks/daily_clean/dt={dt} 건수를 pipeline-checks에 (kind=daily, /raw → /clean)."""
+    """Spark가 남긴 /checks/daily_clean/dt={dt} 건수를 pipeline-checks에 (kind=daily /raw → /clean, kind=quality 가공이 빈 건수)."""
     from batch import pipeline_check as C
     from batch.raw_to_hdfs import client
     hdfs = hdfs or client()
@@ -93,6 +93,8 @@ def put_daily_checks(es, dt, hdfs=None):
     now = datetime.now(timezone.utc)
     for d in C.daily_doc(counts, now):
         es.index(index=C.ALIAS, id=f"daily-{d['source']}-{dt}", document=d)
+    for d in C.quality_docs(counts, now):
+        es.index(index=C.ALIAS, id=f"quality-{d['source']}-{dt}", document=d)
 
 
 def run(dt):

@@ -8,7 +8,7 @@
 쓰는 것  /clean/stream_viewers, /clean/player_counts, /clean/prices, /clean/game_daily  (dt 파티션, 그날만 덮어씀)
          /clean/reviews (리뷰를 쓴 한국 날짜 파티션. 모든 /raw를 다시 읽어 만들므로 있는 날짜를 모두 덮어씀)
          /clean/user_events (created_at의 한국 날짜 = dt인 이벤트, event_id로 중복을 뺌. 12/20)
-         /checks/daily_clean/dt={dt}/  (단계별 건수, README 4.6)
+         /checks/daily_clean/dt={dt}/  (단계별 건수와 가공이 빈 건수 quality, README 4.6. batch/quality.py)
 
 game_daily 규칙
 - 방송 시청자: 스팀 게임으로 이어진 방송 (매핑 표, Flink와 같은 기준)만. 바퀴 (polled_at)마다 게임별로 더한 뒤,
@@ -23,9 +23,13 @@ game_daily 규칙
 import argparse
 import json
 import os
+import sys
 from datetime import datetime, timezone
 
 from pyspark.sql import SparkSession, functions as F, types as T
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # spark-submit에서 batch.quality를 찾게
+from batch import quality as Q  # noqa: E402
 
 HDFS = os.environ.get("HDFS_URL", "hdfs://namenode:8020")
 PLATFORMS = ["twitch", "chzzk", "soop"]
@@ -83,23 +87,99 @@ def read_all(spark, schema, source):
 
 
 def category_map(spark):
+    """매핑 표 전부 (is_game이 null인 확인 전 줄까지). 집계에는 is_game이고 app_id가 있는 줄만 쓴다."""
     import psycopg2
     conn = psycopg2.connect(host=os.environ["POSTGRES_HOST"], port=os.environ.get("POSTGRES_PORT", "5432"),
                             dbname=os.environ["POSTGRES_DB"], user=os.environ["POSTGRES_USER"],
                             password=os.environ["POSTGRES_PASSWORD"], connect_timeout=10)
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT platform, category_id, app_id FROM category_map WHERE is_game AND app_id IS NOT NULL")
-            rows = [(p, c, int(a)) for p, c, a in cur.fetchall()]
+            cur.execute("SELECT platform, category_id, is_game, app_id FROM category_map")
+            rows = [(p, c, g, None if a is None else int(a)) for p, c, g, a in cur.fetchall()]
     finally:
         conn.close()
     schema = T.StructType([T.StructField("platform", T.StringType()), T.StructField("category_id", T.StringType()),
-                           T.StructField("app_id", T.LongType())])
+                           T.StructField("is_game", T.BooleanType()), T.StructField("app_id", T.LongType())])
     return spark.createDataFrame(rows, schema)
 
 
 def write(df, table):
     (df.write.mode("overwrite").partitionBy("dt").parquet(f"{HDFS}/clean/{table}"))
+
+
+def bad_rows(df, keys=(), times=(), optional_times=(), cast_times=(), nullable=()):
+    """(전체 줄, 변환 실패 줄, {항목: 값 없는 줄}). README 4.6 가공이 빈 건수, batch/quality.py.
+
+    변환 실패: 깨진 줄·자료형이 틀린 줄 (_corrupt_record), 시각 형식이 틀림, 줄을 가리키는 번호 (keys)가 없음.
+    값 없음: nullable 항목이 원래 null인 줄 (모름. 0으로 바꾸지 않음)."""
+    cond = F.col("_corrupt_record").isNotNull()
+    for c in keys:
+        cond = cond | F.col(c).isNull()
+    for c in times:
+        cond = cond | ts(c).isNull()
+    for c in optional_times:
+        cond = cond | (F.col(c).isNotNull() & ts(c).isNull())
+    for c in cast_times:
+        cond = cond | F.col(c).cast("timestamp").isNull()
+    ok = F.col("_corrupt_record").isNull()
+    r = df.agg(F.count(F.lit(1)).alias("n"), F.sum(cond.cast("int")).alias("bad"),
+               *[F.sum((ok & F.col(c).isNull()).cast("int")).alias(f"e_{c}") for c in nullable]).collect()[0]
+    return r["n"], r["bad"] or 0, {c: r[f"e_{c}"] or 0 for c in nullable}
+
+
+def read_checked(spark, schema, sources, dt):
+    """깨진 줄을 _corrupt_record로 남겨 읽는다 (가공이 빈 건수용. 정제는 read로 따로 읽음)."""
+    schema = T.StructType(schema.fields + [T.StructField("_corrupt_record", T.StringType())])
+    paths = raw_paths(spark, sources, dt)
+    if not paths:
+        return spark.createDataFrame([], schema)
+    return spark.read.schema(schema).option("columnNameOfCorruptRecord", "_corrupt_record").json(paths).cache()
+
+
+def mapping_state(sv, cmap_all):
+    """방송 줄마다 매핑 상태 (batch/quality.py의 CLASSES)."""
+    m = cmap_all.select("platform", "category_id", "is_game", F.col("app_id").alias("m_app"), F.lit(True).alias("in_map"))
+    return (sv.select("platform", "category_id", "category_name", "viewer_count")
+            .join(F.broadcast(m), ["platform", "category_id"], "left")
+            .withColumn("cls", F.when(F.col("category_id").isNull(), "no_category")
+                        .when(F.col("in_map").isNull(), "unknown")
+                        .when(F.col("is_game").isNull(), "unconfirmed")
+                        .when(~F.col("is_game"), "not_game")
+                        .when(F.col("m_app").isNull(), "not_steam")
+                        .otherwise("steam")))
+
+
+def quality(spark, sv_raw, cmap_all, dt):
+    sv = sv_raw.dropDuplicates(["platform", "stream_id", "polled_at"])
+    st = mapping_state(sv, cmap_all).cache()
+    groups = [(r["platform"], r["cls"], r["rows"], r["viewers"]) for r in
+              st.groupBy("platform", "cls").agg(F.count(F.lit(1)).alias("rows"),
+                                                F.sum("viewer_count").alias("viewers")).collect()]
+    top = [r.asDict() for r in
+           st.where(F.col("cls").isin(*Q.UNMAPPED))
+             .groupBy("platform", "category_id", "cls")
+             .agg(F.first("category_name", ignorenulls=True).alias("category_name"),
+                  F.count(F.lit(1)).alias("rows"), F.sum("viewer_count").alias("viewers"))
+             .orderBy(F.desc("viewers")).limit(15).collect()]
+    st.unpersist()
+    checks = {
+        "stream_viewers": (SV, [f"stream_viewers/{p}" for p in PLATFORMS],
+                           dict(keys=["platform", "stream_id"], times=["polled_at"], optional_times=["started_at"],
+                                nullable=["category_id", "viewer_count"])),
+        "player_counts": (PC, ["player_counts"], dict(keys=["app_id"], times=["polled_at"], nullable=["player_count"])),
+        "prices": (PR, ["prices"], dict(keys=["app_id"], times=["polled_at"], optional_times=["discount_end_at"],
+                                        nullable=["final"])),
+        "reviews": (RV, ["reviews"], dict(keys=["app_id", "recommendation_id"], times=["timestamp_created", "polled_at"],
+                                          nullable=["voted_up"])),
+        "user_events": (UE, ["user_events"], dict(keys=["event_id", "session_id", "type"], cast_times=["created_at"],
+                                                  nullable=["app_id"])),
+    }
+    totals, fails, empty = {}, {}, {}
+    for name, (schema, sources, rule) in checks.items():
+        df = read_checked(spark, schema, sources, dt)
+        totals[name], fails[name], empty[name] = bad_rows(df, **rule)
+        df.unpersist()
+    return Q.summarize(groups, fails, totals, top, empty)
 
 
 def user_events(raw, dt):
@@ -171,7 +251,8 @@ def main(dt):
     spark.sparkContext.setLogLevel("WARN")
     day = F.lit(dt).cast("date")
 
-    cmap = category_map(spark)
+    cmap_all = category_map(spark).cache()
+    cmap = cmap_all.where(F.col("is_game") & F.col("app_id").isNotNull()).select("platform", "category_id", "app_id")
     sv_raw = read(spark, SV, [f"stream_viewers/{p}" for p in PLATFORMS], dt)
     sv = (sv_raw.dropDuplicates(["platform", "stream_id", "polled_at"])
           .withColumn("polled_at", ts("polled_at")).withColumn("started_at", ts("started_at"))
@@ -216,10 +297,13 @@ def main(dt):
               "ok_cycles": {r["platform"]: r["n"] for r in
                             cycles.groupBy("platform").agg(F.count("*").alias("n")).collect()},
               "raw_reviews_all": rv_raw.count(), "clean_reviews_all": rv.count(), "reviews_on_dt": rv_day.count(),
-              "game_daily": gd.count(), "raw_user_events_3days": ue_raw.count(), "clean_user_events": ue.count()}
+              "game_daily": gd.count(), "raw_user_events_3days": ue_raw.count(), "clean_user_events": ue.count(),
+              "quality": quality(spark, sv_raw, cmap_all, dt)}
     spark.createDataFrame([(json.dumps(counts, ensure_ascii=False),)], ["value"]) \
         .coalesce(1).write.mode("overwrite").text(f"{HDFS}/checks/daily_clean/dt={dt}")
-    print("건수", json.dumps(counts, ensure_ascii=False))
+    print("건수", json.dumps({k: v for k, v in counts.items() if k != "quality"}, ensure_ascii=False))
+    for line in Q.lines(counts["quality"]):
+        print("가공이 빈 건수", line)
     spark.stop()
 
 

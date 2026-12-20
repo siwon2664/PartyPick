@@ -149,6 +149,8 @@ def ensure(es):
     if not es.indices.exists(index=INDEX):
         body = json.loads(MAPPING.read_text("utf-8"))
         es.indices.create(index=INDEX, settings=body["settings"], mappings=body["mappings"])
+    else:   # 항목을 더한 뒤에도 그대로 맞춘다 (12/21 kind=quality)
+        es.indices.put_mapping(index=INDEX, properties=json.loads(MAPPING.read_text("utf-8"))["mappings"]["properties"])
     if not es.indices.exists_alias(name=ALIAS, index=INDEX):
         es.indices.put_alias(index=INDEX, name=ALIAS)
 
@@ -209,6 +211,16 @@ def run(hours=6, now=None):
     log.info("수집기가 돌지 않은 칸 %d개", sum(1 for x in docs if not x["collected"]))
     log.info("건수 대조 %d건, 차이 1%% 넘음 %d건%s", len(docs), len(bad), f": {', '.join(bad[:5])}" if bad else "")
     return {"checked": len(docs), "bad": bad}
+
+
+def quality_docs(counts, now):
+    """Spark /checks/daily_clean의 quality → 가공이 빈 건수 문서 (kind=quality, 12/21). 예전 파일에는 없어서 빈 목록."""
+    if not counts.get("quality"):
+        return []
+    from batch import quality as Q
+    dt = counts["dt"]
+    start = datetime.strptime(dt, "%Y-%m-%d").replace(tzinfo=KST).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return Q.docs(counts["quality"], dt, start, now.strftime("%Y-%m-%dT%H:%M:%SZ"))
 
 
 def daily_doc(counts, now):

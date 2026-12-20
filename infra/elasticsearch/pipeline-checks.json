@@ -1,6 +1,6 @@
 {
   "_meta": {
-    "contract": "README 4.6 단계별 건수 대조. kind=hourly (수집기 기록→파일→Kafka→HDFS /raw, game_stats는 Kafka (게임,분)→game-stats-ts 문서), kind=daily (/raw→/clean). 첫 단계 대비 차이가 1%를 넘으면 ok=false. 모르는 단계는 null"
+    "contract": "README 4.6 단계별 건수 대조. kind=hourly (수집기 기록→파일→Kafka→HDFS /raw, game_stats는 Kafka (게임,분)→game-stats-ts 문서), kind=daily (/raw→/clean). 첫 단계 대비 차이가 1%를 넘으면 ok=false. 모르는 단계는 null. kind=quality (12/21, 가공이 빈 건수 일별: 방송 매핑 확인 전 비율, 원본별 변환 실패와 값 없음 줄 수. batch/quality.py, ok는 null)"
   },
   "settings": {
     "number_of_shards": 1,
@@ -57,6 +57,36 @@
       },
       "collected": {
         "type": "boolean"
+      },
+      "total_rows": {
+        "type": "long"
+      },
+      "unmapped_rows": {
+        "type": "long"
+      },
+      "unmapped_ratio": {
+        "type": "float"
+      },
+      "unmapped_viewer_ratio": {
+        "type": "float"
+      },
+      "unconfirmed_rows": {
+        "type": "long"
+      },
+      "unknown_rows": {
+        "type": "long"
+      },
+      "parse_fail": {
+        "type": "long"
+      },
+      "parse_fail_ratio": {
+        "type": "float"
+      },
+      "no_category_rows": {
+        "type": "long"
+      },
+      "empty_rows": {
+        "type": "long"
       }
     }
   }
