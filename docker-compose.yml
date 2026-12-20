@@ -110,6 +110,9 @@ services:
     ports: ["127.0.0.1:5601:5601"]
     environment:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      TELEMETRY_OPTIN: "false"                          # 사용 통계를 보내지 않음 (안내 배너도 안 뜸)
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+      XPACK_SECURITY_SHOWINSECURECLUSTERWARNING: "false"  # 비밀번호 없음은 알고 씀 (127.0.0.1에만 열림, CLAUDE.md)
     depends_on:
       elasticsearch: { condition: service_healthy }
     mem_limit: 1g

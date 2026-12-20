@@ -12,6 +12,8 @@ Kafka `game-prices` (Flink 작업 prices)도 넣는다
   않는다 (수집 실패 → 이전 가격 유지, README 4.9)
 - `sale_started`면 `alerts`에 `sale_start` 문서 (id `app_id-sale_start-한국날짜`). 7일 지난 알림은 1시간마다 지운다
 
+12/20: 문서에 게임 이름 `name` (games 색인의 name)을 같이 넣는다 (Kibana에서 번호 대신 이름을 보려고)
+
 Kafka `game-reviews` (Flink 흐름 reviews, 12/20)도 넣는다
 - `game-stats`의 `recent_positive_ratio, recent_reviews_30d, reviews_updated_at`만 `_update` (upsert 안 함: 방송·동접이 없는
   게임 문서를 리뷰만으로 만들지 않는다. 문서가 아직 없으면 건너뛰고, 하루 뒤 다시 온다)
@@ -48,13 +50,38 @@ def parse(text):
     return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
-def actions_for(doc):
+class Names:
+    """app_id → games 색인의 name (한 번 찾은 것은 기억). 못 찾으면 None."""
+
+    def __init__(self, es):
+        self.es, self.cache = es, {}
+
+    def fill(self, ids):
+        miss = sorted({int(i) for i in ids} - set(self.cache))
+        for i in range(0, len(miss), 1000):
+            chunk = miss[i:i + 1000]
+            try:
+                r = self.es.mget(index=GAMES, ids=[str(a) for a in chunk], source=["name"])
+            except Exception as e:  # 이름은 없어도 된다
+                log.warning("게임 이름 찾기 실패: %s", type(e).__name__)
+                return
+            for d in r["docs"]:
+                self.cache[int(d["_id"])] = (d.get("_source") or {}).get("name") if d.get("found") else None
+
+    def get(self, app_id):
+        return self.cache.get(int(app_id))
+
+
+def actions_for(doc, name=None):
     """메시지 하나 → 최신 문서 갱신 + 1분 문서."""
     at = parse(doc["updated_at"])
     minute = at.replace(second=0)
     ts = {k: doc.get(k) for k in TS_FIELDS}
     ts["ts"] = minute.strftime("%Y-%m-%dT%H:%M:%SZ")
+    ts["name"] = name
     latest = {k: v for k, v in doc.items() if not (k in LATER and v is None) and k != "surge_started"}
+    if name:
+        latest["name"] = name
     out = [
         {"_op_type": "update", "_index": ALIAS, "_id": str(doc["app_id"]), "doc": latest, "doc_as_upsert": True},
         {"_op_type": "index", "_index": TS_PREFIX + at.astimezone(KST).strftime("%Y.%m.%d"),
@@ -63,7 +90,7 @@ def actions_for(doc):
     if doc.get("surge_started"):
         out.append({"_op_type": "index", "_index": ALERTS,
                     "_id": f"{doc['app_id']}-surge-{at.astimezone(KST).strftime('%Y%m%d')}",
-                    "_source": {"app_id": doc["app_id"], "type": "surge", "value": doc.get("viewer_ratio"),
+                    "_source": {"app_id": doc["app_id"], "name": name, "type": "surge", "value": doc.get("viewer_ratio"),
                                 "detected_at": doc["updated_at"], "viewers_now": doc.get("viewers_now"),
                                 "players_now": doc.get("players_now"), "player_ratio": doc.get("player_ratio")}})
     return out
@@ -84,7 +111,7 @@ def drop_ended_streams(es):
     return r.get("deleted", 0)
 
 
-def price_actions(doc):
+def price_actions(doc, name=None):
     """game-prices 메시지 하나 → games 가격 갱신 (+ 할인 시작 알림)."""
     out = []
     if doc.get("price_krw") is not None:
@@ -94,7 +121,7 @@ def price_actions(doc):
     if doc.get("sale_started"):
         day = parse(doc["price_updated_at"]).astimezone(KST).strftime("%Y%m%d")
         out.append({"_op_type": "index", "_index": ALERTS, "_id": f"{doc['app_id']}-sale_start-{day}",
-                    "_source": {"app_id": doc["app_id"], "type": "sale_start", "value": doc.get("discount_pct"),
+                    "_source": {"app_id": doc["app_id"], "name": name, "type": "sale_start", "value": doc.get("discount_pct"),
                                 "detected_at": doc["price_updated_at"], "price_krw": doc.get("price_krw"),
                                 "initial_krw": doc.get("initial_krw"), "discount_end_at": doc.get("discount_end_at")}})
     return out
@@ -189,6 +216,7 @@ def main():
         except Exception as e:
             log.warning("Elasticsearch 준비 안 됨: %s", type(e).__name__)
             time.sleep(10)
+    names = Names(es)
     consumer = KafkaConsumer(*TOPICS, bootstrap_servers=KAFKA, group_id="game-stats-loader",
                              auto_offset_reset="earliest", enable_auto_commit=False, max_poll_records=5000)
     stale_at = drop_at = alerts_at = live_at = 0
@@ -202,8 +230,10 @@ def main():
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
         if docs or prices or live or revs:
-            actions = [a for d in latest_only(docs) for a in actions_for(d)]
-            actions += [a for d in latest_prices(prices) for a in price_actions(d)]
+            names.fill([d["app_id"] for d in docs] + [d["app_id"] for d in prices if d.get("sale_started")])
+            actions = [a for d in latest_only(docs) for a in actions_for(d, names.get(d["app_id"]))]
+            actions += [a for d in latest_prices(prices)
+                        for a in price_actions(d, names.get(d["app_id"]) if d.get("sale_started") else None)]
             actions += live_actions(live)
             actions += review_actions(revs)
             while True:

@@ -66,6 +66,9 @@
         },
         "ts": {
           "type": "date"
+        },
+        "name": {
+          "type": "keyword"
         }
       }
     }

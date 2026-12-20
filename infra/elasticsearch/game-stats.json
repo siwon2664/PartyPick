@@ -78,6 +78,9 @@
       },
       "reviews_updated_at": {
         "type": "date"
+      },
+      "name": {
+        "type": "keyword"
       }
     }
   }
