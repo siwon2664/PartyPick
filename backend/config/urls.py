@@ -14,15 +14,18 @@ Including another URLconf
     1. Import the include() function: from django.urls import include, path
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
+from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
-from recommend import home, views
+from recommend import home, spa, views
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     path('api/recommend/party/', views.party),
     path('api/recommend/parse/', views.parse),
     path('api/v1/home', home.home),
     path('', include('trends.urls')),
 ]
+if settings.DEBUG:          # 관리자 화면은 공개 주소에 내놓지 않는다
+    urlpatterns.append(path('admin/', admin.site.urls))
+urlpatterns += [path('', spa.spa), path('<path:path>', spa.spa)]     # 나머지 주소는 Vue 화면
