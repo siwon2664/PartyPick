@@ -29,6 +29,7 @@ ROUTES = [  # (data/live 아래 폴더, 토픽, key 만들기)
     ("stream_viewers", "stream-viewers", lambda m: f"{m['platform']}:{m['category_id'] or ''}"),
     ("player_counts", "player-counts", lambda m: str(m["app_id"])),
     ("prices", "prices", lambda m: str(m["app_id"])),
+    ("reviews", "reviews", lambda m: str(m["app_id"])),
 ]
 STATE = "kafka_shipper_state.json"
 EVERY_SEC = 5
