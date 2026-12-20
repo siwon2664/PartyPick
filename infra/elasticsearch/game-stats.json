@@ -67,6 +67,9 @@
       "final_picks_7d": {
         "type": "integer"
       },
+      "picks_updated_at": {
+        "type": "date"
+      },
       "baseline": {
         "type": "keyword"
       },

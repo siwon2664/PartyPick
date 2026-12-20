@@ -17,6 +17,10 @@ Kafka `game-prices` (Flink 작업 prices)도 넣는다
 Kafka `game-reviews` (Flink 흐름 reviews, 12/20)도 넣는다
 - `game-stats`의 `recent_positive_ratio, recent_reviews_30d, reviews_updated_at`만 `_update` (upsert 안 함: 방송·동접이 없는
   게임 문서를 리뷰만으로 만들지 않는다. 문서가 아직 없으면 건너뛰고, 하루 뒤 다시 온다)
+
+Kafka `game-picks` (Flink 흐름 picks, 12/20)도 넣는다
+- `game-stats`의 `final_picks_7d, picks_updated_at`과 `name`만 고친다. 홈 "많이 고르는 게임"에 나와야 하므로 방송·동접이 없는 게임도
+  문서를 만든다 (upsert. 그런 문서에는 status, updated_at이 없다)
 """
 
 import json
@@ -36,8 +40,9 @@ MAPPINGS = Path(os.environ.get("ES_MAPPINGS", "/opt/partypick/es"))
 INDEX, ALIAS, TS_PREFIX = "game-stats-v1", "game-stats", "game-stats-ts-"
 GAMES, ALERTS_INDEX, ALERTS = "games", "alerts-v1", "alerts"
 LATER = ("chat_per_min", "recent_positive_ratio", "final_picks_7d")  # 다른 계산이 채울 항목: null이면 색인 값을 덮지 않음
-TOPICS = ("game-stats", "game-prices", "live-streams", "game-reviews")
+TOPICS = ("game-stats", "game-prices", "live-streams", "game-reviews", "game-picks")
 REVIEW_FIELDS = ("recent_positive_ratio", "recent_reviews_30d", "reviews_updated_at")
+PICK_FIELDS = ("final_picks_7d", "picks_updated_at")
 LIVE_INDEX, LIVE = "live-streams-v1", "live-streams"
 LIVE_KEEP = "now-10m"     # 이보다 오래 안 보인 방송은 끝난 것 (README 3.6)
 KST = timezone(timedelta(hours=9))
@@ -137,6 +142,22 @@ def review_actions(docs):
             for a, d in latest.items()]
 
 
+def pick_actions(docs, names=None):
+    """game-picks 메시지 → game-stats 최종 선택 수 갱신 (문서가 없으면 만듦). 한 묶음 안에서 게임마다 가장 늦은 것만."""
+    latest = {}
+    for d in docs:
+        if d["app_id"] not in latest or d["picks_updated_at"] >= latest[d["app_id"]]["picks_updated_at"]:
+            latest[d["app_id"]] = d
+    out = []
+    for a, d in latest.items():
+        doc = {k: d.get(k) for k in PICK_FIELDS}
+        name = names.get(a) if names else None
+        if name:
+            doc["name"] = name
+        out.append({"_op_type": "update", "_index": ALIAS, "_id": str(a), "doc": doc, "doc_as_upsert": True})
+    return out
+
+
 def real_errors(errors):
     """문서가 없어 못 고친 최근 평판 (404)은 오류로 치지 않는다."""
     return [e for e in errors if next(iter(e.values())).get("status") != 404]
@@ -222,20 +243,22 @@ def main():
     stale_at = drop_at = alerts_at = live_at = 0
     while True:
         batch = consumer.poll(timeout_ms=1000)
-        docs, prices, live, revs = [], [], [], []
+        docs, prices, live, revs, picks = [], [], [], [], []
         for records in batch.values():
             for r in records:
                 try:
-                    {"game-prices": prices, "live-streams": live, "game-reviews": revs}.get(r.topic, docs).append(json.loads(r.value))
+                    {"game-prices": prices, "live-streams": live, "game-reviews": revs,
+                     "game-picks": picks}.get(r.topic, docs).append(json.loads(r.value))
                 except ValueError:
                     log.warning("깨진 메시지 건너뜀 (%s partition %s offset %s)", r.topic, r.partition, r.offset)
-        if docs or prices or live or revs:
-            names.fill([d["app_id"] for d in docs] + [d["app_id"] for d in prices if d.get("sale_started")])
+        if docs or prices or live or revs or picks:
+            names.fill([d["app_id"] for d in docs + picks] + [d["app_id"] for d in prices if d.get("sale_started")])
             actions = [a for d in latest_only(docs) for a in actions_for(d, names.get(d["app_id"]))]
             actions += [a for d in latest_prices(prices)
                         for a in price_actions(d, names.get(d["app_id"]) if d.get("sale_started") else None)]
             actions += live_actions(live)
             actions += review_actions(revs)
+            actions += pick_actions(picks, names)
             while True:
                 try:
                     ok, errors = helpers.bulk(es, actions, raise_on_error=False)
@@ -247,8 +270,9 @@ def main():
             if errors:
                 log.warning("실패 %d건 (첫 오류 종류: %s)", len(errors), next(iter(errors[0].values())).get("error", {}).get("type"))
             consumer.commit()
-            log.info("메시지 %d (가격 %d, 방송 %d, 리뷰 %d) → 문서 %d", len(docs) + len(prices) + len(live) + len(revs),
-                     len(prices), len(live), len(revs), ok)
+            log.info("메시지 %d (가격 %d, 방송 %d, 리뷰 %d, 선택 %d) → 문서 %d",
+                     len(docs) + len(prices) + len(live) + len(revs) + len(picks), len(prices), len(live), len(revs),
+                     len(picks), ok)
         now = time.time()
         if now - stale_at >= 600:
             try:
