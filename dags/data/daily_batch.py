@@ -18,8 +18,9 @@ DT = "{{ data_interval_start.in_timezone('Asia/Seoul').strftime('%Y-%m-%d') }}"
 
 
 def upload(dt):
+    from batch.kafka_to_hdfs import run as kafka_run
     from batch.raw_to_hdfs import run
-    return run(dt)
+    return {"files": run(dt), "kafka": kafka_run()}   # user-events도 (매시 작업이 놓친 시간이 있으면)
 
 
 def load(dt):
