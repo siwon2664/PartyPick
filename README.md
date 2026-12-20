@@ -344,7 +344,7 @@ flowchart LR
 
 **시간대 계약**: 저장은 모두 UTC, 날짜 파티션과 "오늘·어제·최근 7일"은 **KST 날짜** 기준, API 응답은 ISO 8601 `+09:00`.
 
-**Kafka 메시지 (계약 ①)**: 토픽은 11개다 (12/20 `game-reviews` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`.
+**Kafka 메시지 (계약 ①)**: 토픽은 12개다 (12/20 `game-reviews`, `game-picks` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`. `game-picks`는 Flink가 `user-events`로 센 최근 7일 최종 선택 수 `app_id, final_picks_7d, picks_updated_at`, key `app_id` (12/20 더함).
 
 | 정한 것 | 내용 |
 |---|---|
@@ -562,7 +562,7 @@ erDiagram
 |---|---|---|---|---|---|---|---|
 | `games` | `app_id` | `name`, `aliases`, `description`, `doc_text` | `tags, genres, platforms, languages, name.raw` | `release_date, info_updated_at, price_updated_at, doc_updated_at` | `max_players, price_krw, discount_pct, review_count, positive_ratio` + 벡터 `doc_vector` (1536차원, 코사인) | 하루 1회 바뀐 게임만 부분 갱신, 가격은 1시간마다 (맡은 필드는 아래 표) | 상점에서 사라진 게임은 일 배치에서 삭제 |
 | `coplay` | `app_id` | - | `app_id` | `updated_at` | `others[] {app_id, pct, base_pct, lift, n_both}`, `sample` | 보유 게임 통계를 다시 만들 때 전체 교체 (별칭) | 교체 때 빠짐 |
-| `game-stats` | `app_id` | - | `status` | `updated_at` | `viewers.*, viewer_ratio, players_now, player_ratio, chat_per_min, recent_positive_ratio, final_picks_7d` | Flink 1분 upsert | 24시간 갱신 없는 문서는 `status=stale` |
+| `game-stats` | `app_id` | - | `status` | `updated_at` | `viewers.*, viewer_ratio, players_now, player_ratio, chat_per_min, recent_positive_ratio, final_picks_7d` | Flink 1분 upsert | 24시간 갱신 없는 문서는 `status=stale`. 최종 선택만 있는 게임은 `status`, `updated_at` 없이 문서가 생김 (12/20) |
 | `game-stats-ts-YYYY.MM.DD` | `app_id`+분 | - | `app_id` | `ts` | 위와 같음 | Flink 1분 | 30일 지나면 색인 삭제 |
 | `game-daily` | `app_id`+`dt` | - | `app_id` | `dt` | `game_daily` 항목 | Airflow 매일 (Spark 결과 적재, 같은 날짜 덮어씀) | 90일 보관 |
 | `live-streams` | `platform`+`stream_id` | `title` | `platform, app_id, language, channel_id, channel_name, adult` (12/20 뒤 셋 더함, `thumbnail_url`은 저장만) | `started_at, polled_at` | `viewer_count` | 5분 폴링마다 upsert | `polled_at`이 10분 넘은 문서 삭제 (방송 종료) |
@@ -590,7 +590,7 @@ erDiagram
 - `viewer_ratio`는 플랫폼별 배율의 평균인데, 평소 시청자가 20명보다 적은 플랫폼은 뺀다 🔸 (2명 → 20명이 10배로 튀어서). 뺄 것밖에 없으면 null
 - 배율의 평소 값에서 지금 값은 뺀다. 평소가 없거나 0이면 배율은 null이고 `status`는 `calm`
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
-- `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`, `final_picks_7d`는 채팅 수집기와 `user-events`가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다)
+- `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`은 채팅 수집기가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다). `final_picks_7d`는 12/20부터 `user-events`로 채운다 (아래 많이 고르는 게임)
 
 **가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
 - `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다
@@ -606,6 +606,13 @@ erDiagram
 - 적재기가 `game-stats`의 `recent_positive_ratio, recent_reviews_30d` (더함), `reviews_updated_at` (더함)만 고친다. 리뷰만으로 `game-stats` 문서를 만들지 않는다
 - 일 집계 `game_daily.new_reviews, positive_ratio` = 그날 (한국 날짜) 쓴 리뷰 수와 추천 비율. 받지 않는 게임 (동접 550위 밖)과 그날 리뷰가 없는 게임은 null. `/clean/reviews`는 리뷰를 쓴 날짜로 나눈다
 - 30일치 상태는 Flink 체크포인트에 있다. Kafka는 7일만 보관해서, 체크포인트 없이 처음부터 다시 올리면 7일치로 다시 시작한다 🔸
+
+**많이 고르는 게임 (12/20 B가 만듦)**: Flink 흐름 `picks` (`streaming/picks_job.py`, 셈은 `pick_logic.py`, side 작업 안)가 `user-events`의 `final_pick`, `final_pick_cancel`만 읽어 게임마다 최근 7일 최종 선택 수를 `game-picks`로 내고, 적재기가 `game-stats`의 `final_picks_7d, picks_updated_at` (더함), `name`을 고친다.
+- 선택 하나 = 같은 `session_id`, `run_id`에서 그 게임을 고른 것. 같은 선택에 이벤트가 또 오면 `created_at`이 더 늦은 것이 이긴다 (선택 → 취소 → 다시 선택 = 1). 같은 이벤트가 다시 와도 두 번 세지 않는다
+- 최근 7일 = 한국 날짜로 오늘 포함 7일. 한국 자정에 하루씩 밀어 수가 바뀐 게임만 다시 낸다. 다 취소되면 0 (null 아님)
+- 이벤트가 오고 약 10초 안에 `game-stats`에 들어간다 ✅ (시험 토픽으로 잼, 12/20). 홈은 1분 안에 바뀌면 된다
+- 방송·동접이 없는 게임도 홈에 나와야 해서 문서를 만든다 (upsert). 그런 문서에는 `status`, `updated_at`이 없고, 방송이 끊겨 `stale`이 된 문서에도 `final_picks_7d`는 맞다. 홈 쿼리는 `final_picks_7d > 0`으로만 거른다
+- 시험할 때는 `picks_job.py --test`로 따로 올려 `user-events-test` → `game-picks-test`만 쓴다. 실제 `user-events`에 가짜 선택을 넣지 않는다 (실제 선택이 추천 평가의 정답이 됨)
 
 **일 배치 (12/20 B가 만듦 ✅)**: Airflow DAG 2개 (`dags/data/`).
 - `raw_to_hdfs` (매시 20분): `batch/raw_to_hdfs.py`가 수집기 파일을 `/raw/{source}/dt=/hour=HH/part-0.jsonl.gz`로 올린다. 같은 시간은 같은 경로에 덮어써서 중복이 없다. `collection_log`도 `/raw/collection_log/`에
@@ -698,7 +705,7 @@ erDiagram
 | 추가 비용·보유 인원 | `player_game` + 가격 (`games.price_krw`) | 미보유 멤버 수 × 할인가 | 요청 시 (가격 1시간) | 가격 없음 → "가격 확인 중" |
 | 추천 이유 | 위와 같은 호출에서 함께 받음 | 문장 속 숫자를 LLM이 적어 낸 근거와 대조 | 요청 시 | 숫자가 다르면 그 카드만, 8초를 넘기면 모두 간단한 이유 |
 | 뜨는 게임 배지·배율 | `stream-viewers`, `player-counts` | Flink 매핑·1분 집계, 플랫폼별 평소 대비 배율 평균, 동접 동반 상승 | 1분 | 매핑 없음 → 제외, 수집 끊김 → 지연 안내 |
-| 홈 많이 고르는 게임 | `user-events` (`final_pick` − `final_pick_cancel`) | Flink 1분 카운트 (최근 7일) → `game-stats.final_picks_7d` | 1분 | 이벤트 없음 → 섹션 숨김 |
+| 홈 많이 고르는 게임 | `user-events` (`final_pick` − `final_pick_cancel`) | Flink 카운트 (한국 날짜 최근 7일) → `game-picks` → `game-stats.final_picks_7d` | 바뀌면 약 10초 안 | 이벤트 없음 → 섹션 숨김 |
 | 트렌드 7일·30일 추이 | `/clean/game_daily` | Spark 일 집계 → `game-daily` 색인 | 매일 06:00 | 실패 → 전날 결과 유지, Airflow 재시도 3회 |
 | 게임 찾기 결과 | `games` 색인 | Elastic 검색, 자연어는 LLM → 필터 | 요청 시 (색인 하루·1시간) | Elastic 장애 → 503 |
 | 지금 방송 목록 | `stream-viewers` | Flink가 매핑 표로 `app_id`를 붙임 → `live-streams` | 5분 | 10분 넘게 안 보인 방송은 지움, 수집 끊김 → 지연 안내 |
@@ -1218,6 +1225,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **단계별 건수 대조와 Kibana 대시보드** (박상범) | 4.6의 대조를 한 시간마다 자동으로 하고 발표 때 한 화면으로 보이려고 | 색인 `pipeline-checks` 더함, `game-stats`·`game-stats-ts-*`·`alerts`·`game-daily`에 항목 `name` 더함 (계약 더하기만). A가 할 일은 `docs/인수인계_A_김시원.md` 12/20 절에 모음 |
 | 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |
+| 12/20 | **'많이 고르는 게임' 집계를 만듦** (박상범) | 홈 시나리오 5 (선택 → 홈에 바로 반영). 서비스에서 파이프라인으로 돌아오는 유일한 흐름 | 토픽 `game-picks`, `game-stats.picks_updated_at` 더함 (더하기만). 선택만 있는 게임도 `game-stats` 문서가 생김. A는 `user-events` 발행과 홈 쿼리 (`final_picks_7d > 0`)만 하면 된다 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
