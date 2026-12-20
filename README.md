@@ -651,9 +651,13 @@ erDiagram
 | `owned_games` | `user_hash string, app_id int, playtime_min int, playtime_2weeks_min int, playtime_known boolean, split string` (`train`/`valid`/`test`, 4.8) | B → A (평가·실험), B (통계) |
 | `coplay` | `app_id int, other_app_id int, pct double, base_pct double, lift double, n_both int, sample int` | B → A (후보 검색, 근거 f4) |
 | `game_docs` | `app_id int, doc_text string, doc_hash string, updated_at timestamp` | A → A (임베딩) |
+| `user_events` | `event_id string, session_id string, type string, run_id string, app_id int, created_at timestamp` (12/20 더함. `dt` = `created_at`의 한국 날짜, `event_id`로 한 번만) | B → A (실제 최종 선택 = 평가 정답) |
 | `game_daily` | `dt date, app_id int, viewers_avg_{twitch,chzzk,soop} double, viewers_peak_{twitch,chzzk,soop} int, players_avg double, players_peak int, new_reviews int, positive_ratio double, min_price_krw int, max_discount_pct double` | B → B (트렌드 API) |
 
 - `/raw`의 한 줄은 Kafka 메시지 그대로다
+- **`user_events` 쌓기 (12/20 B ✅)**: `user-events`는 수집기 파일 없이 Django가 Kafka로 바로 보내므로, `batch/kafka_to_hdfs.py`가 Airflow `raw_to_hdfs` (매시 20분, 작업 `upload_kafka`)에서 Kafka 메시지 시각의 한국 시간마다 `/raw/user_events/dt=/hour=/part-0.jsonl.gz`로 옮긴다. 그 시간을 다시 읽어 덮어쓰므로 중복이 없고, 최근 3시간은 매번, 그보다 오래된 시간은 없을 때만 (Kafka 보관 6일 반 안) 올린다. 메시지가 없는 시간은 파일이 없다
+  - `/clean/user_events`는 `daily_batch`의 Spark가 만든다. 앞뒤 하루의 `/raw`까지 읽어 `created_at`의 한국 날짜가 그날인 것만, `event_id`로 한 번만 남긴다. `created_at`은 `Z`, `+00:00`, 소수점 초를 모두 읽는다 ✅ (시험 토픽으로 확인, 12/20)
+  - 건수 대조 (4.6)에 `user_events` (Kafka → HDFS)를 더했다. 지금은 A가 아직 보내지 않아 0 = 0
 - 공유 데이터와 스팀 응답의 긍정 비율·할인율은 0~100 정수다. B가 `/clean`과 색인에 넣을 때 100으로 나눠 0~1로 맞춘다
 - **`games_dim`, `owned_games`, `coplay` 만든 상태 (12/20 B ✅)**: `batch/static_clean.py` (Spark), Airflow `static_clean` (손으로 켬: 원본 올리기 → Spark → `coplay` 색인). 공유 데이터를 `/raw/static/{games, games_text, owned_games}/v=20261216/`에 그대로 올리고, `/clean/{games_dim, owned_games, coplay}/dt=2026-12-20/`에 쓴다. Spark 36초 (`local[2]`)
   - 건수 ✅: `games_dim` 256,632 (후보 24,274), `owned_games` 5,001,361 (원본과 같음), `coplay` 823,340행·게임 9,301개
@@ -1236,6 +1240,8 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |
 | 12/20 | **'많이 고르는 게임' 집계를 만듦** (박상범) | 홈 시나리오 5 (선택 → 홈에 바로 반영). 서비스에서 파이프라인으로 돌아오는 유일한 흐름 | 토픽 `game-picks`, `game-stats.picks_updated_at` 더함 (더하기만). 선택만 있는 게임도 `game-stats` 문서가 생김. A는 `user-events` 발행과 홈 쿼리 (`final_picks_7d > 0`)만 하면 된다 |
 | 12/20 | **Twitch 채팅 수 수집기와 분당 채팅 집계를 만듦** (박상범) | 계약에 있던 `chat_per_min`을 채우려고. 부하가 작음 (메모리 40MB, CPU 1% 아래) | 토픽 `game-chat`, `game-stats.chat_channels`·`chat_minute` 더함 (더하기만). `chat_per_min`은 지켜본 채널 (게임마다 최대 5개)의 합 🔸 |
+| 12/20 | **`user-events`를 HDFS에 쌓음** (박상범) | Kafka는 7일만 보관해서, 추천 평가의 정답인 최종 선택 기록이 사라지지 않게 | `/raw/user_events`, `/clean/user_events` (계약 ③ 표 더함). A가 바꿀 것 없음 |
+| 12/20 | **메모리 더 아끼기** (박상범 결정): HDFS 힙 512m → 256m (둘 다), Flink 관리자 1024m → 768m, Kafka 힙 512m → 384m. 적재기는 15분 동안 메시지가 없으면 끝내고 docker가 다시 켬 | 윈도우 남은 메모리가 0.5GB. 세 곳에서 약 0.6GB 줄임 (WSL 안 남은 메모리 3.9 → 5.0GB). Kafka를 다시 켠 뒤 적재기가 붙지 못하고 멈춘 일이 있었음 | 계약 변화 없음 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
