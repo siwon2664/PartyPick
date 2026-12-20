@@ -5,7 +5,7 @@
 #
 #   작업 이름   체크포인트 폴더                 파일
 #   game-stats  /opt/flink/checkpoints          game_stats.py   (방송·동접 1분 집계)
-#   side        /opt/flink/checkpoints/side     side_jobs.py    (가격 반영·할인 시작 + 지금 방송 목록 + 최근 평판 + 많이 고르는 게임, 12/20에 합침)
+#   side        /opt/flink/checkpoints/side     side_jobs.py    (가격 반영·할인 시작 + 지금 방송 목록 + 최근 평판 + 많이 고르는 게임 + 분당 채팅, 12/20에 합침)
 
 JM=flink-jobmanager:8081
 JOBS="game-stats:/opt/flink/checkpoints:game_stats.py side:/opt/flink/checkpoints/side:side_jobs.py"

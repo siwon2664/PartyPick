@@ -58,6 +58,12 @@
       "chat_per_min": {
         "type": "float"
       },
+      "chat_channels": {
+        "type": "integer"
+      },
+      "chat_minute": {
+        "type": "date"
+      },
       "status": {
         "type": "keyword"
       },

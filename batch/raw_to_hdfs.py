@@ -24,7 +24,8 @@ log = logging.getLogger("raw_to_hdfs")
 logging.getLogger("hdfs").setLevel(logging.WARNING)   # 파일마다 찍는 INFO를 줄임
 KST = timezone(timedelta(hours=9))
 LIVE = Path(os.environ.get("LIVE_DIR", "/opt/partypick/data/live"))
-SOURCES = ["stream_viewers/twitch", "stream_viewers/chzzk", "stream_viewers/soop", "player_counts", "prices", "reviews"]
+SOURCES = ["stream_viewers/twitch", "stream_viewers/chzzk", "stream_viewers/soop", "player_counts", "prices", "reviews",
+           "chat_counts"]
 LOG_SOURCE = "collection_log"
 SETTLE = timedelta(minutes=15)   # 시간이 끝나고 이만큼 지나야 올린다
 RECENT = timedelta(hours=3)      # 이 안에 끝난 시간은 매번 다시 올린다
