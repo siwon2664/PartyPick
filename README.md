@@ -1167,7 +1167,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 | 데이터가 쌓이는 시간 | 실시간 수집은 12/16 현재 시작 전. 방송 시청자 7일 기준선 = 수집 시작 + 7일 (12/17에 시작하면 **12/24**). 하루만 늦어도 발표 전에 7일이 차지 않으므로 **12/17 오전 가동이 마감**. 그 전에는 최근 1시간 평균과 비교 |
 | 초기 적재 | 완료 ✅ (12/15): Kaggle·UCSD·Mendeley, Steam 앱 목록·상점 정보·보유 게임·최근 리뷰, SOOP·Twitch 카테고리, IGDB. 팀 공유본으로 정리 (12/16, 받은 컴퓨터에서는 `data/`에 품) |
 | 인증키 | Steam ✅ · Twitch (IGDB 포함) ✅ · SOOP ✅ · 치지직 ✅ (12/11 재발급 후 확인) · GMS 키 ✅ (지난 프로젝트와 다른 키라 호출은 아직 안 해 봄), 이번에 쓸 주소와 모델 이름은 확인 전 ❓ |
-| 실행 환경 | A와 B 컴퓨터를 따로 쓰고 발표까지 끄지 않음 (12/16 박상범 결정). 수집기와 공용 서비스 (PostgreSQL·Elasticsearch·Kafka)는 B 컴퓨터에 둠. 서로 다른 네트워크라 Tailscale로 잇기로 함 (아직 안 해 봄, 12/17 시험) 🔸. 이을 때까지 A는 자기 컴퓨터의 PostgreSQL·Elasticsearch로 개발. Docker Compose는 "항상 켬" (Kafka·Flink·Elasticsearch·PostgreSQL, 메모리 상한 합계 약 8GB)과 "배치" (HDFS·Spark·Airflow, 약 9GB)로 나눔. B 컴퓨터가 16GB면 배치는 돌릴 때만 켬. Kafka가 원본을 7일 보관하므로 HDFS를 꺼 둔 동안의 원본은 나중에 옮길 수 있음 |
+| 실행 환경 | A와 B 컴퓨터를 따로 쓰고 발표까지 끄지 않음 (12/16 박상범 결정). 수집기와 공용 서비스 (PostgreSQL·Elasticsearch·Kafka)는 B 컴퓨터에 둠. 서로 다른 네트워크라 Tailscale로 이음 (12/20 연결 ✅. B가 5432·9200·9094를 `tailscale serve`로 Tailscale 안에서만 열고, 두 컴퓨터는 직접 연결, 응답 약 11ms). 서비스 공개는 A 컴퓨터의 Django·Vue만 터널로 (12/20 결정). 이을 때까지 A는 자기 컴퓨터의 PostgreSQL·Elasticsearch로 개발. Docker Compose는 "항상 켬" (Kafka·Flink·Elasticsearch·PostgreSQL, 메모리 상한 합계 약 8GB)과 "배치" (HDFS·Spark·Airflow, 약 9GB)로 나눔. B 컴퓨터가 16GB면 배치는 돌릴 때만 켬. Kafka가 원본을 7일 보관하므로 HDFS를 꺼 둔 동안의 원본은 나중에 옮길 수 있음 |
 | 제출 저장소 | 팀 저장소 [final_sangbeompark_siwonkim_2](https://lab.ssafy.com/s16/b05/pjt/999_final/final_sangbeompark_siwonkim_2)의 최상위에 `README.md`. A가 12/16에 초기 설정과 평가셋 코드를 올렸고, 기획서와 실행 환경 파일은 아직 안 올림. 과제 명세 PDF는 올리지 않음 |
 | 기본 추천을 만들면서 확인할 것 | ① 근거 50개를 보냈을 때 응답 시간과 JSON이 깨지는 비율 (사례 20개) ② 게임 100개 문서 샘플에서 한국어 질문으로 원하는 게임이 검색되는지. 결과를 기다리지 않고 개발을 먼저 시작하고, 나쁘면 후보를 30개로 줄임 |
 
@@ -1249,6 +1249,8 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **`user-events`를 HDFS에 쌓음** (박상범) | Kafka는 7일만 보관해서, 추천 평가의 정답인 최종 선택 기록이 사라지지 않게 | `/raw/user_events`, `/clean/user_events` (계약 ③ 표 더함). A가 바꿀 것 없음 |
 | 12/20 | **메모리 더 아끼기** (박상범 결정): HDFS 힙 512m → 256m (둘 다), Flink 관리자 1024m → 768m, Kafka 힙 512m → 384m. 적재기는 15분 동안 메시지가 없으면 끝내고 docker가 다시 켬 | 윈도우 남은 메모리가 0.5GB. 세 곳에서 약 0.6GB 줄임 (WSL 안 남은 메모리 3.9 → 5.0GB). Kafka를 다시 켠 뒤 적재기가 붙지 못하고 멈춘 일이 있었음 | 계약 변화 없음 |
 | 12/20 | **스팀 새 앱 수집기를 만듦** (박상범) | 확인 목록의 "신작만 다시 임베딩"에 쓸 목록 (3.2 앱 목록 하루) | `new-apps`에 `polled_at`, `in_games` 더함 (더하기만). `/raw/new_apps` |
+| 12/20 | **Tailscale 연결 확정** (12/16 제안을 대신함): B가 PostgreSQL 5432, Elasticsearch 9200, Kafka 9094를 `tailscale serve` (tailnet only)로 열고 A 컴퓨터가 이음 | 12/20 시험에서 세 개 모두 통과, 두 컴퓨터가 직접 연결 (응답 약 11ms) ✅. 인터넷과 공유기에는 열지 않음, Funnel 안 씀 | 실행 환경: A는 `.env` 주소 네 개를 B 컴퓨터 이름으로 바꿈 (A 인수인계 12/20 절) |
+| 12/20 | **배포: A 컴퓨터의 Django·Vue를 터널로 공개** (B-1, 김시원·박상범 결정). 데이터 (수집·Kafka·Flink·ES·PostgreSQL·HDFS)는 B 컴퓨터 그대로 | SSAFY가 서버를 주지 않음. 화면·백엔드를 맡은 A가 고치면 바로 반영되고, B 컴퓨터 메모리를 더 쓰지 않음. 오라클 등 클라우드로 전부 옮기는 것은 발표 (12/24) 전 1~2일과 수집 공백이 들어 하지 않음 | 두 컴퓨터를 발표까지 켜 둠 (전원 연결, 절전·화면 끄기로 대기 모드에 들지 않게). 공개는 웹과 API만, ES·Kafka·DB 포트는 열지 않음. 공개 주소는 누구나 GMS 크레딧을 쓸 수 있어 발표 기간에만 켜 둠 🔸 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
