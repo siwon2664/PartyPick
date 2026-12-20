@@ -1,0 +1,63 @@
+{
+  "_meta": {
+    "contract": "README 3.6·3.7. 문서 하나 = 게임 하나의 하루 (id app_id-YYYY-MM-DD, 한국 날짜). Airflow daily_batch가 Spark /clean/game_daily를 넣는다. 같은 날짜를 다시 넣으면 덮어쓰고, 90일 지나면 지운다. 모르는 값은 null"
+  },
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "dt": {
+        "type": "date",
+        "format": "yyyy-MM-dd"
+      },
+      "app_id": {
+        "type": "integer"
+      },
+      "viewers_avg_twitch": {
+        "type": "double"
+      },
+      "viewers_peak_twitch": {
+        "type": "integer"
+      },
+      "viewers_avg_chzzk": {
+        "type": "double"
+      },
+      "viewers_peak_chzzk": {
+        "type": "integer"
+      },
+      "viewers_avg_soop": {
+        "type": "double"
+      },
+      "viewers_peak_soop": {
+        "type": "integer"
+      },
+      "players_avg": {
+        "type": "double"
+      },
+      "players_peak": {
+        "type": "integer"
+      },
+      "new_reviews": {
+        "type": "integer"
+      },
+      "positive_ratio": {
+        "type": "float"
+      },
+      "min_price_krw": {
+        "type": "integer"
+      },
+      "max_discount_pct": {
+        "type": "float"
+      },
+      "loaded_at": {
+        "type": "date"
+      },
+      "name": {
+        "type": "keyword"
+      }
+    }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "_meta": {
+    "contract": "README 4.6 단계별 건수 대조. kind=hourly (수집기 기록→파일→Kafka→HDFS /raw, game_stats는 Kafka (게임,분)→game-stats-ts 문서), kind=daily (/raw→/clean). 첫 단계 대비 차이가 1%를 넘으면 ok=false. 모르는 단계는 null"
+  },
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "dynamic": false,
+    "properties": {
+      "kind": {
+        "type": "keyword"
+      },
+      "source": {
+        "type": "keyword"
+      },
+      "hour_at": {
+        "type": "date"
+      },
+      "dt": {
+        "type": "date",
+        "format": "yyyy-MM-dd"
+      },
+      "hour": {
+        "type": "integer"
+      },
+      "collector_rows": {
+        "type": "long"
+      },
+      "file_rows": {
+        "type": "long"
+      },
+      "kafka_msgs": {
+        "type": "long"
+      },
+      "hdfs_rows": {
+        "type": "long"
+      },
+      "clean_rows": {
+        "type": "long"
+      },
+      "kafka_minutes": {
+        "type": "long"
+      },
+      "es_docs": {
+        "type": "long"
+      },
+      "max_diff": {
+        "type": "float"
+      },
+      "ok": {
+        "type": "boolean"
+      },
+      "checked_at": {
+        "type": "date"
+      },
+      "collected": {
+        "type": "boolean"
+      }
+    }
+  }
+}

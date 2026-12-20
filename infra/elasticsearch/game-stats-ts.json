@@ -1,0 +1,76 @@
+{
+  "index_patterns": [
+    "game-stats-ts-*"
+  ],
+  "priority": 100,
+  "_meta": {
+    "contract": "README 3.6. 한국 날짜로 하루 한 색인 game-stats-ts-YYYY.MM.DD, 문서 하나 = 게임 하나의 1분 (id app_id-YYYYMMDDHHMM UTC). 30일 지나면 색인을 지운다"
+  },
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "app_id": {
+          "type": "integer"
+        },
+        "viewers": {
+          "properties": {
+            "twitch": {
+              "type": "integer"
+            },
+            "chzzk": {
+              "type": "integer"
+            },
+            "soop": {
+              "type": "integer"
+            }
+          }
+        },
+        "viewers_now": {
+          "type": "integer"
+        },
+        "viewer_ratio": {
+          "type": "float"
+        },
+        "viewer_ratios": {
+          "properties": {
+            "twitch": {
+              "type": "float"
+            },
+            "chzzk": {
+              "type": "float"
+            },
+            "soop": {
+              "type": "float"
+            }
+          }
+        },
+        "players_now": {
+          "type": "integer"
+        },
+        "player_ratio": {
+          "type": "float"
+        },
+        "status": {
+          "type": "keyword"
+        },
+        "baseline": {
+          "type": "keyword"
+        },
+        "updated_at": {
+          "type": "date"
+        },
+        "ts": {
+          "type": "date"
+        },
+        "name": {
+          "type": "keyword"
+        }
+      }
+    }
+  }
+}

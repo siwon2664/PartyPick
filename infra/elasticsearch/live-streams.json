@@ -1,0 +1,86 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "analysis": {
+      "tokenizer": {
+        "ko_tokenizer": {
+          "type": "nori_tokenizer",
+          "decompound_mode": "mixed"
+        }
+      },
+      "analyzer": {
+        "ko": {
+          "type": "custom",
+          "tokenizer": "ko_tokenizer",
+          "filter": [
+            "lowercase",
+            "nori_readingform"
+          ]
+        }
+      },
+      "normalizer": {
+        "lower": {
+          "type": "custom",
+          "filter": [
+            "lowercase"
+          ]
+        }
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": false,
+    "_meta": {
+      "contract": "README 3.6. 별칭 live-streams로만 접근. B (Flink 작업 live-streams → game_stats_loader)가 5분마다 씀. 문서 ID platform:stream_id. polled_at이 10분 넘은 문서는 지움 (방송 종료)",
+      "meaning": "스팀 게임 (매핑 표 is_game, app_id 있음)에 이어진 방송만. 필드는 stream-viewers 메시지 그대로 + app_id"
+    },
+    "properties": {
+      "platform": {
+        "type": "keyword"
+      },
+      "stream_id": {
+        "type": "keyword"
+      },
+      "app_id": {
+        "type": "integer"
+      },
+      "category_id": {
+        "type": "keyword"
+      },
+      "category_name": {
+        "type": "keyword"
+      },
+      "title": {
+        "type": "text",
+        "analyzer": "ko"
+      },
+      "viewer_count": {
+        "type": "integer"
+      },
+      "language": {
+        "type": "keyword"
+      },
+      "started_at": {
+        "type": "date"
+      },
+      "polled_at": {
+        "type": "date"
+      },
+      "channel_id": {
+        "type": "keyword"
+      },
+      "channel_name": {
+        "type": "keyword",
+        "normalizer": "lower"
+      },
+      "thumbnail_url": {
+        "type": "keyword",
+        "index": false
+      },
+      "adult": {
+        "type": "boolean"
+      }
+    }
+  }
+}

@@ -29,10 +29,12 @@ x-inner-hosts: &inner-hosts
   POSTGRES_USER: ${POSTGRES_USER:-partypick}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env에 POSTGRES_PASSWORD를 채우세요}
 
+# Spark 클러스터 (master·worker)는 12/20부터 기본으로 켜지 않는다 (메모리). Spark는 Airflow 안에서 local[2]로 돈다.
+# 클러스터가 꼭 필요할 때만: docker compose --profile spark-cluster up -d
 x-spark: &spark
   build: ./infra/spark
   image: partypick-final-spark:3.5.4
-  profiles: [batch]
+  profiles: [spark-cluster]
   volumes:
     - ./batch:/opt/partypick/batch:ro
     - ./data:/opt/partypick/data:ro
@@ -47,7 +49,7 @@ x-airflow: &airflow
     <<: *inner-hosts
     HDFS_URL: hdfs://namenode:8020
     WEBHDFS_URL: http://namenode:9870
-    SPARK_MASTER_URL: spark://spark-master:7077
+    SPARK_MASTER_URL: local[2]          # 12/20: 클러스터 대신 Airflow 컨테이너 안에서 (드라이버 메모리는 작업에서 1500m 이하)
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-partypick}:${POSTGRES_PASSWORD}@postgres:5432/airflow
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
@@ -55,13 +57,17 @@ x-airflow: &airflow
     AIRFLOW__WEBSERVER__DEFAULT_UI_TIMEZONE: Asia/Seoul
     AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
     AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-}
-    AIRFLOW__WEBSERVER__WORKERS: "2"
+    AIRFLOW__WEBSERVER__WORKERS: "1"    # 화면을 보는 사람이 한두 명이라 1개로 (메모리)
     AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "30"
-    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "spark://spark-master", "port": 7077, "extra": {"deploy-mode": "client"}}'
+    AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "local[2]", "extra": {"deploy-mode": "client"}}'
+    PYTHONPATH: /opt/partypick
+    ES_MAPPINGS: /opt/partypick/es
   volumes:
     - ./dags:/opt/airflow/dags
     - ./batch:/opt/partypick/batch:ro
+    - ./collectors:/opt/partypick/collectors:ro   # batch 코드가 collectors.common (경로·시각 도구)을 씀
     - ./data:/opt/partypick/data:ro
+    - ./infra/elasticsearch:/opt/partypick/es:ro
     - airflow_logs:/opt/airflow/logs
 
 services:
@@ -89,14 +95,14 @@ services:
     environment:
       discovery.type: single-node
       xpack.security.enabled: "false"
-      ES_JAVA_OPTS: -Xms1g -Xmx1g
+      ES_JAVA_OPTS: -Xms1536m -Xmx1536m   # 12/19 1g → 1.5g (힙을 77%까지 써서). 나머지 1.5g는 파일 캐시
     volumes: ["es_data:/usr/share/elasticsearch/data"]
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 30
-    mem_limit: 2g
+    mem_limit: 3g
     restart: unless-stopped
 
   kibana:
@@ -105,6 +111,9 @@ services:
     ports: ["127.0.0.1:5601:5601"]
     environment:
       ELASTICSEARCH_HOSTS: http://elasticsearch:9200
+      TELEMETRY_OPTIN: "false"                          # 사용 통계를 보내지 않음 (안내 배너도 안 뜸)
+      TELEMETRY_ALLOWCHANGINGOPTINSTATUS: "false"
+      XPACK_SECURITY_SHOWINSECURECLUSTERWARNING: "false"  # 비밀번호 없음은 알고 씀 (127.0.0.1에만 열림, CLAUDE.md)
     depends_on:
       elasticsearch: { condition: service_healthy }
     mem_limit: 1g
@@ -135,7 +144,7 @@ services:
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
       KAFKA_LOG_RETENTION_HOURS: 168      # 7일 (README 3.3)
-      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m   # 12/20 512m → 384m (메시지 양이 작음, 메모리 아끼기)
     volumes: ["kafka_data:/var/lib/kafka/data"]
     healthcheck:
       test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka:29092", "--list"]
@@ -146,7 +155,7 @@ services:
     mem_limit: 1g
     restart: unless-stopped
 
-  # 토픽 8개를 만들고 끝난다 (계약 ①). 이미 있으면 그대로 둔다.
+  # 토픽 13개를 만들고 끝난다 (계약 ①. game-prices, live-streams는 12/19, game-reviews, game-picks, game-chat은 12/20에 더함). 이미 있으면 그대로 둔다.
   kafka-init:
     image: confluentinc/cp-kafka:7.9.10
     depends_on:
@@ -155,7 +164,7 @@ services:
       - sh
       - -c
       - |
-        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats; do
+        for topic in stream-viewers chat-counts player-counts reviews prices new-apps user-events game-stats game-prices live-streams game-reviews game-picks game-chat; do
           kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
         done
         kafka-topics --bootstrap-server kafka:29092 --list
@@ -167,9 +176,10 @@ services:
     ports: ["127.0.0.1:8081:8081"]
     environment:
       <<: *inner-hosts
+      # 12/20 jobmanager.memory.process.size 1024m → 768m (작업 2개뿐). 아래 블록 안에는 주석을 넣지 않는다 (값이 됨)
       FLINK_PROPERTIES: &flink-properties |
         jobmanager.rpc.address: flink-jobmanager
-        jobmanager.memory.process.size: 1024m
+        jobmanager.memory.process.size: 768m
         taskmanager.memory.process.size: 2560m
         taskmanager.memory.task.off-heap.size: 256m
         taskmanager.numberOfTaskSlots: 6
@@ -193,6 +203,28 @@ services:
     depends_on: [flink-jobmanager]
     mem_limit: 2800m
 
+  # Flink 작업 game-stats를 올리고, 사라지면 (Docker 재시작 등) 1분 안에 체크포인트에서 이어 올린다
+  flink-submit:
+    <<: *flink
+    command: ["sh", "/opt/flink/streaming/submit.sh"]
+    environment:
+      <<: *inner-hosts
+      FLINK_PROPERTIES: *flink-properties   # 체크포인트 설정은 작업을 올리는 쪽 설정을 따른다
+    depends_on: [flink-jobmanager, flink-taskmanager]
+    mem_limit: 768m
+
+  # Kafka game-stats → Elasticsearch game-stats, game-stats-ts-* (Flink 2.2용 Elasticsearch 커넥터가 없어서 파이썬으로)
+  game-stats-loader:
+    <<: *flink
+    command: ["python", "/opt/flink/streaming/game_stats_loader.py"]
+    environment:
+      <<: *inner-hosts
+    volumes:
+      - ./streaming:/opt/flink/streaming
+      - ./infra/elasticsearch:/opt/partypick/es:ro
+    depends_on: [kafka, elasticsearch]
+    mem_limit: 256m
+
   # ---------------------------------------------------------------- 배치 (--profile batch)
   # HDFS는 Docker 안에서만 쓴다. 컨테이너 주소: hdfs://namenode:8020
   namenode:
@@ -207,7 +239,7 @@ services:
       HDFS-SITE.XML_dfs.permissions.enabled: "false"
       HDFS-SITE.XML_dfs.namenode.name.dir: /data/nn
       HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
-      HADOOP_HEAPSIZE_MAX: 512m
+      HADOOP_HEAPSIZE_MAX: 256m          # 12/20 512m → 256m (HDFS 데이터가 작음)
       ENSURE_NAMENODE_DIR: /data/nn       # 이 폴더가 없을 때만 처음 한 번 포맷한다
     volumes: ["namenode_data:/data"]
     mem_limit: 768m
@@ -223,7 +255,7 @@ services:
       HDFS-SITE.XML_dfs.replication: "1"
       HDFS-SITE.XML_dfs.permissions.enabled: "false"
       HDFS-SITE.XML_dfs.datanode.data.dir: /data/dn
-      HADOOP_HEAPSIZE_MAX: 512m
+      HADOOP_HEAPSIZE_MAX: 256m          # 12/20 512m → 256m (HDFS 데이터가 작음)
     volumes: ["datanode_data:/data"]
     depends_on: [namenode]
     mem_limit: 768m
@@ -273,17 +305,16 @@ services:
     ports: ["127.0.0.1:8082:8080"]
     depends_on:
       airflow-init: { condition: service_completed_successfully }
-    mem_limit: 1500m
+    mem_limit: 1g
     restart: unless-stopped
 
-  # 작업이 이 컨테이너에서 돈다 (spark-submit 드라이버 포함). Spark가 다시 접속하므로 hostname을 고정한다.
+  # 작업이 이 컨테이너에서 돈다. Spark도 여기서 local[2]로 돈다 (12/20부터, 메모리 때문에 클러스터를 뺌).
   airflow-scheduler:
     <<: *airflow
     hostname: airflow-scheduler
     command: scheduler
     depends_on:
       airflow-init: { condition: service_completed_successfully }
-      spark-master: { condition: service_started }
     mem_limit: 2500m
     restart: unless-stopped
 
