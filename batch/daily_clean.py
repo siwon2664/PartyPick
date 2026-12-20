@@ -3,7 +3,9 @@
     spark-submit --master local[2] batch/daily_clean.py --dt 2026-12-19
 
 읽는 것  /raw/{stream_viewers/*, player_counts, prices, collection_log}/dt={dt}/  + PostgreSQL category_map
+         /raw/reviews/ 전부 (리뷰는 쓴 날과 받은 날이 달라서. 지난 30일을 나중에 채워 받음)
 쓰는 것  /clean/stream_viewers, /clean/player_counts, /clean/prices, /clean/game_daily  (dt 파티션, 그날만 덮어씀)
+         /clean/reviews (리뷰를 쓴 한국 날짜 파티션. 모든 /raw를 다시 읽어 만들므로 있는 날짜를 모두 덮어씀)
          /checks/daily_clean/dt={dt}/  (단계별 건수, README 4.6)
 
 game_daily 규칙
@@ -12,7 +14,8 @@ game_daily 규칙
 - 수집기가 하루 내내 안 돈 플랫폼은 null (0과 구분, README 4.4). 돈 바퀴만 센다
 - 동접: 그날 잰 값의 평균·최고 (게임마다 재는 간격이 다름: 상위 50개 5분, 다음 500개 1시간, 나머지 하루 1번)
 - 가격: 그날 가장 낮은 판매가, 가장 큰 할인율 (0~1)
-- 새 리뷰·긍정 비율: 리뷰 수집기가 아직 없어 null
+- 새 리뷰·긍정 비율: 그날 (한국 날짜) 쓴 리뷰 수와 그중 추천 비율. 리뷰 수집기는 동접 상위 550개만 받으므로
+  리뷰가 없는 게임은 null (0과 구분할 수 없어서. 12/20)
 """
 
 import argparse
@@ -34,6 +37,10 @@ PC = T.StructType([T.StructField("app_id", T.LongType()), T.StructField("player_
 PR = T.StructType([T.StructField(n, t) for n, t in [
     ("app_id", T.LongType()), ("currency", T.StringType()), ("initial", T.LongType()), ("final", T.LongType()),
     ("discount_pct", T.DoubleType()), ("polled_at", T.StringType()), ("discount_end_at", T.StringType())]])
+RV = T.StructType([T.StructField(n, t) for n, t in [
+    ("app_id", T.LongType()), ("recommendation_id", T.StringType()), ("voted_up", T.BooleanType()),
+    ("playtime_at_review", T.LongType()), ("timestamp_created", T.StringType()), ("language", T.StringType()),
+    ("polled_at", T.StringType())]])
 LG = T.StructType([T.StructField(n, T.StringType()) for n in ["source", "polled_at", "status"]]
                   + [T.StructField("row_count", T.LongType())])
 
@@ -61,6 +68,15 @@ def read(spark, schema, sources, dt):
     return spark.read.schema(schema).json(paths)
 
 
+def read_all(spark, schema, source):
+    """/raw/{source}의 모든 날짜."""
+    jvm = spark._jvm
+    fs = jvm.org.apache.hadoop.fs.FileSystem.get(jvm.java.net.URI(HDFS), spark._jsc.hadoopConfiguration())
+    if not fs.exists(jvm.org.apache.hadoop.fs.Path(f"{HDFS}/raw/{source}")):
+        return spark.createDataFrame([], schema)
+    return spark.read.schema(schema).json(f"{HDFS}/raw/{source}/dt=*/hour=*/*.jsonl.gz")
+
+
 def category_map(spark):
     import psycopg2
     conn = psycopg2.connect(host=os.environ["POSTGRES_HOST"], port=os.environ.get("POSTGRES_PORT", "5432"),
@@ -81,7 +97,7 @@ def write(df, table):
     (df.write.mode("overwrite").partitionBy("dt").parquet(f"{HDFS}/clean/{table}"))
 
 
-def game_daily(sv, pc, pr, cycles, dt):
+def game_daily(sv, pc, pr, cycles, dt, rv_day=None):
     """정제된 표들로 game_daily (dt 빼고)를 만든다."""
     # 바퀴마다 게임별 시청자 합 → 플랫폼별 평균 (돈 바퀴 수로 나눔)·최고
     per_cycle = (sv.where(F.col("app_id").isNotNull())
@@ -98,8 +114,18 @@ def game_daily(sv, pc, pr, cycles, dt):
     prices = pr.groupBy("app_id").agg(F.min("final").cast("int").alias("min_price_krw"),
                                       F.max("discount_pct").alias("max_discount_pct"))
     apps = (sv.where(F.col("app_id").isNotNull()).select("app_id")
-            .union(pc.select("app_id")).union(pr.select("app_id")).distinct())
+            .union(pc.select("app_id")).union(pr.select("app_id")))
+    out_cols = ["new_reviews", "positive_ratio"]
+    if rv_day is not None:
+        revs = rv_day.groupBy("app_id").agg(F.count("*").cast("int").alias("new_reviews"),
+                                            F.avg(F.col("voted_up").cast("double")).alias("positive_ratio"))
+        apps = apps.union(rv_day.select("app_id"))
+    apps = apps.distinct()
     out = apps.join(wide, "app_id", "left").join(players, "app_id", "left").join(prices, "app_id", "left")
+    if rv_day is not None:
+        out = out.join(revs, "app_id", "left")
+    else:
+        out = out.withColumn("new_reviews", F.lit(None).cast("int")).withColumn("positive_ratio", F.lit(None).cast("double"))
     ran = {r["platform"]: r["n"] for r in n.collect()}
     cols = [F.col("app_id").cast("int").alias("app_id")]
     for p in PLATFORMS:
@@ -110,7 +136,7 @@ def game_daily(sv, pc, pr, cycles, dt):
             cols += [F.lit(None).cast("double").alias(f"viewers_avg_{p}"),
                      F.lit(None).cast("int").alias(f"viewers_peak_{p}")]
     cols += [F.col("players_avg"), F.col("players_peak"),
-             F.lit(None).cast("int").alias("new_reviews"), F.lit(None).cast("double").alias("positive_ratio"),
+             F.col("new_reviews"), F.col("positive_ratio"),
              F.col("min_price_krw"), F.col("max_discount_pct")]
     return out.select(*cols)
 
@@ -142,10 +168,18 @@ def main(dt):
               .select(F.regexp_extract("source", r"stream_viewers/(\w+)", 1).alias("platform"),
                       ts("polled_at").alias("polled_at")).distinct().cache())
 
+    rv_raw = read_all(spark, RV, "reviews")
+    rv = (rv_raw.where(F.col("app_id").isNotNull() & F.col("recommendation_id").isNotNull())
+          .dropDuplicates(["recommendation_id"])
+          .withColumn("timestamp_created", ts("timestamp_created")).withColumn("polled_at", ts("polled_at"))
+          .withColumn("dt", F.to_date(F.from_utc_timestamp("timestamp_created", "Asia/Seoul"))).cache())
+    rv_day = rv.where(F.col("dt") == day)
+
     write(sv, "stream_viewers")
+    write(rv, "reviews")
     write(pc, "player_counts")
     write(pr, "prices")
-    gd = game_daily(sv, pc, pr, cycles, dt).withColumn("dt", day).cache()
+    gd = game_daily(sv, pc, pr, cycles, dt, rv_day).withColumn("dt", day).cache()
     write(gd, "game_daily")
 
     counts = {"dt": dt, "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -155,6 +189,7 @@ def main(dt):
               "raw_prices": pr_raw.count(), "clean_prices": pr.count(),
               "ok_cycles": {r["platform"]: r["n"] for r in
                             cycles.groupBy("platform").agg(F.count("*").alias("n")).collect()},
+              "raw_reviews_all": rv_raw.count(), "clean_reviews_all": rv.count(), "reviews_on_dt": rv_day.count(),
               "game_daily": gd.count()}
     spark.createDataFrame([(json.dumps(counts, ensure_ascii=False),)], ["value"]) \
         .coalesce(1).write.mode("overwrite").text(f"{HDFS}/checks/daily_clean/dt={dt}")
