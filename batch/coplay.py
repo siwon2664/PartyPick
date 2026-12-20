@@ -49,44 +49,63 @@ def load_played():
     return played, len(train)
 
 
-def compute(played, n_users, candidates):
-    """played (user_hash, app_id) → coplay 표 (app_id, other_app_id, pct, base_pct, lift, n_both, sample)."""
-    u_codes, u_index = pd.factorize(played.user_hash)
-    g_codes, g_index = pd.factorize(played.app_id)
-    x = sparse.csc_matrix((np.ones(len(played), np.float32), (u_codes, g_codes)),
-                          shape=(len(u_index), len(g_index)))
-    count = np.asarray(x.sum(axis=0)).ravel().astype(np.float64)  # 게임마다 한 사람 수 (비율은 float64로)
+class Prepared:
+    """계산 준비물: 사용자 × 게임 행렬과 A·B 게임. Spark 작업 (batch/static_clean.py)이 이것을 나눠 보내
+    A 묶음마다 rows()를 부른다. 게임 번호는 app_id 순으로 정렬해 어디서 돌려도 같은 결과가 나온다."""
 
-    a_cols = np.flatnonzero(count >= MIN_SAMPLE)
-    cand = set(int(c) for c in candidates)
-    b_cols = np.array([j for j in range(len(g_index)) if int(g_index[j]) in cand and count[j] >= MIN_BOTH])
-    xb = x[:, b_cols]
-    base = count[b_cols] / n_users
-    b_ids = g_index[b_cols].to_numpy()
+    def __init__(self, user_codes, app_ids, n_users, candidates):
+        app_ids = np.asarray(app_ids)
+        self.g_index, g_codes = np.unique(app_ids, return_inverse=True)
+        n_u = int(np.max(user_codes)) + 1 if len(user_codes) else 0
+        self.x = sparse.csc_matrix((np.ones(len(app_ids), np.float32), (np.asarray(user_codes), g_codes)),
+                                   shape=(n_u, len(self.g_index)))
+        self.count = np.asarray(self.x.sum(axis=0)).ravel().astype(np.float64)  # 게임마다 한 사람 수
+        self.a_cols = np.flatnonzero(self.count >= MIN_SAMPLE)
+        cand = np.isin(self.g_index, np.asarray(list(candidates), dtype=self.g_index.dtype))
+        b_cols = np.flatnonzero(cand & (self.count >= MIN_BOTH))
+        self.xb = self.x[:, b_cols]
+        self.base = self.count[b_cols] / n_users
+        self.b_ids = self.g_index[b_cols]
 
-    parts = []
-    for start in range(0, len(a_cols), CHUNK):
-        cols = a_cols[start:start + CHUNK]
-        both = (x[:, cols].T @ xb).toarray().astype(np.float64)  # (A 묶음, B) 둘 다 한 사람 수 (정수, 1,600만까지 정확)
-        sample = count[cols][:, None]
+    def chunks(self):
+        return [self.a_cols[i:i + CHUNK] for i in range(0, len(self.a_cols), CHUNK)]
+
+    def rows(self, cols):
+        """A 게임 묶음 cols → 표 조각 (app_id 순, 같은 A 안에서는 점수 순)."""
+        both = (self.x[:, cols].T @ self.xb).toarray().astype(np.float64)  # 둘 다 한 사람 수 (정수, 1,600만까지 정확)
+        sample = self.count[cols][:, None]
         pct = both / sample
-        lift = pct / base[None, :]
+        lift = pct / self.base[None, :]
         keep = (both >= MIN_BOTH) & (lift > 1)
-        a_ids = g_index[cols].to_numpy()
-        keep &= a_ids[:, None] != b_ids[None, :]
+        a_ids = self.g_index[cols]
+        keep &= a_ids[:, None] != self.b_ids[None, :]
         score = np.where(keep, pct * np.log2(np.where(keep, lift, 1)), -np.inf)
+        parts = []
         for i in range(len(cols)):
             row = np.flatnonzero(keep[i])
             if not len(row):
                 continue
             top = row[np.argsort(-score[i, row], kind="stable")[:TOP_N]]
             parts.append(pd.DataFrame({
-                "app_id": int(a_ids[i]), "other_app_id": b_ids[top].astype(int),
-                "pct": pct[i, top], "base_pct": base[top], "lift": lift[i, top],
+                "app_id": int(a_ids[i]), "other_app_id": self.b_ids[top].astype(int),
+                "pct": pct[i, top], "base_pct": self.base[top], "lift": lift[i, top],
                 "n_both": both[i, top].astype(int), "sample": int(sample[i, 0])}))
-    out = pd.concat(parts, ignore_index=True)
-    return out.astype({"app_id": "int32", "other_app_id": "int32", "pct": "float64", "base_pct": "float64",
-                       "lift": "float64", "n_both": "int32", "sample": "int32"})
+        return typed(pd.concat(parts, ignore_index=True) if parts else pd.DataFrame(columns=COLS))
+
+
+COLS = ["app_id", "other_app_id", "pct", "base_pct", "lift", "n_both", "sample"]
+
+
+def typed(df):
+    return df[COLS].astype({"app_id": "int32", "other_app_id": "int32", "pct": "float64", "base_pct": "float64",
+                            "lift": "float64", "n_both": "int32", "sample": "int32"})
+
+
+def compute(played, n_users, candidates):
+    """played (user_hash, app_id) → coplay 표 (app_id, other_app_id, pct, base_pct, lift, n_both, sample)."""
+    u_codes, _ = pd.factorize(played.user_hash)
+    prep = Prepared(u_codes, played.app_id.to_numpy(), n_users, candidates)
+    return pd.concat([prep.rows(c) for c in prep.chunks()], ignore_index=True)
 
 
 def to_es(table, updated_at):
