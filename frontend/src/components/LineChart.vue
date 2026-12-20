@@ -1,0 +1,75 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { num } from '../api'
+
+// 선 하나짜리 추이 그래프. 값이 null인 칸(수집 전·멈춤)은 0으로 잇지 않고 비워 둔다
+const props = defineProps({
+  points: { type: Array, required: true },   // [{ at, value }]
+  label: { type: String, default: '' },
+  mini: Boolean,
+})
+const hover = ref(null)
+
+const max = computed(() => Math.max(1, ...props.points.map((p) => p.value ?? 0)))
+const x = (i) => (i / Math.max(props.points.length - 1, 1)) * 100
+const y = (v) => 100 - (v / max.value) * 100
+const runs = computed(() => {
+  const out = [[]]
+  props.points.forEach((p, i) => (p.value == null ? out.push([]) : out.at(-1).push([x(i), y(p.value)])))
+  return out.filter((r) => r.length)
+})
+const known = computed(() => props.points.some((p) => p.value != null))
+// 시각이면 14:05, 날짜면 12/19
+const when = (at) => (at.length > 10 ? at.slice(11, 16) : `${+at.slice(5, 7)}/${+at.slice(8, 10)}`)
+const at = computed(() => (hover.value == null ? null : props.points[hover.value]))
+
+function move(e) {
+  const box = e.currentTarget.getBoundingClientRect()
+  const i = Math.round(((e.clientX - box.left) / box.width) * (props.points.length - 1))
+  hover.value = Math.min(Math.max(i, 0), props.points.length - 1)
+}
+function step(d) {
+  const i = hover.value ?? props.points.length - 1
+  hover.value = Math.min(Math.max(i + d, 0), props.points.length - 1)
+}
+</script>
+
+<template>
+  <svg v-if="mini" class="spark" viewBox="0 -5 100 110" preserveAspectRatio="none" aria-hidden="true">
+    <polyline v-for="(r, i) in runs" :key="i" :points="r.join(' ')" />
+  </svg>
+  <figure v-else class="chart">
+    <figcaption>{{ label }}</figcaption>
+    <p v-if="!known" class="sub">아직 모은 값이 없어요.</p>
+    <template v-else>
+      <div class="plot" tabindex="0" role="img" :aria-label="`${label} 추이. 최고 ${num(max)}. 좌우 화살표로 값을 볼 수 있어요`"
+        @pointermove="move" @pointerleave="hover = null" @blur="hover = null"
+        @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
+        <span class="tick">{{ num(max) }}</span>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polyline v-for="(r, i) in runs" :key="i" :points="r.join(' ')" />
+        </svg>
+        <!-- 혼자 떨어진 값은 선이 안 그려져서 점으로 보여 준다 -->
+        <template v-for="(r, i) in runs" :key="i">
+          <i v-if="r.length === 1" class="dot" :style="{ left: `${r[0][0]}%`, top: `${r[0][1]}%` }" />
+        </template>
+        <template v-if="at">
+          <i class="cross" :style="{ left: `${x(hover)}%` }" />
+          <i v-if="at.value != null" class="dot" :style="{ left: `${x(hover)}%`, top: `${y(at.value)}%` }" />
+          <span class="tip" :class="{ flip: x(hover) > 50 }" :style="{ left: `${x(hover)}%` }" role="status">
+            <b>{{ at.value == null ? '값 없음' : num(at.value) }}</b> {{ when(at.at) }}
+          </span>
+        </template>
+      </div>
+      <div class="xaxis"><span>{{ when(points[0].at) }}</span><span>{{ when(points.at(-1).at) }}</span></div>
+      <details>
+        <summary>표로 보기</summary>
+        <div class="scroll">
+          <table>
+            <tbody><tr v-for="p in points" :key="p.at"><th scope="row">{{ when(p.at) }}</th><td>{{ num(p.value) }}</td></tr></tbody>
+          </table>
+        </div>
+      </details>
+    </template>
+  </figure>
+</template>
