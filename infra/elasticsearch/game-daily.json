@@ -54,6 +54,9 @@
       },
       "loaded_at": {
         "type": "date"
+      },
+      "name": {
+        "type": "keyword"
       }
     }
   }
