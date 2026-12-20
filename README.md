@@ -344,7 +344,7 @@ flowchart LR
 
 **시간대 계약**: 저장은 모두 UTC, 날짜 파티션과 "오늘·어제·최근 7일"은 **KST 날짜** 기준, API 응답은 ISO 8601 `+09:00`.
 
-**Kafka 메시지 (계약 ①)**: 토픽은 12개다 (12/20 `game-reviews`, `game-picks` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`. `game-picks`는 Flink가 `user-events`로 센 최근 7일 최종 선택 수 `app_id, final_picks_7d, picks_updated_at`, key `app_id` (12/20 더함).
+**Kafka 메시지 (계약 ①)**: 토픽은 13개다 (12/20 `game-reviews`, `game-picks`, `game-chat` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`. `game-picks`는 Flink가 `user-events`로 센 최근 7일 최종 선택 수 `app_id, final_picks_7d, picks_updated_at`, key `app_id` (12/20 더함). `game-chat`은 Flink가 `chat-counts`로 낸 게임마다 분당 채팅 수 `app_id, chat_per_min, chat_channels, chat_minute`, key `app_id` (12/20 더함). `chat-counts`의 `game_id`는 Twitch 카테고리 번호 (문자열), `minute`은 그 1분의 시작 (UTC).
 
 | 정한 것 | 내용 |
 |---|---|
@@ -590,7 +590,7 @@ erDiagram
 - `viewer_ratio`는 플랫폼별 배율의 평균인데, 평소 시청자가 20명보다 적은 플랫폼은 뺀다 🔸 (2명 → 20명이 10배로 튀어서). 뺄 것밖에 없으면 null
 - 배율의 평소 값에서 지금 값은 뺀다. 평소가 없거나 0이면 배율은 null이고 `status`는 `calm`
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
-- `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`은 채팅 수집기가 생기면 채운다. 그 전에는 Kafka 메시지에 null로 들어가고, 색인 문서에는 없다 (null로 읽으면 된다). `final_picks_7d`는 12/20부터 `user-events`로 채운다 (아래 많이 고르는 게임)
+- `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`은 12/20부터 채운다 (아래 채팅 수). `game-stats` 메시지에는 늘 null로 들어가고 (다른 흐름이 채움), 색인 문서에 없으면 null로 읽으면 된다. `final_picks_7d`는 12/20부터 `user-events`로 채운다 (아래 많이 고르는 게임)
 
 **가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
 - `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다
@@ -613,6 +613,15 @@ erDiagram
 - 이벤트가 오고 약 10초 안에 `game-stats`에 들어간다 ✅ (시험 토픽으로 잼, 12/20). 홈은 1분 안에 바뀌면 된다
 - 방송·동접이 없는 게임도 홈에 나와야 해서 문서를 만든다 (upsert). 그런 문서에는 `status`, `updated_at`이 없고, 방송이 끊겨 `stale`이 된 문서에도 `final_picks_7d`는 맞다. 홈 쿼리는 `final_picks_7d > 0`으로만 거른다
 - 시험할 때는 `picks_job.py --test`로 따로 올려 `user-events-test` → `game-picks-test`만 쓴다. 실제 `user-events`에 가짜 선택을 넣지 않는다 (실제 선택이 추천 평가의 정답이 됨)
+
+**채팅 수 (12/20 B가 만듦)**: 수집기 `collectors/twitch_chat.py`가 Twitch 공식 채팅 (IRC, 읽기 전용 익명 접속)에 상시 붙어 채널마다 1분 메시지 수만 센다. 내용과 보낸 사람은 저장하지 않는다. 치지직·SOOP 채팅은 범위 밖이다.
+- 채널: 방송 수집기의 최근 Twitch 바퀴에서 스팀 게임 방송을 시청자 많은 순으로 200개, 게임마다 5개까지 🔸. 5분마다 다시 고른다. 들어가기는 Twitch 한도 (10초에 20번) 안에서 0.6초에 하나 (200개에 2분)
+- 1분 내내 들어가 있던 채널만 줄을 낸다 (메시지가 없으면 0). 중간에 들어왔거나 연결이 끊긴 1분은 내지 않는다 (모름과 0을 구분)
+- Flink 흐름 `chat` (`streaming/chat_job.py`, side 작업 안): 매핑 표로 `app_id`를 붙여 게임마다 1분 합을 `game-chat`으로 내고, 적재기가 `game-stats`의 `chat_per_min, chat_channels` (센 채널 수, 더함), `chat_minute` (그 1분, 더함)만 고친다. 지켜보던 채널이 3분 동안 없으면 `chat_per_min`을 null로 바꾼다
+- `chat_per_min`은 그 게임의 모든 채팅이 아니라 **지켜본 채널 (최대 5개)의 합**이다. 게임끼리 크기를 비교하는 데 쓰고, 정확한 총량으로 읽지 않는다 🔸
+- 1분이 끝나고 약 25초 안에 `game-stats`에 들어간다 ✅ (12/20 잼). 채널 200개에서 1분 메시지 합 약 3,200~3,600개, 값이 들어간 게임 약 107개 (12/20 저녁)
+- 부하 (12/20 잼 ✅): 수집기 메모리 40MB, CPU 코어 하나의 0.4%. 매핑 표는 파일이 바뀔 때만 따로 띄운 파이썬이 읽는다
+- 파일 `data/live/chat_counts/dt=/hour=.jsonl` (minute의 한국 시각) → Kafka `chat-counts` → HDFS `/raw/chat_counts`. 건수 대조 (4.6)에도 넣었다
 
 **일 배치 (12/20 B가 만듦 ✅)**: Airflow DAG 2개 (`dags/data/`).
 - `raw_to_hdfs` (매시 20분): `batch/raw_to_hdfs.py`가 수집기 파일을 `/raw/{source}/dt=/hour=HH/part-0.jsonl.gz`로 올린다. 같은 시간은 같은 경로에 덮어써서 중복이 없다. `collection_log`도 `/raw/collection_log/`에
@@ -1226,6 +1235,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |
 | 12/20 | **'많이 고르는 게임' 집계를 만듦** (박상범) | 홈 시나리오 5 (선택 → 홈에 바로 반영). 서비스에서 파이프라인으로 돌아오는 유일한 흐름 | 토픽 `game-picks`, `game-stats.picks_updated_at` 더함 (더하기만). 선택만 있는 게임도 `game-stats` 문서가 생김. A는 `user-events` 발행과 홈 쿼리 (`final_picks_7d > 0`)만 하면 된다 |
+| 12/20 | **Twitch 채팅 수 수집기와 분당 채팅 집계를 만듦** (박상범) | 계약에 있던 `chat_per_min`을 채우려고. 부하가 작음 (메모리 40MB, CPU 1% 아래) | 토픽 `game-chat`, `game-stats.chat_channels`·`chat_minute` 더함 (더하기만). `chat_per_min`은 지켜본 채널 (게임마다 최대 5개)의 합 🔸 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
