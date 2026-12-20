@@ -93,6 +93,10 @@ class FakeES:
         if index == views.STATS:
             return {"hits": {"hits": [{"_source": d} for d in self.docs] if size else []},
                     "aggregations": {"last": {"value_as_string": "2026-12-19T12:00:00.000Z"}}}
+        if index == views.DAILY:  # Spark 일 집계: 12/18만 있음 (12/19는 아직 배치 전)
+            return {"hits": {"hits": [{"_source": {"app_id": 3241660, "dt": "2026-12-18", "viewers_avg_twitch": 30.0,
+                                                   "viewers_avg_chzzk": 10.0, "viewers_avg_soop": None,
+                                                   "players_avg": 12000.4}}]}}
         if aggs:  # 7d
             return {"aggregations": {"app": {"buckets": [{"key": 3241660, "day": {"buckets": [
                 {"key_as_string": "2026-12-19", "doc_count": 3, "v": {"value": 20.0}, "p": {"value": 15000.0}}]}}]}}}
@@ -107,6 +111,19 @@ class FakeES:
             def get(self, **kw):
                 return {"game-stats-ts-2026.12.19": {}}
         return I()
+
+
+class GameDailyTest(SimpleTestCase):
+    def test_daily_value_all_skips_unknown_platform(self):
+        doc = {"viewers_avg_twitch": 100.0, "viewers_avg_chzzk": None, "viewers_avg_soop": 20.0, "players_avg": 5.0}
+        self.assertEqual(S.daily_value(doc, "all"), (120.0, 5.0))
+        self.assertEqual(S.daily_value(doc, "chzzk"), (None, 5.0))   # 모름은 0이 아니라 null
+        self.assertEqual(S.daily_value({"players_avg": None}, "all"), (None, None))
+
+    def test_merge_prefers_game_daily(self):
+        d1, d2 = date(2026, 12, 19), date(2026, 12, 20)
+        got = S.merge_daily({d1: (1, 1), d2: (2, 2)}, {d1: (10, 10)})
+        self.assertEqual(got, {d1: (10, 10), d2: (2, 2)})
 
 
 @override_settings(ROOT_URLCONF="trends.urls")
@@ -140,8 +157,10 @@ class ApiTest(SimpleTestCase):
         body = self.client.get("/api/v1/trends?window=7d").json()
         s = body["data"][0]["series"]
         self.assertEqual(len(s), 7)
-        self.assertEqual(s[-1], {"at": "2026-12-19", "viewers": 20, "players": 15000})
-        self.assertEqual(body["meta"]["source"], "game-stats-ts")
+        self.assertEqual(s[-1], {"at": "2026-12-19", "viewers": 20, "players": 15000})   # 오늘: 1분 기록 평균
+        self.assertEqual(s[-2], {"at": "2026-12-18", "viewers": 40, "players": 12000})   # 끝난 날: game-daily
+        self.assertEqual(s[0]["viewers"], None)                                            # 없는 날은 null
+        self.assertEqual(body["meta"]["source"], "game-daily")
 
     def test_bad_query(self):
         r = self.client.get("/api/v1/trends?window=2h")

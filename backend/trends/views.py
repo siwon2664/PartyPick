@@ -2,8 +2,8 @@
 
 GET /api/v1/trends?window=1h&platform=all&limit=10
   - 순위와 `trend`는 Elasticsearch `game-stats` (Flink 1분 집계)
-  - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸), 7d·30d는 `game-stats-ts-*`를 한국 날짜로 평균 낸 값 🔸
-    (Spark 일 집계 `game-daily`가 생기면 그쪽으로 바꾼다. 그때 meta.source도 `game-daily`)
+  - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸). 7d·30d는 Spark 일 집계 `game-daily` (끝난 날, 12/20부터)이고,
+    아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
 GET /api/v1/trends/genres
   - `game-stats.players_now` × `games.genres`
 """
@@ -11,7 +11,7 @@ GET /api/v1/trends/genres
 import logging
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
@@ -20,7 +20,7 @@ from elasticsearch import Elasticsearch
 from . import service as S
 
 log = logging.getLogger(__name__)
-STATS, TS, GAMES = "game-stats", "game-stats-ts-*", "games"
+STATS, TS, GAMES, DAILY = "game-stats", "game-stats-ts-*", "games", "game-daily"
 CACHE_SEC = 30
 _cache = {}
 _es = None
@@ -121,6 +121,20 @@ def daily_points(ids, platform, today, days):
     return out
 
 
+def game_daily_points(ids, platform, today, days):
+    """게임마다 {한국 날짜: (평균 시청자, 평균 동접)} (Spark 일 집계)."""
+    start = today - timedelta(days=days - 1)
+    r = es().search(index=DAILY, size=len(ids) * days, ignore_unavailable=True, allow_no_indices=True,
+                    source=["app_id", "dt", "players_avg"] + [f"viewers_avg_{p}" for p in ("twitch", "chzzk", "soop")],
+                    query={"bool": {"filter": [{"terms": {"app_id": ids}},
+                                               {"range": {"dt": {"gte": start.isoformat()}}}]}})
+    out = {i: {} for i in ids}
+    for h in r["hits"]["hits"]:
+        d = h["_source"]
+        out.setdefault(int(d["app_id"]), {})[date.fromisoformat(d["dt"])] = S.daily_value(d, platform)
+    return out
+
+
 def ts_index_names():
     return list(es().indices.get(index=TS, expand_wildcards="open", allow_no_indices=True))
 
@@ -141,8 +155,13 @@ def build_trends(window, platform, limit):
     else:
         days = 7 if window == "7d" else 30
         today = S.kst_today(now)
-        series = {i: S.fill_days(p, today, days) for i, p in daily_points(ids, platform, today, days).items()} if ids else {}
-        source = "game-stats-ts"
+        series, source = {}, "game-stats-ts"
+        if ids:
+            ts = daily_points(ids, platform, today, days)
+            daily = game_daily_points(ids, platform, today, days)
+            if any(daily.values()):
+                source = "game-daily"
+            series = {i: S.fill_days(S.merge_daily(ts.get(i, {}), daily.get(i, {})), today, days) for i in ids}
     data = [{"rank": n + 1, "app_id": d["app_id"], "name": name.get(d["app_id"]), "trend": t,
              "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}
             for n, (d, t) in enumerate(top)]

@@ -136,6 +136,24 @@ def fill_days(daily, today, days):
     return out
 
 
+def daily_value(doc, platform):
+    """game-daily 문서 하나 → (평균 시청자, 평균 동접). all은 세 플랫폼을 더하되 모르는 (null) 플랫폼은 뺀다."""
+    if platform == "all":
+        vs = [doc.get(f"viewers_avg_{p}") for p in ("twitch", "chzzk", "soop")]
+        vs = [v for v in vs if v is not None]
+        v = sum(vs) if vs else None
+    else:
+        v = doc.get(f"viewers_avg_{platform}")
+    return v, doc.get("players_avg")
+
+
+def merge_daily(from_ts, from_daily):
+    """날짜별 값 합치기. Spark 일 집계 (끝난 날)가 있으면 그것을, 없으면 (오늘, 아직 배치 전) 1분 기록 평균을 쓴다."""
+    out = dict(from_ts)
+    out.update(from_daily)
+    return out
+
+
 def round_or_none(x):
     return None if x is None else int(round(x))
 
