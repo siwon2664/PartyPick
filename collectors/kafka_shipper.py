@@ -10,6 +10,7 @@
 | data/live/prices/dt=*/hour=*.jsonl           | prices         | app_id                  |
 | data/live/reviews/dt=*/hour=*.jsonl          | reviews        | app_id                  |
 | data/live/chat_counts/dt=*/hour=*.jsonl      | chat-counts    | game_id (12/20)         |
+| data/live/new_apps/dt=*/hour=*.jsonl         | new-apps       | app_id (12/20)          |
 
 - 값은 파일의 한 줄 그대로 (`/raw` 한 줄 = Kafka 메시지, 계약 ③). 메시지 시각은 polled_at (채팅 수는 minute)
 - 아직 다 쓰지 않은 마지막 줄 (줄바꿈 전)은 다음 바퀴에 보낸다
@@ -33,6 +34,7 @@ ROUTES = [  # (data/live 아래 폴더, 토픽, key 만들기)
     ("prices", "prices", lambda m: str(m["app_id"])),
     ("reviews", "reviews", lambda m: str(m["app_id"])),
     ("chat_counts", "chat-counts", lambda m: str(m["game_id"] or "")),
+    ("new_apps", "new-apps", lambda m: str(m["app_id"])),
 ]
 STATE = "kafka_shipper_state.json"
 EVERY_SEC = 5

@@ -8,7 +8,7 @@
 #          (PowerShell 7. 5.1의 powershell은 BOM 없는 UTF-8을 읽으면 한글이 깨진다)
 #   해제:  Unregister-ScheduledTask -TaskName "PartyPick player_counts" -Confirm:$false
 
-param([string[]]$Collectors = @("stream_viewers", "player_counts", "prices", "reviews", "twitch_chat", "kafka_shipper"))
+param([string[]]$Collectors = @("stream_viewers", "player_counts", "prices", "reviews", "twitch_chat", "new_apps", "kafka_shipper"))
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -21,6 +21,7 @@ $about = @{
     prices         = "파티픽 스팀 가격 수집기 (매시 10분, 추천 후보 2.4만 개)"
     reviews        = "파티픽 스팀 리뷰 수집기 (10분마다, 동접 상위 550개)"
     twitch_chat    = "파티픽 Twitch 채팅 수 수집기 (IRC 상시, 채널 200개, 1분마다 채널별 메시지 수)"
+    new_apps       = "파티픽 스팀 새 앱 수집기 (매일 05:30, 바뀌거나 새로 생긴 게임 목록)"
     kafka_shipper  = "파티픽 수집 파일을 Kafka로 보내기 (5초마다, 꺼져 있던 동안의 줄도 이어서)"
 }
 
