@@ -344,7 +344,7 @@ flowchart LR
 
 **시간대 계약**: 저장은 모두 UTC, 날짜 파티션과 "오늘·어제·최근 7일"은 **KST 날짜** 기준, API 응답은 ISO 8601 `+09:00`.
 
-**Kafka 메시지 (계약 ①)**: 토픽은 13개다 (12/20 `game-reviews`, `game-picks`, `game-chat` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`. `game-picks`는 Flink가 `user-events`로 센 최근 7일 최종 선택 수 `app_id, final_picks_7d, picks_updated_at`, key `app_id` (12/20 더함). `game-chat`은 Flink가 `chat-counts`로 낸 게임마다 분당 채팅 수 `app_id, chat_per_min, chat_channels, chat_minute`, key `app_id` (12/20 더함). `chat-counts`의 `game_id`는 Twitch 카테고리 번호 (문자열), `minute`은 그 1분의 시작 (UTC).
+**Kafka 메시지 (계약 ①)**: 토픽은 13개다 (12/20 `game-reviews`, `game-picks`, `game-chat` 더함). 위 표의 수집 원본 6개 (`stream-viewers`, `chat-counts`, `player-counts`, `reviews`, `prices`, `new-apps`), `user-events`, 그리고 Flink가 계산한 값을 Elastic에 넣기 전에 거치는 `game-stats`, `game-prices`, `live-streams` (12/19 더함. `live-streams`는 스팀 게임에 이어진 방송의 `stream-viewers` 줄 + `app_id`, key `platform:stream_id`. `game-prices`는 Flink가 가격을 지난 시간과 비교한 결과 `app_id, price_krw, initial_krw, discount_pct, discount_end_at, price_updated_at, sale_started, prev_discount_pct`, key `app_id`). `prices` 메시지에는 12/19에 `discount_end_at` (할인이 끝나는 시각, UTC)을 더함. 비율 `discount_pct`는 0~1. `reviews` 메시지 (12/20 수집 시작)의 `timestamp_created`는 UTC 문자열 (`2026-12-20T09:00:00Z`), `playtime_at_review`는 분, 받은 시각 `polled_at`을 더함, key는 `app_id`. `game-reviews`는 Flink가 낸 최근 평판 `app_id, recent_positive_ratio, recent_reviews_30d, reviews_updated_at`, key `app_id`. `game-picks`는 Flink가 `user-events`로 센 최근 7일 최종 선택 수 `app_id, final_picks_7d, picks_updated_at`, key `app_id` (12/20 더함). `game-chat`은 Flink가 `chat-counts`로 낸 게임마다 분당 채팅 수 `app_id, chat_per_min, chat_channels, chat_minute`, key `app_id` (12/20 더함). `chat-counts`의 `game_id`는 Twitch 카테고리 번호 (문자열), `minute`은 그 1분의 시작 (UTC). `new-apps`에는 12/20에 `polled_at`, `in_games` (공유 게임 데이터에 있으면 true)를 더함.
 
 | 정한 것 | 내용 |
 |---|---|
@@ -613,6 +613,12 @@ erDiagram
 - 이벤트가 오고 약 10초 안에 `game-stats`에 들어간다 ✅ (시험 토픽으로 잼, 12/20). 홈은 1분 안에 바뀌면 된다
 - 방송·동접이 없는 게임도 홈에 나와야 해서 문서를 만든다 (upsert). 그런 문서에는 `status`, `updated_at`이 없고, 방송이 끊겨 `stale`이 된 문서에도 `final_picks_7d`는 맞다. 홈 쿼리는 `final_picks_7d > 0`으로만 거른다
 - 시험할 때는 `picks_job.py --test`로 따로 올려 `user-events-test` → `game-picks-test`만 쓴다. 실제 `user-events`에 가짜 선택을 넣지 않는다 (실제 선택이 추천 평가의 정답이 됨)
+
+**새 앱 (12/20 B가 만듦)**: 수집기 `collectors/new_apps.py`가 매일 05:30 KST에 `IStoreService/GetAppList` (키, 공식)로 지난번 뒤에 바뀌거나 새로 생긴 스팀 게임 (DLC·소프트웨어 빼고)을 받아 `new-apps`로 보낸다 → HDFS `/raw/new_apps`.
+- 줄: `app_id, name, last_modified` (스팀이 그 앱 정보를 마지막으로 고친 시각, UTC) + `polled_at`, `in_games`. `in_games = false`면 공유 게임 데이터 (25.6만 개)에 없는 게임이다. 출시 전 게임 (상점 페이지만 있음)도 들어 있다
+- 다 받았을 때만 기준 시각을 옮긴다 (`data/live/new_apps_state.json`). 실패하면 다음 날 같은 기준으로 다시 받는다
+- 첫 실행 (12/20, 지난 7일) ✅: 16,775개를 2초에 받음, 그중 `in_games = false` 3,453개. Kafka 16,775건 ✅. 수집기 메모리 45MB
+- 신작을 게임 문서로 만들려면 설명·태그가 더 필요하다 (상점 정보). 이 목록으로 무엇을 다시 임베딩할지는 A가 정한다
 
 **채팅 수 (12/20 B가 만듦)**: 수집기 `collectors/twitch_chat.py`가 Twitch 공식 채팅 (IRC, 읽기 전용 익명 접속)에 상시 붙어 채널마다 1분 메시지 수만 센다. 내용과 보낸 사람은 저장하지 않는다. 치지직·SOOP 채팅은 범위 밖이다.
 - 채널: 방송 수집기의 최근 Twitch 바퀴에서 스팀 게임 방송을 시청자 많은 순으로 200개, 게임마다 5개까지 🔸. 5분마다 다시 고른다. 들어가기는 Twitch 한도 (10초에 20번) 안에서 0.6초에 하나 (200개에 2분)
@@ -1242,6 +1248,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **Twitch 채팅 수 수집기와 분당 채팅 집계를 만듦** (박상범) | 계약에 있던 `chat_per_min`을 채우려고. 부하가 작음 (메모리 40MB, CPU 1% 아래) | 토픽 `game-chat`, `game-stats.chat_channels`·`chat_minute` 더함 (더하기만). `chat_per_min`은 지켜본 채널 (게임마다 최대 5개)의 합 🔸 |
 | 12/20 | **`user-events`를 HDFS에 쌓음** (박상범) | Kafka는 7일만 보관해서, 추천 평가의 정답인 최종 선택 기록이 사라지지 않게 | `/raw/user_events`, `/clean/user_events` (계약 ③ 표 더함). A가 바꿀 것 없음 |
 | 12/20 | **메모리 더 아끼기** (박상범 결정): HDFS 힙 512m → 256m (둘 다), Flink 관리자 1024m → 768m, Kafka 힙 512m → 384m. 적재기는 15분 동안 메시지가 없으면 끝내고 docker가 다시 켬 | 윈도우 남은 메모리가 0.5GB. 세 곳에서 약 0.6GB 줄임 (WSL 안 남은 메모리 3.9 → 5.0GB). Kafka를 다시 켠 뒤 적재기가 붙지 못하고 멈춘 일이 있었음 | 계약 변화 없음 |
+| 12/20 | **스팀 새 앱 수집기를 만듦** (박상범) | 확인 목록의 "신작만 다시 임베딩"에 쓸 목록 (3.2 앱 목록 하루) | `new-apps`에 `polled_at`, `in_games` 더함 (더하기만). `/raw/new_apps` |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
