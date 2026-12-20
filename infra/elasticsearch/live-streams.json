@@ -66,6 +66,20 @@
       },
       "polled_at": {
         "type": "date"
+      },
+      "channel_id": {
+        "type": "keyword"
+      },
+      "channel_name": {
+        "type": "keyword",
+        "normalizer": "lower"
+      },
+      "thumbnail_url": {
+        "type": "keyword",
+        "index": false
+      },
+      "adult": {
+        "type": "boolean"
       }
     }
   }
