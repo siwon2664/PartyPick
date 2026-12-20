@@ -60,10 +60,13 @@ x-airflow: &airflow
     AIRFLOW__WEBSERVER__WORKERS: "1"    # 화면을 보는 사람이 한두 명이라 1개로 (메모리)
     AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "30"
     AIRFLOW_CONN_SPARK_DEFAULT: '{"conn_type": "spark", "host": "local[2]", "extra": {"deploy-mode": "client"}}'
+    PYTHONPATH: /opt/partypick
+    ES_MAPPINGS: /opt/partypick/es
   volumes:
     - ./dags:/opt/airflow/dags
     - ./batch:/opt/partypick/batch:ro
     - ./data:/opt/partypick/data:ro
+    - ./infra/elasticsearch:/opt/partypick/es:ro
     - airflow_logs:/opt/airflow/logs
 
 services:

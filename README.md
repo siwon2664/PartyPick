@@ -191,7 +191,7 @@ As a 운영자 / I want 클릭·최종 선택을 모아 / so that 인기와 추�
 
 **M8 정기 배치와 기간 분석**
 As a 운영자·사용자 / I want 매일 정제된 통계와 7일·30일 추이를 보고 / so that 하루짜리 반짝 인기와 꾸준한 상승을 구분한다.
-- [ ] 매일 새벽 Airflow가 전날 `/raw` → `/clean` 일 집계를 만들고, 다시 실행하면 같은 날짜를 덮어쓴다
+- [x] 매일 새벽 Airflow가 전날 `/raw` → `/clean` 일 집계를 만들고, 다시 실행하면 같은 날짜를 덮어쓴다 (12/20 ✅ 12/19를 두 번 돌려 같은 24,566건)
 - [ ] 트렌드 화면에서 7일·30일 추이를 고를 수 있고, 데이터가 없는 날은 빈 칸으로 보인다 (0으로 채우지 않음)
 - [ ] Airflow가 내용이 바뀐 게임 문서와 신작만 다시 임베딩하고, 실패하면 전날 색인을 그대로 쓴다
 - [ ] **데이터 반영**: 하루 1회 (전날 데이터)
@@ -598,6 +598,15 @@ erDiagram
 **`live-streams` 색인 (12/19 B가 만듦 ✅)**: Flink 흐름 `streaming/live_streams_job.py`가 방송마다 매핑 표로 `app_id`를 붙여 Kafka `live-streams`로 내고, 적재기가 색인 (별칭, 실제 `live-streams-v1`, 매핑 `infra/elasticsearch/live-streams.json`, 제목은 nori)에 넣는다
 
 **Flink 작업은 2개 (12/20)**: `game-stats` (`game_stats.py`)와 `side` (`side_jobs.py`, 가격 비교와 방송 목록을 한 작업으로). 작업마다 파이썬 프로세스가 따로 떠서 메모리 때문에 합쳤다. `flink-submit`이 둘 다 지켜본다
+
+**일 배치 (12/20 B가 만듦 ✅)**: Airflow DAG 2개 (`dags/data/`).
+- `raw_to_hdfs` (매시 20분): `batch/raw_to_hdfs.py`가 수집기 파일을 `/raw/{source}/dt=/hour=HH/part-0.jsonl.gz`로 올린다. 같은 시간은 같은 경로에 덮어써서 중복이 없다. `collection_log`도 `/raw/collection_log/`에
+- `daily_batch` (매일 06:00 KST, dt = 전날): `upload_raw` → `spark_clean` (`batch/daily_clean.py`, Airflow 안에서 `local[2]`) → `load_game_daily` (`batch/load_game_daily.py`). 실패하면 3번 다시
+- `/clean/stream_viewers`, `/clean/player_counts`, `/clean/prices`, `/clean/game_daily` (dt 파티션, 그날만 덮어씀). 단계별 건수는 `/checks/daily_clean/dt=`
+- `game_daily` 시청자 = 매핑 표로 스팀 게임에 이어진 방송만, 수집기가 ok로 돈 바퀴 수로 나눈 평균 (방송 없던 바퀴는 0, 하루 내내 안 돈 플랫폼은 null). `new_reviews`, `positive_ratio`는 리뷰 수집기가 없어 null
+- 색인 `game-daily` (실제 `game-daily-v1`, 매핑 `infra/elasticsearch/game-daily.json`, 문서 ID `app_id-YYYY-MM-DD`). 같은 날짜를 다시 넣으면 덮어쓰고 그날 빠진 게임은 지운다. 90일 지나면 지운다
+- 12/19 확인 ✅: Spark 26초, `game_daily` 24,566행 = 색인 24,566건, 시청자 상위 300개 게임의 플랫폼별 평균·최고가 수집 파일로 직접 계산한 값과 같음
+- 메모리 (12/20 잼 ✅): HDFS 약 1GB, Airflow 스케줄러 0.75GB (Spark가 도는 동안 최고 1.8GB), Airflow 화면 0.85GB. 화면은 볼 때만 켠다: `docker compose --profile batch up -d airflow-webserver` → http://127.0.0.1:8082
 - 스팀 게임에 이어진 방송만 넣는다 (매핑 표 계약 ⑥. 12/19 21:05 바퀴 3,407개, 파일과 플랫폼별로 같음 ✅). 필드는 `stream-viewers`와 같고 `app_id`를 더함
 - `polled_at`이 10분 넘은 방송은 1분마다 지운다 (끝난 방송). 수집이 멈추면 10분 뒤 목록이 빈다 → 화면은 지연 안내
 
@@ -1053,7 +1062,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 
 **트렌드 API 만든 상태 (12/19 B ✅)**: `backend/trends/` (`views.py`, 규칙은 `service.py`, 시험 `python -X utf8 manage.py test trends` 12개). 실제 Elasticsearch로 불러 응답 16~270ms ✅
 - 붙이는 법 (A의 파일이라 B가 고치지 않음): `config/settings.py`의 `INSTALLED_APPS`에 `'trends'`, `config/urls.py`에 `path('', include('trends.urls'))`. 주소는 위 계약대로 `/api/v1/trends`, `/api/v1/trends/genres`. Elasticsearch 주소는 환경 변수 `ES_URL` (없으면 `http://127.0.0.1:9200`)
-- 7d·30d `series`는 Spark `game-daily`가 생기기 전까지 `game-stats-ts-*`를 한국 날짜로 평균 낸 값이고 `meta.source`가 `game-stats-ts`다 🔸
+- 7d·30d `series`는 끝난 날은 Spark `game-daily`, 아직 배치가 돌지 않은 날 (오늘)은 `game-stats-ts-*`를 한국 날짜로 평균 낸 값이다. `game-daily`를 하루라도 쓰면 `meta.source`가 `game-daily` (12/20 ✅)
 - `platform`을 고르면 `trend`의 `viewers_now`, `viewer_ratio`, `status`가 그 플랫폼 값이다. 평소 시청자가 20명보다 적으면 그 배율은 `trend`에서 null (원래 값은 `platforms`에 있음)
 - 장르 비중: `genre`는 한국어, 더한 항목 `genre_en` (스팀 장르), `meta.players_total`. 한 게임이 장르 여럿이라 `share` 합은 1을 넘는다. 앞서 해보기·무료는 장르가 아니라서 뺌 🔸
 - 응답은 30초 동안 같은 값을 다시 준다 (값이 1분마다 바뀜)
