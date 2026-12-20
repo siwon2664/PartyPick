@@ -39,6 +39,9 @@
       },
       "player_ratio": {
         "type": "float"
+      },
+      "name": {
+        "type": "keyword"
       }
     }
   }

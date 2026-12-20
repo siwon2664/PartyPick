@@ -39,12 +39,23 @@ def int_fields():
     return {k for k, v in props.items() if v["type"] == "integer"}
 
 
-def docs(records, dt, loaded_at, ints=()):
+def game_names(es, ids):
+    """app_id → games 색인의 name (Kibana에서 번호 대신 이름을 보려고, 12/20)."""
+    out, ids = {}, sorted({int(i) for i in ids})
+    for i in range(0, len(ids), 2000):
+        r = es.mget(index="games", ids=[str(a) for a in ids[i:i + 2000]], source=["name"])
+        out.update({int(d["_id"]): d["_source"].get("name") for d in r["docs"] if d.get("found")})
+    return out
+
+
+def docs(records, dt, loaded_at, ints=(), names=None):
     """pandas는 null이 섞인 정수 열을 실수로 바꾸므로 정수 필드는 int로 되돌린다 (1319565.0 → 1319565)."""
     for r in records:
         d = {k: clean(v) for k, v in r.items() if k != "dt"}
         d = {k: int(v) if k in ints and isinstance(v, float) else v for k, v in d.items()}
         d.update(dt=dt, loaded_at=loaded_at)
+        if names is not None:
+            d["name"] = names.get(int(d["app_id"]))
         yield {"_index": ALIAS, "_id": f"{d['app_id']}-{dt}", "_source": d}
 
 
@@ -66,6 +77,24 @@ def read_parquet(dt, hdfs=None):
         return pd.concat([pd.read_parquet(f) for f in files], ignore_index=True) if files else pd.DataFrame()
 
 
+def put_daily_checks(es, dt, hdfs=None):
+    """Spark가 남긴 /checks/daily_clean/dt={dt} 건수를 pipeline-checks에 (kind=daily, /raw → /clean)."""
+    from batch import pipeline_check as C
+    from batch.raw_to_hdfs import client
+    hdfs = hdfs or client()
+    base = f"/checks/daily_clean/dt={dt}"
+    parts = [f for f in (hdfs.list(base, status=False) if hdfs.status(base, strict=False) else []) if f.startswith("part-")]
+    if not parts:
+        log.warning("Spark 건수 파일이 없음: %s", base)
+        return
+    with hdfs.read(f"{base}/{parts[0]}", encoding="utf-8") as r:
+        counts = json.loads(r.read().splitlines()[0])
+    C.ensure(es)
+    now = datetime.now(timezone.utc)
+    for d in C.daily_doc(counts, now):
+        es.index(index=C.ALIAS, id=f"daily-{d['source']}-{dt}", document=d)
+
+
 def run(dt):
     from elasticsearch import Elasticsearch, helpers
     es = Elasticsearch(os.environ.get("ES_URL", "http://elasticsearch:9200"), request_timeout=120)
@@ -74,7 +103,8 @@ def run(dt):
     if df.empty:
         raise RuntimeError(f"/clean/game_daily/dt={dt}가 비어 있음")
     loaded_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    ok, errors = helpers.bulk(es, docs(df.to_dict("records"), dt, loaded_at, int_fields()), chunk_size=2000, raise_on_error=False)
+    ok, errors = helpers.bulk(es, docs(df.to_dict("records"), dt, loaded_at, int_fields(),
+                                     game_names(es, df["app_id"])), chunk_size=2000, raise_on_error=False)
     if errors:
         raise RuntimeError(f"game-daily 넣기 실패 {len(errors)}건")
     es.indices.refresh(index=ALIAS)
@@ -84,6 +114,7 @@ def run(dt):
     expired = es.delete_by_query(index=ALIAS, refresh=True, conflicts="proceed",
                                  query={"range": {"dt": {"lt": old}}})["deleted"]
     n = es.count(index=ALIAS, query={"term": {"dt": dt}})["count"]
+    put_daily_checks(es, dt)
     log.info("game-daily %s: Parquet %d행 → 문서 %d개 (지운 예전 문서 %d, 90일 지난 문서 %d)", dt, len(df), n, gone, expired)
     if n != len(df):
         raise RuntimeError(f"game-daily 문서 수가 다름: Parquet {len(df)}, ES {n}")

@@ -8,7 +8,7 @@ ENV JAVA_HOME=/usr/lib/jvm/default-java
 USER airflow
 # elasticsearch 8.17.1, hdfs 2.7.3, requests, pandas, pyarrow는 제약 파일이 정한 버전으로 들어간다.
 RUN pip install --no-cache-dir "apache-airflow==2.10.5" apache-airflow-providers-apache-spark \
-        elasticsearch hdfs requests pandas pyarrow \
+        elasticsearch hdfs requests pandas pyarrow kafka-python \
         --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.5/constraints-3.11.txt" \
     && pip install --no-cache-dir pyspark==3.5.4
 ENV PYSPARK_PYTHON=python3 \

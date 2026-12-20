@@ -1,4 +1,5 @@
-"""매시 20분: 수집기 파일을 HDFS /raw로 올린다 (batch/raw_to_hdfs.py, README 3.7). B 담당."""
+"""매시 20분: 수집기 파일을 HDFS /raw로 올리고 (batch/raw_to_hdfs.py, README 3.7), 단계별 건수를 맞춰 본다
+(batch/pipeline_check.py, README 4.6 → Elasticsearch pipeline-checks). B 담당."""
 
 import sys
 
@@ -14,6 +15,11 @@ def upload():
     return run()
 
 
+def check():
+    from batch.pipeline_check import run
+    return run()
+
+
 with DAG(
     dag_id="raw_to_hdfs",
     schedule="20 * * * *",
@@ -23,5 +29,9 @@ with DAG(
     default_args={"retries": 2, "retry_delay": pendulum.duration(minutes=5)},
     tags=["data", "B"],
 ) as dag:
-    PythonOperator(task_id="upload_raw", python_callable=upload,
-                   execution_timeout=pendulum.duration(minutes=30))
+    up = PythonOperator(task_id="upload_raw", python_callable=upload,
+                        execution_timeout=pendulum.duration(minutes=30))
+    # 차이가 있어도 실패로 두지 않는다 (Kibana에서 본다). 세는 일 자체가 실패하면 다시 한다
+    cnt = PythonOperator(task_id="check_counts", python_callable=check,
+                         execution_timeout=pendulum.duration(minutes=20))
+    up >> cnt
