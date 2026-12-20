@@ -14,3 +14,35 @@ soop,00040067,로스트아크,true,1599340,한국 상점에 없어 Kaggle 정보
 soop,00040066,PUBG: 배틀그라운드,true,578080,
 soop,00040121,종합게임,false,,여러 게임을 묶은 카테고리
 chzzk,various_games,종합 게임,false,,여러 게임을 묶은 카테고리
+chzzk,drama,드라마,false,,"드라마 같이보기 방송 (게임 DRAMA가 아님), 12/20 확인"
+chzzk,volleyball,배구,false,,"V리그 같이보기 방송 (게임 Volleyball이 아님), 12/20 확인"
+chzzk,Player_Unknowns_Battle_Grounds,PUBG: 배틀그라운드,true,578080,
+chzzk,OVERWATCH,오버워치,true,2357570,지금은 오버워치 2
+chzzk,quarry,더 쿼리,true,1577120,The Quarry
+twitch,512710,Call of Duty: Warzone,true,1962663,자동은 Modern Warfare (2019)로 잘못 이어졌음
+twitch,13389,Age of Empires II,true,813780,Definitive Edition
+twitch,458641,Uncharted 4: A Thief's End,true,1659420,스팀은 Legacy of Thieves Collection
+twitch,1948605171,Stranger Than Heaven,true,4260840,
+twitch,875296722,The Serena Villa Files,true,4893850,
+twitch,1037648595,Carrot Planet,true,5520870,
+twitch,1144278572,Is This Gay?,true,2733080,
+twitch,1120158501,Toy Story 3: Complete Edition,true,4049180,
+twitch,1383161249,Can 'Em All,true,5133900,
+twitch,1829471164,"Eight Legs, Seven Nights",true,2801310,
+twitch,1898225958,Devil Spire Falls,true,3646460,
+twitch,12839,Heroes of Might and Magic III: The Restoration of Erathia,true,297000,스팀은 HD Edition (방송은 원판·모드판일 수 있음) 🔸
+twitch,369418,GeoGuessr,true,3478870,스팀은 Steam Edition (웹 방송도 섞임) 🔸
+twitch,2125009129,Romance Club,true,2433470,주로 모바일 게임 🔸
+twitch,518203,Sports,false,,게임이 아님
+twitch,499973,Always On,false,,게임이 아님
+twitch,509659,ASMR,false,,게임이 아님
+twitch,509667,Food & Drink,false,,게임이 아님
+twitch,509660,Art,false,,게임이 아님
+twitch,26936,Music,false,,게임이 아님
+twitch,417752,Talk Shows & Podcasts,false,,게임이 아님
+twitch,498592,I'm Only Sleeping,false,,자는 방송
+twitch,27284,Retro,false,,여러 게임을 묶은 카테고리
+twitch,66082,Games + Demos,false,,여러 게임을 묶은 카테고리
+twitch,1422023940,QSMP,false,,마인크래프트 서버 방송
+twitch,490422,StarCraft II,true,,스팀에 없음
+twitch,13332,Pokémon FireRed/LeafGreen,true,,스팀에 없음
