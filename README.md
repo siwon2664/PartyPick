@@ -747,6 +747,15 @@ SVD + HGB 실험은 우리 PC에서 학습해 GMS 크레딧을 쓰지 않는다.
 - **가공이 빈 건수**: 매핑 확인 전 (`is_game=null`) 비율, 숫자 변환 실패 건수를 일별로 기록
 - **첫 작업 확인**: 한 건이 같은 `app_id`로 수집부터 화면까지 이어지는지 (6.3)
 
+**만든 상태 (12/20 B ✅)**
+- 건수 대조 `batch/pipeline_check.py`: Airflow `raw_to_hdfs` (매시 20분)가 올린 뒤 `check_counts`로 지난 3시간을 센다. 원본 (`stream_viewers`, `player_counts`, `prices`, `reviews`)마다 한국 시간 한 시간씩 수집기 기록 (`collection_log`) → 파일 줄 수 → Kafka 메시지 수 (`polled_at` 시각 기준, 6.5일 넘으면 셀 수 없어 null) → HDFS `/raw` 줄 수. `game_stats`는 Kafka `game-stats`의 (게임, 분) 개수 → `game-stats-ts-*` 문서 수. 첫 단계 기준 1% 넘게 다르면 `ok=false`. 그 시간에 수집기가 돌지 않았으면 `collected=false`, `ok=null` (0건과 구분). 일 배치는 `/raw` → `/clean` 줄 수를 `kind=daily`로 남긴다
+- 결과는 색인 `pipeline-checks` (실제 `pipeline-checks-v1`, 매핑 `infra/elasticsearch/pipeline-checks.json`, 문서 ID `hourly-원본-날짜-시`). 손으로: `python -m batch.pipeline_check --hours 30`
+- 12/20 결과 ✅: 30시간 150칸 가운데 틀린 칸은 수집을 처음 켠 12/19 17~20시의 5칸뿐. 밀린 데이터를 한꺼번에 보내 Kafka 시각이 다음 시간으로 밀린 것이고, 그 시간들을 합치면 `stream_viewers` 파일 477,427 = Kafka 477,427, `game_stats` Kafka 35,276 = Elastic 35,276로 같다
+- Kibana 대시보드 "파티픽 데이터 파이프라인" (`infra/kibana/setup_dashboard.py`로 만듦, 다시 돌리면 덮어씀): 윗줄은 대조 실패 칸 수, 원본별 한 시간 줄 수, 단계별 건수 표. 아랫줄은 플랫폼별 시청자, 시청자 많은 게임 5개, 지금 상태 비중, 급상승 게임, 알림, 지금 방송 수, 일 집계. 1분마다 새로 고침. 주소 `http://127.0.0.1:5601/app/dashboards#/view/partypick-pipeline` (B 컴퓨터에서만)
+- Kibana에서 번호 대신 게임 이름을 보려고 `game-stats`, `game-stats-ts-*`, `alerts`, `game-daily`에 `name` (games의 `name`)을 더했다 (계약에 항목 더함). 지난 문서는 `setup_dashboard.py --fill-names`로 채웠다
+- Kibana는 프로필 `kibana`라 필요할 때만 켠다 (`docker compose --profile kibana up -d kibana`, 메모리 약 0.6GB). 사용 통계 보내기와 보안 안내는 껐다 (비밀번호 없음은 알고 씀, 127.0.0.1에만 열림)
+- 아직: "최신 수집 시각" 15분 경고, "가공이 빈 건수" 일별 기록은 대시보드에 없다
+
 ### 4.7 서비스 구성도
 
 ```mermaid
@@ -1176,6 +1185,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/16 | "같이 하는 게임"을 lift가 아니라 `pct × log2(lift)` 순으로 남김 | lift만 쓰면 R.E.P.O.에서 PEAK가 233등. 이 순서로는 1등 | 데이터: `coplay` |
 | 12/16 | 공용 서비스는 B 컴퓨터에 두고 A는 Tailscale로 접속 🔸 (제안, 12/17 시험 뒤 확정) | 두 컴퓨터가 서로 다른 네트워크에 있음. 공유기 포트를 열면 비밀번호 없는 Elasticsearch·Kafka가 밖에 드러남 | 실행 환경: 포트는 `127.0.0.1`에만 열고 Kafka에 A용 주소 (9094)를 따로 둠 |
 | 12/16 | 코드 폴더를 담당별로 나눔 (부록) | 한 저장소에 둘이 올리므로 같은 파일을 고치는 일을 줄임 | 트렌드 API는 `backend/trends/`에 B가 만듦 |
+| 12/20 | **단계별 건수 대조와 Kibana 대시보드** (박상범) | 4.6의 대조를 한 시간마다 자동으로 하고 발표 때 한 화면으로 보이려고 | 색인 `pipeline-checks` 더함, `game-stats`·`game-stats-ts-*`·`alerts`·`game-daily`에 항목 `name` 더함 (계약 더하기만). A가 할 일은 `docs/인수인계_A_김시원.md` 12/20 절에 모음 |
 | 12/20 | **메모리 아끼기** (박상범 결정): Spark 클러스터 (master·worker)를 기본 배치에서 빼고 Airflow 안에서 `local[2]`로 돌림, Flink 가격·방송 목록 작업을 하나 (`side`)로 합침, Docker(WSL) 파일 캐시를 30분마다 비움 | 16GB 노트북에서 항상 켜는 것만으로 남은 메모리가 1GB 안팎. 원래 배치 구성 (약 9GB)은 들어가지 않음 | 계약 변화 없음. 클러스터가 필요하면 `--profile spark-cluster` (Spark 화면 8083도 이때만). 결과 표와 색인은 그대로 |
 | 12/19 | **트렌드 배율의 기준선 (평소) 7일 → 3일** (박상범 결정, 12/11의 "7일"을 대신함) | 방송 수집기를 12/19 17:37 KST에야 켜서 발표일 (12/24)까지 7일이 차지 않음. 3일은 12/22 저녁에 참 ✅ | 계약 ④: 트렌드 API `meta.baseline` 값이 `7d` 대신 `3d` (3일 전에는 `1h`). 방송 시청자와 스팀 동접 배율 모두 같은 기준. `window`의 `7d`·`30d` 추이 보기는 그대로 (쌓인 날만큼). 실제 수집 시작일이 12/19라 `coverage_from`과 화면 "○월 ○일부터 모았어요"는 12/19 기준. **A: 화면에 "7일 평균 대비"처럼 적힌 문구가 있으면 "3일 평균 대비"로 맞춘다** |
 
