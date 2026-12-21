@@ -1,4 +1,6 @@
 <script setup>
+import GameImg from './GameImg.vue'
+
 const { game: g } = defineProps({ game: { type: Object, required: true } })
 const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음' : `${g.price_krw.toLocaleString()}원`
 </script>
@@ -6,7 +8,7 @@ const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음
 <template>
   <li class="card">
     <a class="cover" :href="`https://store.steampowered.com/app/${g.app_id}`" target="_blank" rel="noopener">
-      <img :src="g.header_image" :alt="g.name" loading="lazy" />
+      <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
       <span v-if="$slots.badge" class="rk"><slot name="badge" /></span>
     </a>
     <div class="card-body">

@@ -484,3 +484,17 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .sale-body b { font-size: 13.5px; }
 .sale-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .sale-meta small { font-size: 11.5px; color: var(--muted); }
+
+/* ── 이미지 없을 때 대체 표지 (GameImg): 게임마다 다른 색 + 픽셀 게임패드 + 이름 ── */
+.ph { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6%; width: 100%; aspect-ratio: 460 / 215;
+  padding: 8%; overflow: hidden; text-align: center; color: #FBF3DA; container-type: inline-size;
+  background-color: hsl(var(--h) 38% 30%);
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, .06) 0 6px, transparent 6px 12px),
+    linear-gradient(transparent 70%, rgba(0, 0, 0, .25)); }
+.ph-pad { width: 34cqi; max-width: 72px; fill: hsl(var(--h) 70% 78%); filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, .35)); flex: none; }
+.ph-name { font-family: var(--pixel); font-weight: 400; font-size: clamp(9px, 9cqi, 18px); line-height: 1.25; text-shadow: 1px 1px 0 rgba(0, 0, 0, .5);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; }
+.cover .ph, .t10-poster .ph, .sale-img .ph { position: absolute; inset: 0; aspect-ratio: auto; }
+.rimg .ph { padding: 4%; }
+.rimg .ph-name { display: none; }
+.win-game .ph { border: 3px solid var(--edge); }

@@ -1,16 +1,15 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { BASELINE, clock, num, useLive, won } from '../api'
+import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
 const { data, error, load } = useLive(() => '/api/v1/home')
 const store = (g) => `https://store.steampowered.com/app/${g.app_id}`
 
-// 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 이름 칸
-const tries = reactive({})
-const src = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image][tries[g.app_id] || 0]
-const fail = (g) => (tries[g.app_id] = (tries[g.app_id] || 0) + 1)
+// 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 대체 표지
+const poster = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image]
 const row = ref(null)
 const slide = (dir) => row.value?.scrollBy({ left: dir * row.value.clientWidth * 0.8, behavior: 'smooth' })
 const top = computed(() => data.value?.data.trending[0])
@@ -41,7 +40,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <p v-else-if="!top" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
         <template v-else>
           <RouterLink class="win-game" :to="{ path: '/trends', query: { game: top.app_id } }">
-            <img v-if="top.header_image" :src="top.header_image" alt="" />
+            <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
             <b>{{ top.name || '이름 확인 중' }}</b>
           </RouterLink>
           <p class="mrow"><span>평소 대비 시청자</span><b class="num">{{ top.trend.viewer_ratio?.toFixed(1) ?? '-' }}배</b></p>
@@ -74,8 +73,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
             <RouterLink class="t10-item" :to="{ path: '/trends', query: { game: g.app_id } }" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
               <span class="t10-poster">
-                <img v-if="src(g)" :src="src(g)" alt="" loading="lazy" @error="fail(g)" />
-                <span v-else class="noimg">{{ g.name || '이미지 없음' }}</span>
+                <GameImg :src="poster(g)" :name="g.name" :id="g.app_id" />
               </span>
             </RouterLink>
             <div class="t10-info">
@@ -106,8 +104,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
           <li v-for="g in data.data.sales" :key="g.app_id">
             <a class="sale" :href="store(g)" target="_blank" rel="noopener noreferrer">
               <span class="sale-img">
-                <img v-if="g.header_image" :src="g.header_image" alt="" loading="lazy" />
-                <span v-else class="noimg">이미지 없음</span>
+                <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
                 <b class="sale-off">-{{ Math.round(g.discount_pct * 100) }}%</b>
               </span>
               <span class="sale-body">
