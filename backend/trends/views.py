@@ -88,7 +88,7 @@ def parse_es_date(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-GAME_FIELDS = ["name", "header_image", "price_krw", "discount_pct", "online_coop", "online_pvp", "local_multi",
+GAME_FIELDS = ["name", "header_image", "tags", "price_krw", "discount_pct", "online_coop", "online_pvp", "local_multi",
                "max_players"]
 
 
@@ -193,7 +193,7 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
     docs, last_text = current_docs(platform, sort)
     last = parse_es_date(last_text) or last_update()
     tops = live_tops(platform)
-    yday = players_yesterday(now) if sort == "trend" and platform == "all" else {}
+    yday = players_yesterday(now) if platform == "all" else {}
     if on_sale or multi:
         pool = S.rank(docs, platform, S.FILTER_POOL, sort, tops, now, yday)
         info = games([d["app_id"] for d, _ in pool])
@@ -218,6 +218,7 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
             series = {i: S.fill_days(S.merge_daily(ts.get(i, {}), daily.get(i, {})), today, days) for i in ids}
     data = [{"rank": n + 1, "app_id": d["app_id"], "name": info.get(d["app_id"], {}).get("name"),
              "header_image": info.get(d["app_id"], {}).get("header_image"),
+             "tags": (info.get(d["app_id"], {}).get("tags") or [])[:3],
              "price_krw": info.get(d["app_id"], {}).get("price_krw"),
              "discount_pct": info.get(d["app_id"], {}).get("discount_pct"), "trend": t,
              "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}

@@ -275,7 +275,7 @@ class ApiTest(SimpleTestCase):
 
     def test_trends_sort_and_filter(self):
         self.fake.docs = [doc(1, 0, None, players=900), doc(2, 30, 1.0, players=50000), doc(3, 10, 2.0, "stream", players=10)]
-        self.fake.info = {1: {"discount_pct": 0.5, "max_players": 4, "price_krw": 5000},
+        self.fake.info = {1: {"discount_pct": 0.5, "max_players": 4, "price_krw": 5000, "tags": ["협동", "생존", "공포", "인디"]},
                           2: {"discount_pct": 0.0, "online_pvp": True}, 3: {"discount_pct": 0.2, "max_players": 1}}
         body = self.client.get("/api/v1/trends?sort=players&limit=5").json()
         self.assertEqual([x["app_id"] for x in body["data"]], [2, 1, 3])
@@ -284,6 +284,7 @@ class ApiTest(SimpleTestCase):
         body = self.client.get("/api/v1/trends?sort=players&on_sale=true&multi=true").json()
         self.assertEqual([x["app_id"] for x in body["data"]], [1])
         self.assertEqual((body["data"][0]["discount_pct"], body["data"][0]["price_krw"]), (0.5, 5000))
+        self.assertEqual(body["data"][0]["tags"], ["협동", "생존", "공포"])          # 앞 3개만
         body = self.client.get("/api/v1/trends?sort=viewers").json()
         self.assertEqual([x["app_id"] for x in body["data"]], [2, 3])
 
