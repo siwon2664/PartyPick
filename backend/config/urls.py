@@ -18,12 +18,13 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
-from recommend import home, spa, views
+from recommend import game, home, spa, views
 
 urlpatterns = [
     path('api/recommend/party/', views.party),
     path('api/recommend/parse/', views.parse),
     path('api/v1/home', home.home),
+    path('api/v1/games/<int:app_id>', game.game),
     path('', include('trends.urls')),
 ]
 if settings.DEBUG:          # 관리자 화면은 공개 주소에 내놓지 않는다

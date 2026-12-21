@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/', component: HomeView },
     { path: '/party', component: PartyView },
     { path: '/trends', component: TrendsView },
+    { path: '/games/:id(\\d+)', component: () => import('./views/GameView.vue') },
     { path: '/login', component: LoginView },
     { path: '/me', redirect: '/party' }, // 예전 '내 추천' 주소. 추천 화면이 하나로 합쳐졌다
   ],

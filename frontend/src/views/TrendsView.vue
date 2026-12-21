@@ -71,6 +71,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
             <LineChart label="방송 시청자" :points="pick(g, 'viewers')" />
             <LineChart label="스팀 동시 접속자" :points="pick(g, 'players')" />
           </div>
+          <RouterLink class="btn2 sm" :to="`/games/${g.app_id}`">게임 자세히 보기 →</RouterLink>
           <h3>이 게임 방송</h3>
           <StreamList :app-id="g.app_id" :platform="platform" :limit="3" />
         </div>
