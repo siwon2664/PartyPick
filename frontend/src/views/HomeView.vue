@@ -58,7 +58,6 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     </PageHead>
 
     <section class="top10">
-      <h3><i class="ld" />급상승 순위</h3>
       <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
       <div class="t10-wrap">
         <button class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
@@ -116,7 +115,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
   <div class="cta">
     <div>
       <h2><span>시작</span>을 누르면<br />파티가 모여요.</h2>
-      <p>스팀 ID만 넣으면 돼요. 가입도, 설치도 없어요.</p>
+      <p>스팀 ID만 넣으면 돼요. 가입하면 내 프로필이 첫 칸에 미리 채워져요.</p>
     </div>
     <div class="cta-btns">
       <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import GameImg from './GameImg.vue'
 
 // 상세 위쪽 미디어: 큰 화면 하나 + 아래 썸네일 줄 (트레일러 먼저, 다음 스크린샷).
@@ -10,6 +10,7 @@ const items = computed(() => [
   ...(props.media?.screenshots || []).map((s, i) => ({ kind: 'shot', thumb: s.thumbnail, src: s.full, name: `스크린샷 ${i + 1}` })),
 ])
 const at = ref(0)
+const broken = reactive(new Set()) // 스팀이 지운 썸네일은 빈 칸 대신 글자로
 watch(items, () => (at.value = 0))
 const cur = computed(() => items.value[at.value])
 
@@ -45,7 +46,8 @@ onBeforeUnmount(() => hls?.destroy())
     <ul v-if="items.length > 1" class="gm-thumbs">
       <li v-for="(it, i) in items" :key="it.src">
         <button :aria-pressed="i === at" :aria-label="it.name" @click="at = i">
-          <img :src="it.thumb" alt="" loading="lazy" />
+          <img v-if="!broken.has(it.thumb)" :src="it.thumb" alt="" loading="lazy" @error="broken.add(it.thumb)" />
+          <span v-else class="gm-nothumb clip">{{ it.kind === 'movie' ? '트레일러' : '스크린샷' }}</span>
           <span v-if="it.kind === 'movie'" class="gm-play" aria-hidden="true">▶</span>
         </button>
       </li>

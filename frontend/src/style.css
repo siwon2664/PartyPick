@@ -337,7 +337,11 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 /* 입력 + 오른쪽 상태 패널 */
 .forge { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .forge-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
-.hud-side { position: sticky; top: 84px; }
+/* 오른쪽 칸 높이를 왼쪽 두 칸 (누가 하나요? + 조건) 에 맞추고, 추천 버튼은 맨 아래에 둔다 */
+.forge { align-items: stretch; }
+.hud-side { display: flex; flex-direction: column; }
+.hud-side > .win-body { flex: 1; display: flex; flex-direction: column; }
+.hud-side > .win-body > button.primary { margin-top: auto; }
 @media (max-width: 860px) { .forge { grid-template-columns: minmax(0, 1fr); } .hud-side { position: static; } }
 
 /* CTA 띠 */
@@ -541,7 +545,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 a.rank { color: inherit; text-decoration: none; }
 .rank[aria-pressed='true'] { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank .plats { display: flex; flex-wrap: wrap; gap: 4px; }
-.rank .plats .chip { padding: 1px 7px; font-size: 11px; }
+.rank .plats .chip { padding: 1px 7px; font-size: 11px; white-space: nowrap; }
 .tbadge.players { background: var(--sky); color: #FFFFFF; }
 .rank .who .why { color: var(--accent); font-weight: 700; }
 
@@ -597,7 +601,11 @@ div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outlin
 .row5 .chatcol { grid-area: chat; }
 .rank .chatcol b.none { color: var(--muted); }
 @media (max-width: 520px) {
-  .rank.row5.with-chat { grid-template-columns: 22px minmax(0, 1fr) 84px 64px; grid-template-areas: 'no who big chat' 'no bar bar bar'; }
+  /* 좁은 화면: 이름·태그·플랫폼 칩은 한 줄을 다 쓰고, 막대와 숫자 둘은 그 아래 줄에 */
+  .rank.row5.with-chat { grid-template-columns: 22px minmax(0, 1fr) 76px 52px; grid-template-areas: 'no who who who' 'no bar big chat'; align-items: center; }
+  .rank.row5.with-chat .big b { font-size: 17px; }
+  .rank.row5.with-chat.rank-head { grid-template-areas: 'no who big chat'; }
+  .rank.row5.with-chat.rank-head .rbar { display: none; }
 }
 .streams-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 /* 급상승 펼침 반쪽 칸의 방송: 작은 그림 왼쪽, 제목·방송인 오른쪽으로 한 줄씩 */
@@ -605,3 +613,4 @@ div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outlin
 .streams-col .streams a, .streams-col .streams div.off { display: grid; grid-template-columns: 128px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: center; }
 .streams-col .streams .st-thumb { grid-row: 1 / 3; }
 .streams-col .streams b { align-self: end; }
+.gm-nothumb { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 11px; color: var(--muted); background: var(--sunk); }
