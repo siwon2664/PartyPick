@@ -36,7 +36,7 @@ def _picks(size=5):
 
 def build():
     t = T.cached(("trends", "1h", "all", 8), lambda: T.build_trends("1h", "all", 8))
-    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream")]   # 평소 수준은 '뜨는 게임'이 아님
+    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream", "players")]   # 평소 수준(calm)은 뜨는 게임이 아님
     sales, picks = _sales(T.now_utc()), _picks()
     ids = sorted({g["app_id"] for g in trending + sales + picks})
     info = {}

@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { clock, num, useLive } from '../api'
-import GameImg from '../components/GameImg.vue'
+import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
 
@@ -34,17 +34,12 @@ const pick = (g) => (picked.value = picked.value?.app_id === g.app_id ? null : g
     <p v-if="data && !data.data.length" class="sub">지금 방송 중인 게임이 없어요.</p>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
-        <button class="rank wide" :aria-pressed="picked?.app_id === g.app_id" @click="pick(g)">
-          <span class="no">{{ g.rank }}</span>
-          <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
-          <span class="who">
-            <b class="clip">{{ g.name || '이름 확인 중' }}</b>
+        <button class="rank row5" :aria-pressed="picked?.app_id === g.app_id" @click="pick(g)">
+          <RankRow :g="g" :bar="viewers(g) / (viewers(data.data[0]) || 1)" :big="num(viewers(g))" big-label="시청자">
             <span v-if="platform === 'all'" class="plats">
-              <span v-for="p in g.platforms" :key="p.platform" class="chip">{{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b></span>
+              <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip">{{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b></span>
             </span>
-          </span>
-          <span class="big"><b class="num">{{ num(viewers(g)) }}</b><small>시청자</small></span>
-          <span />
+          </RankRow>
         </button>
       </li>
     </ol>

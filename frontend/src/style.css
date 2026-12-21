@@ -547,3 +547,17 @@ a.rank { color: inherit; text-decoration: none; }
 .rank .plats .chip { padding: 1px 7px; font-size: 11px; }
 .tbadge.players { background: var(--sky); color: #FFFFFF; }
 .rank .who .why { color: var(--accent); font-weight: 700; }
+
+/* ── 순위 줄 공통 (RankRow): 순위·그림·이름+태그 | 1위 대비 막대 | 큰 숫자+어제 대비 ── */
+.rank.row5 { grid-template-columns: 26px 92px minmax(0, 1.3fr) minmax(80px, 1fr) 112px; grid-template-areas: 'no img who bar big'; gap: 12px; }
+.row5 .no { grid-area: no; } .row5 .rimg { grid-area: img; } .row5 .who { grid-area: who; } .row5 .rbar { grid-area: bar; } .row5 .big { grid-area: big; }
+.rank .rtags { display: flex; flex-wrap: wrap; gap: 4px; }
+.rank .rtags .tag { font-size: 10.5px; padding: 0 5px; }
+.rank .rbar { height: 14px; }
+.rank .big .vs { font-family: var(--body); font-size: 11px; color: var(--muted); margin-top: 3px; white-space: nowrap; }
+.rank .big .vs.up { color: var(--accent); font-weight: 700; }
+@media (max-width: 520px) {
+  .rank.row5 { grid-template-columns: 22px minmax(0, 1fr) 96px; grid-template-areas: 'no who big' 'no bar bar'; row-gap: 6px; }
+  .row5 .rimg { display: none; }
+  .rank .rtags .tag:nth-child(n + 3) { display: none; }
+}

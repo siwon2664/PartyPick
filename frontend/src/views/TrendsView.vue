@@ -1,9 +1,9 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { BASELINE, clock, num, useLive } from '../api'
+import { BASELINE, clock, num, trendLine, useLive } from '../api'
 import LineChart from '../components/LineChart.vue'
-import GameImg from '../components/GameImg.vue'
+import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
@@ -22,9 +22,6 @@ const stop = watch(data, (d) => {
   if (!d.data.some((g) => g.app_id === open.value)) open.value = d.data[0].app_id
   stop()
 })
-// 급상승 근거 한 줄: 방송 급상승은 방송 수, 동접 급상승은 동접 수
-const why = (t) => t.status === 'stream' && t.channels_now != null ? `방송 ${num(t.channels_now)}개`
-  : t.status === 'players' && t.players_now != null ? `동접 ${num(t.players_now)}명` : ''
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
@@ -54,15 +51,11 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     <p v-if="data && !data.data.length" class="sub">지금은 크게 뜨는 게임이 없어요.</p>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
-        <button class="rank" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
-          <span class="no">{{ g.rank }}</span>
-          <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
-          <span class="who">
-            <span class="line"><b>{{ g.name || '이름 확인 중' }}</b> <TrendBadge :trend="g.trend" /></span>
-            <small v-if="why(g.trend)" class="why">{{ why(g.trend) }}</small>
-            <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
-          </span>
-          <LineChart mini :points="pick(g, g.trend.status === 'players' ? 'players' : 'viewers')" />
+        <button class="rank row5" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
+          <RankRow :g="g" :bar="g.trend.rise_ratio / (data.data[0].trend.rise_ratio || 1)">
+            <template #badge><TrendBadge :trend="g.trend" /></template>
+            <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
+          </RankRow>
         </button>
         <div v-if="open === g.app_id" class="detail">
           <div class="plats">

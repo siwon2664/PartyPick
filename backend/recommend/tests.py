@@ -118,12 +118,14 @@ class HomeTest(SimpleTestCase):
                                  {"_id": "2", "found": True, "_source": {"name": "할인 게임"}}, {"_id": "3", "found": False}]}
 
         trends = {"data": [{"app_id": 1, "name": None, "trend": {"status": "hot"}},
+                           {"app_id": 3, "name": "동접만 오른 게임", "trend": {"status": "players"}},
                            {"app_id": 9, "name": "평소", "trend": {"status": "calm"}}],
                   "meta": {"updated_at": "t", "baseline": "1h", "delayed": False, "window": "1h"}}
         with patch.object(self.T, "es", FakeES), patch.object(self.T, "build_trends", return_value=trends):
             body = self.client.get("/api/v1/home").json()
         d = body["data"]
-        self.assertEqual([(g["name"], g["header_image"]) for g in d["trending"]], [("뜨는 게임", "x.jpg")])
+        self.assertEqual([g["app_id"] for g in d["trending"]], [1, 3])   # 동접 급상승도 뜨는 게임, 평소(calm)는 뺀다
+        self.assertEqual((d["trending"][0]["name"], d["trending"][0]["header_image"]), ("뜨는 게임", "x.jpg"))
         self.assertEqual((d["sales"][0]["name"], d["sales"][0]["detected_at"]), ("할인 게임", "2026-12-20T22:10:00+09:00"))
         self.assertEqual((d["picks"][0]["name"], d["picks"][0]["header_image"]), ("선택만 있는 게임", None))
         self.assertEqual(body["meta"], {"updated_at": "t", "baseline": "1h", "delayed": False})

@@ -1,13 +1,11 @@
 <script setup>
 import { clock, num, useLive } from '../api'
-import GameImg from '../components/GameImg.vue'
-import LineChart from '../components/LineChart.vue'
+import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 
 // 동접 탭: 선택지 없이 지금 스팀 동접 많은 순 30개. 줄을 누르면 게임 상세
 const { data, error, load } = useLive(() => '/api/v1/trends?window=1h&sort=players&limit=30')
 const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres')
-const series = (g) => g.series.map((p) => ({ at: p.at, value: p.players }))
 </script>
 
 <template>
@@ -24,12 +22,8 @@ const series = (g) => g.series.map((p) => ({ at: p.at, value: p.players }))
     <p v-if="data && !data.data.length" class="sub">보여 줄 게임이 없어요.</p>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
-        <RouterLink class="rank wide" :to="`/games/${g.app_id}`">
-          <span class="no">{{ g.rank }}</span>
-          <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
-          <span class="who"><b class="clip">{{ g.name || '이름 확인 중' }}</b></span>
-          <span class="big"><b class="num">{{ num(g.trend.players_now) }}</b><small>동접</small></span>
-          <LineChart mini :points="series(g)" />
+        <RouterLink class="rank row5" :to="`/games/${g.app_id}`">
+          <RankRow :g="g" :bar="g.trend.players_now / (data.data[0].trend.players_now || 1)" :big="num(g.trend.players_now)" big-label="동접" />
         </RouterLink>
       </li>
     </ol>
