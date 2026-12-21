@@ -20,6 +20,8 @@ const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}
 // 펼친 그래프: 방송 급상승은 시청자만, 동접 급상승은 동접만, 둘 다 뜨는 중이거나 그 밖은 둘 다
 const showViewers = (g) => g.trend.status !== 'players'
 const showPlayers = (g) => g.trend.status !== 'stream'
+const both = (g) => showViewers(g) && showPlayers(g)
+const toggle = (g) => (open.value = open.value === g.app_id ? null : g.app_id)
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
@@ -52,25 +54,35 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     </div>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
-        <button class="rank row5" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
-          <RankRow :g="g" :bar="g.trend.rise_ratio / (data.data[0].trend.rise_ratio || 1)">
+        <!-- 안에 게임 이름 링크가 있어 button 대신 role=button (방송 탭과 같음) -->
+        <div class="rank row5" role="button" tabindex="0" :aria-expanded="open === g.app_id"
+          @click="toggle(g)" @keydown.enter.self.prevent="toggle(g)" @keydown.space.self.prevent="toggle(g)">
+          <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="g.trend.rise_ratio / (data.data[0].trend.rise_ratio || 1)">
             <template #badge><TrendBadge :trend="g.trend" /></template>
             <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
           </RankRow>
-        </button>
+        </div>
         <div v-if="open === g.app_id" class="detail">
           <div v-if="showViewers(g)" class="plats">
             <span v-for="p in g.platforms" :key="p.platform" class="chip">
               {{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
             </span>
           </div>
-          <div class="pair" :class="{ single: !(showViewers(g) && showPlayers(g)) }">
-            <LineChart v-if="showViewers(g)" label="방송 시청자" :points="pick(g, 'viewers')" />
-            <LineChart v-if="showPlayers(g)" label="스팀 동시 접속자" :points="pick(g, 'players')" />
+          <!-- 둘 다 뜨는 중이면 그래프 둘을 한 줄에, 방송은 아래. 하나만 뜨면 그 그래프와 방송을 한 줄에 반반 -->
+          <div v-if="both(g)" class="pair">
+            <LineChart label="방송 시청자" :points="pick(g, 'viewers')" />
+            <LineChart label="스팀 동시 접속자" :points="pick(g, 'players')" />
           </div>
-          <RouterLink class="btn2 sm" :to="`/games/${g.app_id}`">게임 자세히 보기 →</RouterLink>
-          <h3>이 게임 방송</h3>
-          <StreamList :app-id="g.app_id" :platform="platform" :limit="3" />
+          <div class="pair" :class="{ single: both(g) }">
+            <template v-if="!both(g)">
+              <LineChart v-if="showViewers(g)" label="방송 시청자" :points="pick(g, 'viewers')" />
+              <LineChart v-else label="스팀 동시 접속자" :points="pick(g, 'players')" />
+            </template>
+            <div class="streams-col">
+              <h3>이 게임 방송</h3>
+              <StreamList :app-id="g.app_id" :platform="platform" :limit="3" />
+            </div>
+          </div>
         </div>
       </li>
     </ol>

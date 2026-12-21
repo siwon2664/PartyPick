@@ -9,6 +9,7 @@ const props = defineProps({
   bar: Number, // 0~1, 1위 대비
   big: String, // 큰 숫자 (없으면 안 씀)
   bigLabel: String,
+  chat: Boolean, // 오른쪽 끝에 분당 채팅 칸을 더한다 (바깥에 class="with-chat"도 붙일 것)
   nameTo: String, // 있으면 게임 이름이 이 주소로 가는 링크 (바깥 줄을 누른 것과 따로 동작)
 })
 // 어제 같은 시각 대비 동접: 1.12 → ▲12%, 0.71 → ▼29%
@@ -29,11 +30,13 @@ const vs = computed(() => {
       <span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span></span>
     <span v-if="g.tags?.length" class="rtags"><span v-for="t in g.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span></span>
     <slot />
-    <small v-if="g.chat_per_min != null" class="chat-line" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : null">💬 분당 채팅 {{ g.chat_per_min.toLocaleString() }}</small>
   </span>
   <span class="rbar track"><i :style="{ width: `${Math.max(0, Math.min(1, bar ?? 0)) * 100}%` }" /></span>
   <span class="big">
     <template v-if="big"><b class="num">{{ big }}</b><small v-if="bigLabel">{{ bigLabel }}</small></template>
     <small v-if="vs" class="vs" :class="{ up: vs.up }">{{ vs.text }}</small>
+  </span>
+  <span v-if="chat" class="big chatcol" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : '채팅을 세는 방송이 없어요'">
+    <b class="num" :class="{ none: g.chat_per_min == null }">{{ g.chat_per_min == null ? '-' : g.chat_per_min.toLocaleString() }}</b>
   </span>
 </template>

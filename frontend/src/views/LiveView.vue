@@ -44,15 +44,15 @@ function unpick() {
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
     <p v-if="data && !data.data.length" class="sub">지금 방송 중인 게임이 없어요.</p>
     <!-- 단위는 행마다 쓰지 않고 머리줄에 한 번만 -->
-    <div v-if="data?.data.length" class="rank row5 rank-head" aria-hidden="true">
-      <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">1위 대비</span><span class="big">시청자</span>
+    <div v-if="data?.data.length" class="rank row5 with-chat rank-head" aria-hidden="true">
+      <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">1위 대비</span><span class="big">시청자</span><span class="big chatcol">분당 채팅</span>
     </div>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
         <!-- 안에 게임 이름 링크가 있어 button 대신 role=button (button 안에는 링크를 둘 수 없다) -->
-        <div class="rank row5" role="button" tabindex="0" :aria-pressed="picked?.app_id === g.app_id"
+        <div class="rank row5 with-chat" role="button" tabindex="0" :aria-pressed="picked?.app_id === g.app_id"
           @click="pick(g)" @keydown.enter.self.prevent="pick(g)" @keydown.space.self.prevent="pick(g)">
-          <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="viewers(g) / (viewers(data.data[0]) || 1)" :big="num(viewers(g))">
+          <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="viewers(g) / (viewers(data.data[0]) || 1)" :big="num(viewers(g))" chat>
             <span v-if="platform === 'all'" class="plats">
               <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip">{{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b></span>
             </span>
