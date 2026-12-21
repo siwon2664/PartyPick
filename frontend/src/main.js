@@ -2,6 +2,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import './style.css'
 import App from './App.vue'
+import tilt from './tilt'
 import HomeView from './views/HomeView.vue'
 import TrendsView from './views/TrendsView.vue'
 import PartyView from './views/PartyView.vue'
@@ -24,4 +25,4 @@ const router = createRouter({
   ],
 })
 
-createApp(App).use(router).mount('#app')
+createApp(App).use(router).directive('tilt', tilt).mount('#app')

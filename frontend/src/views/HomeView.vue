@@ -66,7 +66,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
           <li v-for="(g, i) in data.data.trending" :key="g.app_id">
             <RouterLink class="t10-item" :to="`/games/${g.app_id}`" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
-              <span class="t10-poster">
+              <span v-tilt class="t10-poster">
                 <GameImg :src="poster(g)" :name="g.name" :id="g.app_id" />
               </span>
             </RouterLink>
@@ -96,7 +96,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <h3>방금 할인 시작</h3>
         <ul class="sale-grid">
           <li v-for="g in data.data.sales" :key="g.app_id">
-            <RouterLink class="sale" :to="`/games/${g.app_id}`">
+            <RouterLink v-tilt class="sale" :to="`/games/${g.app_id}`">
               <span class="sale-img">
                 <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
                 <b class="sale-off">-{{ Math.round(g.discount_pct * 100) }}%</b>

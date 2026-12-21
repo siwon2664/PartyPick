@@ -6,7 +6,7 @@ const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음
 </script>
 
 <template>
-  <li class="card">
+  <li v-tilt class="card">
     <RouterLink class="cover" :to="`/games/${g.app_id}`">
       <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
       <span v-if="$slots.badge" class="rk"><slot name="badge" /></span>
