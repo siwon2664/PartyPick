@@ -20,8 +20,8 @@ const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음
         <span v-if="g.korean">한국어</span>
       </p>
       <p v-if="g.tags?.length" class="tags"><span v-for="t in g.tags" :key="t" class="tag">{{ t }}</span></p>
-      <p v-if="g.reason" class="lead">{{ g.reason }}</p>
       <p v-if="live?.viewers_now" class="card-live">● 지금 방송 중 · 시청자 {{ live.viewers_now.toLocaleString() }}명</p>
+      <p v-if="g.reason" class="lead">{{ g.reason }}</p>
       <slot name="action" />
     </div>
   </li>
