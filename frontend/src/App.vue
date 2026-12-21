@@ -18,7 +18,8 @@ const user = ref(localStorage.user || '')
       <nav class="gnav" aria-label="메뉴">
         <RouterLink to="/">홈</RouterLink>
         <RouterLink to="/party">추천</RouterLink>
-        <RouterLink to="/trends">랭킹</RouterLink>
+        <RouterLink to="/trends">급상승</RouterLink>
+        <RouterLink to="/ranking">랭킹</RouterLink>
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>

@@ -516,6 +516,5 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .rank .big small { font-family: var(--pixel); font-size: 10px; color: var(--muted); }
 .rsale { font-size: 12px; font-family: var(--mono); white-space: nowrap; }
 .rsale b { font-family: var(--pixel); font-weight: 400; font-size: 12px; padding: 0 5px; background: var(--accent); color: var(--accent-ink); }
-.tabs button:disabled { opacity: .35; cursor: not-allowed; }
 @media (max-width: 520px) { .rank { grid-template-columns: 22px minmax(0, 1fr) 72px; } .rank .spark { display: none; } }
 .detail > .btn2.sm { align-self: flex-start; justify-self: start; width: max-content; }
