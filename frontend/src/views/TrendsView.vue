@@ -10,10 +10,10 @@ import TrendBadge from '../components/TrendBadge.vue'
 
 const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
-// 탭 둘: 랭킹 (시청자·동접 많은 순, 할인·멀티 거르기) / 급상승 (평소보다 크게 오른 순). 처음엔 전체 랭킹이 먼저
-const TABS = { ranking: '랭킹', trend: '급상승' }
+// 메뉴 둘이 같은 화면을 쓴다: 급상승 (/trends, 평소보다 크게 오른 순) / 랭킹 (/ranking, 시청자·동접 많은 순 + 할인·멀티 거르기)
+const props = defineProps({ mode: { type: String, default: 'trend' } })
 const RANK_BY = { viewers: '시청자 많은 순', players: '동접 많은 순' }
-const tab = ref('ranking')
+const tab = computed(() => props.mode)
 const rankBy = ref('viewers')
 const span = ref('1h')
 const platform = ref('all')
@@ -45,29 +45,25 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
 
 <template>
-  <PageHead label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 접속자로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
+  <PageHead v-if="tab === 'ranking'" label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 동접으로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
+  <PageHead v-else label="급상승" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자가 평소보다 크게 늘어난 게임이에요. 1분마다 새로 고쳐요.</PageHead>
 
-  <div class="page-tabs" role="tablist" aria-label="보기">
-    <button v-for="(name, k) in TABS" :key="k" role="tab" :aria-selected="tab === k" @click="tab = k">{{ name }}</button>
-  </div>
-
-  <!-- 왼쪽: 랭킹 기준 · 오른쪽: 기간·플랫폼 드롭다운과 (랭킹이면) 거르기 체크 -->
-  <div class="rk-bar">
-    <div v-if="tab === 'ranking'" class="tabs" role="group" aria-label="랭킹 기준">
+  <div v-if="tab === 'ranking'" class="toolbar">
+    <div class="tabs" role="group" aria-label="랭킹 기준">
       <button v-for="(name, k) in RANK_BY" :key="k" :aria-pressed="rankBy === k" @click="rankBy = k">{{ name }}</button>
     </div>
-    <p v-else class="sub rk-note">방송 시청자가 평소보다 크게 늘어난 게임이에요.</p>
-    <div class="rk-opts">
-      <label class="rk-pick"><span>기간</span>
-        <select v-model="span"><option v-for="(name, k) in WINDOWS" :key="k" :value="k">{{ name }}</option></select>
-      </label>
-      <label class="rk-pick" :title="sort === 'players' ? '동접 순은 전체만 볼 수 있어요' : null"><span>플랫폼</span>
-        <select v-model="platform" :disabled="sort === 'players'"><option v-for="(name, k) in PLATFORMS" :key="k" :value="k">{{ name }}</option></select>
-      </label>
-      <template v-if="tab === 'ranking'">
-        <button class="rk-check" :aria-pressed="onSaleOn" @click="onSaleOn = !onSaleOn">할인 중만</button>
-        <button class="rk-check" :aria-pressed="multiOn" @click="multiOn = !multiOn">멀티만</button>
-      </template>
+    <div class="tabs" role="group" aria-label="거르기">
+      <button :aria-pressed="onSaleOn" @click="onSaleOn = !onSaleOn">할인 중만</button>
+      <button :aria-pressed="multiOn" @click="multiOn = !multiOn">멀티만</button>
+    </div>
+  </div>
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label="기간">
+      <button v-for="(name, k) in WINDOWS" :key="k" :aria-pressed="span === k" @click="span = k">{{ name }}</button>
+    </div>
+    <div class="tabs" role="group" aria-label="방송 플랫폼">
+      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" :disabled="sort === 'players' && k !== 'all'"
+        :title="sort === 'players' && k !== 'all' ? '동접 순은 전체만 볼 수 있어요' : null" @click="platform = k">{{ name }}</button>
     </div>
   </div>
 
