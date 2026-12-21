@@ -292,8 +292,7 @@ body { padding: 0; }
 .topbar .gnav a.router-link-exact-active { background: none; color: #FFFFFF; box-shadow: inset 0 -3px 0 #3DBE62; }
 .top-act { display: flex; gap: 10px; align-items: center; }
 .topbar .theme-btn { background: #FBF3DA; color: #1B1B1B; }
-.search.sm { padding: 5px 14px; font-size: 13px; }
-@media (max-width: 640px) { .topbar .gnav { order: 3; flex-basis: 100%; justify-content: flex-start; } .search.sm { display: none; } }
+@media (max-width: 640px) { .topbar .gnav { order: 3; flex-basis: 100%; justify-content: flex-start; } }
 
 /* 히어로 */
 .hero2 { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 40px; align-items: center; background: none; border: 0; box-shadow: none; padding: 12px 0 8px; }
