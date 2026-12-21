@@ -85,8 +85,9 @@ async function parse() {
           <option v-if="filters.players > 8" :value="filters.players">{{ filters.players }}명</option>
         </select>
       </label>
-      <label>최대 가격 <b class="price-val">{{ priceLabel }}</b>
+      <label>최대 가격
         <input v-model="price" type="range" min="0" :max="PRICE_MAX" step="1000" :aria-valuetext="priceLabel" />
+        <b class="price-val">{{ priceLabel }}</b>
       </label>
       <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="아래에서 골라도 돼요" /></label>
       <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" placeholder="두 번 누르면 여기로 와요" /></label>

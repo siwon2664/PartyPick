@@ -17,6 +17,9 @@ const open = ref(Number(useRoute().query.game) || null)
 
 const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10`)
 
+// 펼친 그래프: 방송 급상승은 시청자만, 동접 급상승은 동접만, 둘 다 뜨는 중이거나 그 밖은 둘 다
+const showViewers = (g) => g.trend.status !== 'players'
+const showPlayers = (g) => g.trend.status !== 'stream'
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
@@ -34,7 +37,6 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   </div>
 
   <section>
-    <h3><i class="ld" />급상승 순위</h3>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
       <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았어요.&nbsp;</template>
@@ -53,14 +55,14 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
           </RankRow>
         </button>
         <div v-if="open === g.app_id" class="detail">
-          <div class="plats">
+          <div v-if="showViewers(g)" class="plats">
             <span v-for="p in g.platforms" :key="p.platform" class="chip">
               {{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
             </span>
           </div>
-          <div class="pair">
-            <LineChart label="방송 시청자" :points="pick(g, 'viewers')" />
-            <LineChart label="스팀 동시 접속자" :points="pick(g, 'players')" />
+          <div class="pair" :class="{ single: !(showViewers(g) && showPlayers(g)) }">
+            <LineChart v-if="showViewers(g)" label="방송 시청자" :points="pick(g, 'viewers')" />
+            <LineChart v-if="showPlayers(g)" label="스팀 동시 접속자" :points="pick(g, 'players')" />
           </div>
           <RouterLink class="btn2 sm" :to="`/games/${g.app_id}`">게임 자세히 보기 →</RouterLink>
           <h3>이 게임 방송</h3>

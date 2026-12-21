@@ -39,7 +39,6 @@ function unpick() {
   </div>
 
   <section ref="top" class="jump">
-    <h3><i class="ld" />시청자 많은 게임</h3>
     <p v-if="data" class="recent">{{ clock(data.meta.updated_at) }} 갱신 · 게임을 누르면 그 게임 방송으로 내려가요. 이름을 누르면 게임 정보로 가요.</p>
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>

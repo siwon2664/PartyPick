@@ -12,7 +12,6 @@ const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres
   <PageHead label="동접" tone="coin" title="지금 스팀에서 많이 하는 게임.">스팀 동시 접속자 기준이에요. 1분마다 새로 고쳐요.</PageHead>
 
   <section>
-    <h3><i class="ld" />동접 많은 순</h3>
     <p v-if="data" class="recent">
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
       <template v-else>{{ clock(data.meta.updated_at) }} 갱신</template>
