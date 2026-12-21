@@ -23,6 +23,7 @@ const router = createRouter({
     { path: '/ranking', redirect: '/players' }, // 잠깐 있던 랭킹 주소
     { path: '/games/:id(\\d+)', component: () => import('./views/GameView.vue') },
     { path: '/login', component: LoginView },
+    { path: '/account', component: () => import('./views/AccountView.vue') },
     { path: '/me', redirect: '/party' }, // 예전 '내 추천' 주소. 추천 화면이 하나로 합쳐졌다
   ],
 })

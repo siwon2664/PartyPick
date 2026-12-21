@@ -9,6 +9,7 @@ const props = defineProps({
   bar: Number, // 0~1, 1위 대비
   big: String, // 큰 숫자 (없으면 안 씀)
   bigLabel: String,
+  nameTo: String, // 있으면 게임 이름이 이 주소로 가는 링크 (바깥 줄을 누른 것과 따로 동작)
 })
 // 어제 같은 시각 대비 동접: 1.12 → ▲12%, 0.71 → ▼29%
 const vs = computed(() => {
@@ -23,7 +24,8 @@ const vs = computed(() => {
   <span class="no">{{ g.rank }}</span>
   <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
   <span class="who">
-    <span class="line"><b class="clip">{{ g.name || '이름 확인 중' }}</b><slot name="badge" /></span>
+    <span class="line"><RouterLink v-if="nameTo" class="clip name-link" :to="nameTo" @click.stop @keydown.stop><b>{{ g.name || '이름 확인 중' }}</b></RouterLink>
+      <b v-else class="clip">{{ g.name || '이름 확인 중' }}</b><slot name="badge" /></span>
     <span v-if="g.tags?.length" class="rtags"><span v-for="t in g.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span></span>
     <slot />
   </span>

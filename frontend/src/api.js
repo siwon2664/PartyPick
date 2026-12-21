@@ -10,10 +10,13 @@ async function request(url, options) {
 
 export const get = (url) => request(url)
 
+// Django가 준 CSRF 쿠키를 헤더로 돌려보낸다 (로그인 API가 확인함. 추천 API는 확인하지 않음)
+const csrf = () => document.cookie.match(/(?:^|; )csrftoken=([^;]*)/)?.[1] ?? ''
+
 export const post = (url, body) => request(url, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
+  headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+  body: JSON.stringify(body ?? {}),
 })
 
 // 주소별 마지막 응답. 화면에 다시 들어오면 이걸 먼저 보여 주고 뒤에서 새로 받는다 (메뉴를 옮겨도 깜빡이지 않게)

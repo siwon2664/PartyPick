@@ -1,0 +1,51 @@
+import json
+
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
+
+
+def post(c, url, body=None):
+    token = c.cookies["csrftoken"].value if "csrftoken" in c.cookies else ""
+    return c.post(url, json.dumps(body or {}), content_type="application/json", HTTP_X_CSRFTOKEN=token)
+
+
+class AccountTest(TestCase):
+    def setUp(self):
+        self.c = Client(enforce_csrf_checks=True)
+        self.c.get("/api/v1/account")                       # CSRF 쿠키 받기
+
+    def test_signup_login_logout_and_steam(self):
+        self.assertEqual(self.c.get("/api/v1/account").json(), {"user": None})
+        r = post(self.c, "/api/v1/account/signup", {"username": "sangbeom", "password": "party-pick-2026"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()["user"], {"username": "sangbeom", "steam_profile": ""})
+        u = get_user_model().objects.get(username="sangbeom")
+        self.assertNotIn("party-pick-2026", u.password)    # 해시로만 저장
+
+        r = post(self.c, "/api/v1/account/steam", {"steam_profile": "https://steamcommunity.com/id/gaben/"})
+        self.assertEqual(r.json()["user"]["steam_profile"], "https://steamcommunity.com/id/gaben/")
+        post(self.c, "/api/v1/account/logout")
+        self.assertEqual(self.c.get("/api/v1/account").json(), {"user": None})
+
+        r = post(self.c, "/api/v1/account/login", {"username": "sangbeom", "password": "party-pick-2026"})
+        self.assertEqual(r.json()["user"]["steam_profile"], "https://steamcommunity.com/id/gaben/")
+
+    def test_bad_inputs(self):
+        self.assertEqual(post(self.c, "/api/v1/account/signup", {"username": "a!", "password": "party-pick-2026"}).status_code, 400)
+        self.assertEqual(post(self.c, "/api/v1/account/signup", {"username": "abc", "password": "1234"}).status_code, 400)
+        post(self.c, "/api/v1/account/signup", {"username": "abc", "password": "party-pick-2026"})
+        self.assertEqual(post(self.c, "/api/v1/account/signup", {"username": "abc", "password": "party-pick-2026"}).status_code, 409)
+        self.assertEqual(post(self.c, "/api/v1/account/steam", {"steam_profile": "https://example.com/x"}).status_code, 400)
+        self.assertEqual(post(self.c, "/api/v1/account/steam", {"steam_profile": "76561197960287930"}).status_code, 200)
+        self.assertEqual(post(self.c, "/api/v1/account/steam", {"steam_profile": ""}).json()["user"]["steam_profile"], "")
+
+    def test_wrong_password_and_needs_login(self):
+        post(self.c, "/api/v1/account/signup", {"username": "abc", "password": "party-pick-2026"})
+        post(self.c, "/api/v1/account/logout")
+        self.assertEqual(post(self.c, "/api/v1/account/login", {"username": "abc", "password": "wrong-pass-123"}).status_code, 401)
+        self.assertEqual(post(self.c, "/api/v1/account/steam", {"steam_profile": "gaben"}).status_code, 401)
+
+    def test_post_without_csrf_token_is_refused(self):
+        c = Client(enforce_csrf_checks=True)
+        r = c.post("/api/v1/account/login", json.dumps({"username": "a", "password": "b"}), content_type="application/json")
+        self.assertEqual(r.status_code, 403)

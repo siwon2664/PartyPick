@@ -28,7 +28,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     </div>
 
     <div class="win">
-      <div class="win-bar"><i /><i /><i /><span>지금 1위 // 실시간</span></div>
+      <div class="win-bar"><span>지금 1위 // 실시간</span></div>
       <div class="win-body">
         <p v-if="!data" class="sub">{{ error || '불러오는 중…' }}</p>
         <p v-else-if="!top" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>

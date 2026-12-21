@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { account, loadAccount } from './account'
 
 const dark = ref(document.documentElement.dataset.theme === 'dark')
 function toggleTheme() {
@@ -7,8 +8,9 @@ function toggleTheme() {
   document.documentElement.dataset.theme = localStorage.theme = dark.value ? 'dark' : 'light'
 }
 
-// 로그인한 사람 이름. 로그인 기능이 생기면 여기에 넣는다 (지금은 localStorage.user로 미리 볼 수 있음)
-const user = ref(localStorage.user || '')
+// 로그인한 계정 (서버 세션). 이름 끝 두 글자를 동그라미에 보여 주고, 누르면 내 계정 화면
+loadAccount()
+const user = computed(() => account.value?.username ?? '')
 </script>
 
 <template>
@@ -24,9 +26,10 @@ const user = ref(localStorage.user || '')
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
-        <button v-if="user" class="profile" :aria-label="`${user} 프로필`">
+        <RouterLink v-if="user" class="profile" to="/account" :aria-label="`${user} 계정`">
           <span class="avatar" aria-hidden="true">{{ user.slice(-2) }}</span><span class="caret" aria-hidden="true">▾</span>
-        </button>
+        </RouterLink>
+        <span v-else-if="account === undefined" />
         <RouterLink v-else class="btn2 sm" to="/login">로그인</RouterLink>
       </div>
     </div>

@@ -12,6 +12,12 @@ const TAGS = ['협동', '온라인 협동', '멀티플레이어', 'PvP', '생존
   'RPG', '액션', '어드벤처', '퍼즐', '공포', '캐주얼', '귀여운', '유머', '릴랙싱', '초고난도', '판타지', '공상과학', '경영', '시뮬레이션']
 const PRICE_MAX = 60000 // 슬라이더 끝 = 제한 없음
 
+const open = ref(false)
+const active = computed(() => {
+  const f = filters.value
+  return [f.players, f.max_price != null, f.free_only, f.korean].filter(Boolean).length + split(f.tags).length + split(f.exclude_tags).length
+})
+
 const price = computed({
   get: () => filters.value.max_price ?? PRICE_MAX,
   set: (v) => (filters.value.max_price = +v >= PRICE_MAX ? null : +v),
@@ -39,6 +45,7 @@ async function parse() {
   error.value = ''
   try {
     const { filters: f } = await post('/api/recommend/parse/', { query: query.value })
+    open.value = true // 채운 조건을 바로 보이게
     Object.assign(filters.value, {
       players: f.players ?? null,
       korean: !!f.korean,
@@ -56,8 +63,10 @@ async function parse() {
 </script>
 
 <template>
+  <!-- 조건은 접어 두고 눌러서 연다. 걸린 조건 수를 제목 옆에 보여 준다 -->
   <section>
-    <h3>조건</h3>
+  <details class="cond" :open="open" @toggle="open = $event.target.open">
+    <summary><h3>조건 <small v-if="active" class="tag">{{ active }}개 걸림</small></h3><span class="caret" aria-hidden="true">{{ open ? '▴ 접기' : '▾ 열기' }}</span></summary>
     <form class="row" @submit.prevent="parse">
       <input v-model="query" maxlength="300" placeholder="예: 넷이서 할 만원 이하 협동 게임, 공포는 빼고" />
       <button :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
@@ -68,9 +77,9 @@ async function parse() {
       <label>인원
         <select v-model="filters.players">
           <option :value="null">제한 없음</option>
-          <option v-for="n in 7" :key="n" :value="n + 1">{{ n + 1 }}명</option>
-          <!-- AI가 1명이나 9명 이상을 채우면 그 값도 보이게 -->
-          <option v-if="filters.players && (filters.players < 2 || filters.players > 8)" :value="filters.players">{{ filters.players }}명</option>
+          <option v-for="n in 8" :key="n" :value="n">{{ n === 1 ? '1명 (혼자)' : `${n}명` }}</option>
+          <!-- AI가 9명 이상을 채우면 그 값도 보이게 -->
+          <option v-if="filters.players > 8" :value="filters.players">{{ filters.players }}명</option>
         </select>
       </label>
       <label>최대 가격 <b class="price-val">{{ priceLabel }}</b>
@@ -90,5 +99,6 @@ async function parse() {
       <label class="check"><input v-model="filters.korean" type="checkbox" /> 한국어 지원</label>
       <label class="check"><input v-model="filters.free_only" type="checkbox" /> 무료 게임만</label>
     </div>
+  </details>
   </section>
 </template>

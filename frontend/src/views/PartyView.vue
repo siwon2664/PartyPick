@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { account, loadAccount } from '../account'
 import { emptyFilters, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
@@ -9,6 +10,11 @@ import PartyHud from '../components/PartyHud.vue'
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
 const members = ref([''])
+// 로그인해서 스팀 프로필을 등록했으면 첫 칸 '나'에 넣어 둔다 (비어 있을 때만, 고쳐 써도 됨)
+loadAccount().then(() => {
+  const mine = account.value?.steam_profile
+  if (mine && !members.value[0].trim()) members.value[0] = mine
+})
 const filters = ref(emptyFilters())
 const result = ref(null)
 const loading = ref(false)
@@ -51,6 +57,8 @@ async function submit() {
     </div>
     <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 친구 추가</button>
     <p class="hint">혼자면 내 계정만 넣으세요. 친구를 더하면 파티 추천으로 바뀌어요.</p>
+    <p v-if="account && !account.steam_profile" class="hint"><RouterLink to="/account">스팀 프로필을 등록</RouterLink>하면 첫 칸에 자동으로 들어가요.</p>
+    <p v-else-if="account === null" class="hint"><RouterLink to="/login">로그인</RouterLink>하고 스팀 프로필을 등록하면 첫 칸에 자동으로 들어가요.</p>
   </section>
 
   <FilterForm v-model="filters" />
