@@ -54,6 +54,7 @@ async function submit() {
   </div>
 
   <section v-if="result">
+    <h3>추천 결과</h3>
     <ul class="notes">
       <template v-for="(m, i) in result.members" :key="i">
         <li v-if="STATUS[m.status]">파티원 {{ i + 1 }} · {{ STATUS[m.status] }}</li>
@@ -61,7 +62,9 @@ async function submit() {
     </ul>
     <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
     <ol class="cards">
-      <GameCard v-for="g in result.games" :key="g.app_id" :game="g" />
+      <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g">
+        <template #badge>#{{ i + 1 }}</template>
+      </GameCard>
     </ol>
   </section>
 </template>

@@ -370,3 +370,13 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 .hero2 h1 { font-size: clamp(36px, 5vw, 72px); }
 .home-grid { align-items: stretch; }
 .side > section:last-child { flex: 1; }
+
+/* ── 추천 결과 카드: 높이 맞춤, 픽셀 제목, 가격 코인 칩, 눌리는 느낌 ── */
+.cards { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 20px; align-items: stretch; }
+.card { transition: transform .08s, box-shadow .08s; }
+.card:hover { transform: translate(-2px, -2px); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 8px 8px 0 var(--shadow); }
+.card-body { flex: 1; }
+.cname { font-family: var(--pixel); font-weight: 400; font-size: 15px; }
+.key > span:first-child b { display: inline-block; font-family: var(--pixel); font-weight: 400; background: var(--coin); color: #1B1B1B; border: 2px solid var(--edge); padding: 0 6px; }
+.rk { left: 8px; top: 8px; background: #1B1B1B; color: #F3E8C8; border-color: #F3E8C8; font-size: 12px; padding: 2px 8px; }
+.lead { border-top: 2px dashed var(--line); padding-top: 8px; margin-top: auto; }
