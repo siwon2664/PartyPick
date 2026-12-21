@@ -27,6 +27,7 @@ urlpatterns = [
     path('api/v1/games/<int:app_id>', game.game),
     path('', include('trends.urls')),
     path('', include('accounts.urls')),
+    path('', include('events.urls')),
 ]
 if settings.DEBUG:          # 관리자 화면은 공개 주소에 내놓지 않는다
     urlpatterns.append(path('admin/', admin.site.urls))

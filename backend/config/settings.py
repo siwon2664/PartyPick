@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'recommend',
     'trends',
     'accounts',
+    'events',
 ]
 
 MIDDLEWARE = [

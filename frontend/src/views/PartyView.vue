@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { account, loadAccount } from '../account'
-import { emptyFilters, recommend, STATUS } from '../api'
+import { emptyFilters, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
@@ -27,6 +27,31 @@ const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
 // 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
 const rankLabel = (g) => (g.rank <= 100 ? `내 취향 ${g.rank}위` : `내 취향 상위 ${g.top_pct < 1 ? g.top_pct.toFixed(1) : Math.round(g.top_pct)}%`)
 
+// "이 게임으로 할게요": 추천 결과 하나 (run_id) 에서 한 게임만 고른다. 다시 누르면 취소, 다른 게임을 누르면
+// 앞 게임 취소 → 새 게임 선택 순서로 보낸다 (README 3.3 user-events). 홈 "파티픽에서 많이 고르는 게임"에 반영된다
+const runId = ref('')
+const chosen = ref(null)
+const choosing = ref(false)
+const uuid = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+  (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16))
+const send = (type, app_id) => post('/api/v1/events', { type, run_id: runId.value, app_id })
+async function choose(g) {
+  if (choosing.value) return
+  choosing.value = true
+  try {
+    if (chosen.value) await send('final_pick_cancel', chosen.value)
+    if (chosen.value === g.app_id) chosen.value = null
+    else {
+      await send('final_pick', g.app_id)
+      chosen.value = g.app_id
+    }
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    choosing.value = false
+  }
+}
+
 async function submit() {
   const ids = members.value.map((m) => m.trim()).filter(Boolean)
   if (!ids.length) return (error.value = '스팀 ID나 프로필 주소를 한 명 이상 넣어 주세요')
@@ -34,6 +59,7 @@ async function submit() {
   error.value = ''
   try {
     result.value = await recommend(ids, filters.value)
+    ;[runId.value, chosen.value] = [uuid(), null]
   } catch (e) {
     error.value = e.message
   } finally {
@@ -84,9 +110,15 @@ async function submit() {
         </template>
       </ul>
       <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+      <p v-else class="hint" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "파티픽에서 많이 고르는 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요.' }}</p>
       <ol class="cards">
-        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g">
+        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g" :class="{ chosen: chosen === g.app_id }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
+          <template #action>
+            <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
+              {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
+            </button>
+          </template>
         </GameCard>
       </ol>
     </section>

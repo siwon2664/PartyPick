@@ -1,0 +1,45 @@
+"""POST /api/v1/events  {"type": "final_pick" | "final_pick_cancel", "run_id": "추천 결과 하나의 UUID", "app_id": 730}
+
+"이 게임으로 할게요"와 그 취소. session_id는 서버 세션에서 만든다 (화면이 보내지 않음).
+다른 게임으로 바꿀 때 화면은 앞 게임 취소 → 새 게임 선택 순서로 보낸다 (README 3.3).
+"""
+import json
+import re
+import uuid
+
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from . import kafka
+from .models import UserEvent
+
+TYPES = {"final_pick", "final_pick_cancel"}
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+def bad(msg):
+    return JsonResponse({"error": {"code": "INVALID_EVENT", "message": msg}}, status=400)
+
+
+def session_id(request):
+    sid = request.session.get("sid")
+    if not sid:
+        sid = request.session["sid"] = str(uuid.uuid4())
+    return sid
+
+
+@require_POST
+def events(request):
+    try:
+        b = json.loads(request.body or b"{}")
+        kind, run_id, app_id = b["type"], str(b["run_id"]).lower(), int(b["app_id"])
+        assert kind in TYPES and UUID.fullmatch(run_id) and app_id > 0
+    except (ValueError, KeyError, TypeError, AssertionError):
+        return bad("type은 final_pick 또는 final_pick_cancel, run_id는 UUID, app_id는 숫자예요")
+    e = UserEvent.objects.create(session_id=session_id(request), type=kind, run_id=run_id, app_id=app_id,
+                                 created_at=timezone.now().replace(microsecond=0))
+    e.sent = kafka.send(e.message())
+    if e.sent:
+        e.save(update_fields=["sent"])
+    return JsonResponse({"event_id": str(e.event_id), "sent": e.sent}, status=201)

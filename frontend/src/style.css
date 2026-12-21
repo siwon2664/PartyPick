@@ -586,3 +586,7 @@ div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outlin
 .cond-head h3 { margin: 0; }
 .cond-head .hint { margin: 0; text-align: right; }
 .pair.single { grid-template-columns: 1fr; } /* 급상승 펼침에서 그래프 하나만 보일 때 */
+/* 추천 결과 "이 게임으로 할게요" */
+.card .pick { align-self: flex-start; margin-top: 4px; font-size: 13px; padding: 6px 12px; }
+.card .pick.on { background: var(--accent); color: #fff; border-color: var(--edge); }
+.card.chosen { outline: 3px solid var(--accent); outline-offset: -3px; }

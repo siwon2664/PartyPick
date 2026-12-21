@@ -46,6 +46,10 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
     <p v-if="data && !data.data.length" class="sub">지금은 크게 뜨는 게임이 없어요.</p>
+<!-- 방송·동접 탭과 같은 머리줄. 막대는 1위 대비 상승 폭, 오른쪽은 어제 같은 시각 대비 동접 -->
+    <div v-if="data?.data.length" class="rank row5 rank-head" aria-hidden="true">
+      <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">상승 폭 (1위 대비)</span><span class="big">어제 대비 동접</span>
+    </div>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
         <button class="rank row5" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
