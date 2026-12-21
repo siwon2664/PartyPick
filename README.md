@@ -982,7 +982,7 @@ f1~f3은 수집한 값 ✅, f5·f6은 예시다. f4는 12/15에 전체 사용자
 | `GET /api/v1/games/{app_id}` | 게임 상세 + 24시간 추이 | 상세 | ES `games`, `game-stats`, `game-stats-ts-*` | 1분 |
 | `GET /api/v1/games/{app_id}/similar` | 이 게임 유저가 유독 많이 한 게임 (통계가 없으면 문서가 비슷한 게임) | 상세 | ES `coplay`, `games` 벡터 | 1회 / 하루 |
 | `GET /api/v1/home` | 홈 묶음 (뜨는 게임, 할인 시작, 많이 고르는 게임) | 홈 | ES `game-stats` (`final_picks_7d` 포함), `alerts` | 1분 |
-| `GET /api/v1/trends` | 트렌드 (`window`는 1h·7d·30d 중 하나, `platform`, `limit`) | 트렌드 | ES `game-stats`, `game-stats-ts-*` (1h) / `game-daily` (7d·30d) | 1분 / 하루 |
+| `GET /api/v1/trends` | 트렌드와 전체 랭킹 (`window`는 1h·7d·30d 중 하나, `platform`, `limit`, `sort` trend·viewers·players, `on_sale`, `multi`) | 트렌드 | ES `game-stats`, `game-stats-ts-*` (1h) / `game-daily` (7d·30d) | 1분 / 하루 |
 | `GET /api/v1/trends/genres` | 장르별 지금 접속자 비중 | 트렌드 | ES `game-stats` × `games` | 1분 |
 | `GET /api/v1/live-streams` | 지금 방송 목록 (`app_id`, `platform`) | 트렌드, 상세 | ES `live-streams` | 5분 |
 | `GET /api/v1/comparisons` | 비교 (`app_ids=1,2,3`, `party_id`) | 비교 | `rec_item`, ES `games`·`game-stats` | 1분 |
@@ -1087,7 +1087,8 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 ```json
 {
   "data": [
-    { "rank": 1, "app_id": 3527290, "name": "PEAK",
+    { "rank": 1, "app_id": 3527290, "name": "PEAK", "header_image": "https://.../header.jpg",
+      "price_krw": 8600, "discount_pct": 0.6,
       "trend": { "status": "hot", "viewers_now": 18400, "players_now": 52100, "viewer_ratio": 1.9, "player_ratio": 1.4 },
       "platforms": [
         { "platform": "twitch", "viewers_now": 12100, "viewer_ratio": 1.7 },
@@ -1096,15 +1097,17 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
       "series": [ { "at": "2026-12-17", "viewers": 15200, "players": 48700 },
                   { "at": "2026-12-18", "viewers": null, "players": 50800 } ] }
   ],
-  "meta": { "updated_at": "2026-12-24T06:12:00+09:00", "source": "game-daily", "window": "7d",
+  "meta": { "updated_at": "2026-12-24T06:12:00+09:00", "source": "game-daily", "window": "7d", "sort": "trend",
             "baseline": "3d", "coverage_from": "2026-12-19", "delayed": false }
 }
 ```
 
 | 항목 | 정한 것 |
 |---|---|
-| 요청 값 | `window` 1h·7d·30d, `platform` all·twitch·chzzk·soop, `limit` 기본 10 · 최대 50. 다른 값은 400 `INVALID_TREND_QUERY` |
-| 순서 | `hot` → `stream` → `calm`, 같은 상태에서는 `viewer_ratio`가 높은 순 |
+| 요청 값 | `window` 1h·7d·30d, `platform` all·twitch·chzzk·soop, `limit` 기본 10 · 최대 50, `sort` trend (기본)·viewers·players, `on_sale`·`multi` true·false (기본 false). 다른 값은 400 `INVALID_TREND_QUERY`. `sort=players`는 `platform=all`일 때만 |
+| 순서 (`sort`) | `trend` (급상승, 기본): `hot` → `stream` → `calm`, 같은 상태에서는 `viewer_ratio`가 높은 순. `viewers` (전체 랭킹): 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). `players` (전체 랭킹): 지금 스팀 동접 많은 순, 방송이 없는 게임도 들어감 (12/21 더함) |
+| 거르기 | `on_sale=true`: `games.discount_pct` > 0 (지금 할인 중). `multi=true`: 온라인 협동·대전, 같은 화면 멀티 중 하나가 있거나 `max_players` 2 이상. 순위 앞 500개 안에서 거른다 (12/21 더함) |
+| `price_krw`, `discount_pct` | `games` 색인의 가장 최근 가격 (원, 0~1). 모르면 `null` (12/21 더함) |
 | `trend` | 홈, 추천 카드, 게임 상세, 비교도 같은 이름을 씀. 화면에 안 쓰는 항목은 빼도 됨 |
 | `series` | 빈 칸 없이 채워서 줌: 1h = 1분 간격 60칸 (`at`은 시각), 7d = 7칸, 30d = 30칸 (`at`은 KST 날짜, 평균값). 위 예시는 두 칸만 적음 |
 | `null`과 0 | 수집기가 멈췄거나 수집 전이면 `null`, 수집했는데 방송이 없으면 0 |
@@ -1257,6 +1260,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **Tailscale 연결 확정** (12/16 제안을 대신함): B가 PostgreSQL 5432, Elasticsearch 9200, Kafka 9094를 `tailscale serve` (tailnet only)로 열고 A 컴퓨터가 이음 | 12/20 시험에서 세 개 모두 통과, 두 컴퓨터가 직접 연결 (응답 약 11ms) ✅. 인터넷과 공유기에는 열지 않음, Funnel 안 씀 | 실행 환경: A는 `.env` 주소 네 개를 B 컴퓨터 이름으로 바꿈 (A 인수인계 12/20 절) |
 | 12/20 | **배포: A 컴퓨터의 Django·Vue를 터널로 공개** (B-1, 김시원·박상범 결정). 데이터 (수집·Kafka·Flink·ES·PostgreSQL·HDFS)는 B 컴퓨터 그대로 | SSAFY가 서버를 주지 않음. 화면·백엔드를 맡은 A가 고치면 바로 반영되고, B 컴퓨터 메모리를 더 쓰지 않음. 오라클 등 클라우드로 전부 옮기는 것은 발표 (12/24) 전 1~2일과 수집 공백이 들어 하지 않음 | 두 컴퓨터를 발표까지 켜 둠 (전원 연결, 절전·화면 끄기로 대기 모드에 들지 않게). 공개는 웹과 API만, ES·Kafka·DB 포트는 열지 않음. 공개 주소는 누구나 GMS 크레딧을 쓸 수 있어 발표 기간에만 켜 둠 🔸 |
 | 12/21 | **가공이 빈 건수 일별 기록** (박상범): 원본별 '변환 실패'와 '값 없음'을 나누어 센다. 카테고리 없는 방송은 '매핑 확인 전'에 넣지 않는다 | 처음엔 빈 값을 모두 실패로 셌더니 12/20에 3만 줄이 나왔는데, 실제로는 무료 게임 가격·카테고리 없는 방송처럼 원래 null인 값이었음. 형식 오류는 0 | `pipeline-checks`에 `kind=quality` 문서 (항목 더함). Kibana 표 하나 더함 |
+| 12/21 | **전체 랭킹** (박상범): 트렌드 API에 `sort` (trend·viewers·players)와 `on_sale`·`multi` 거르기를 더함 | 급상승 순서만으로는 작은 게임이 위로 올라오고, "지금 제일 많이 보는·하는 게임"을 볼 수 없음 | 계약 ④에 항목만 더함. 기본값은 예전과 같아 지금 화면은 그대로 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 

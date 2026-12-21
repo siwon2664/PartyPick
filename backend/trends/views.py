@@ -1,7 +1,9 @@
 """트렌드 API (README 5.3 계약 ④). B (박상범)가 만들고 A의 화면이 읽는다.
 
-GET /api/v1/trends?window=1h&platform=all&limit=10
+GET /api/v1/trends?window=1h&platform=all&limit=10&sort=trend&on_sale=false&multi=false
   - 순위와 `trend`는 Elasticsearch `game-stats` (Flink 1분 집계)
+  - sort: trend (급상승, 기본) · viewers (시청자 많은 순) · players (스팀 동접 많은 순, platform=all만)
+  - on_sale=true는 지금 할인 중 (`games.discount_pct` > 0), multi=true는 멀티 게임만. 순위 앞 500개 안에서 거른다
   - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸). 7d·30d는 Spark 일 집계 `game-daily` (끝난 날, 12/20부터)이고,
     아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
 GET /api/v1/trends/genres
@@ -58,9 +60,10 @@ def cached(key, make):
 
 # ---------- Elasticsearch 읽기 ----------
 
-def current_docs(platform):
-    field = "viewers_now" if platform == "all" else f"viewers.{platform}"
-    r = es().search(index=STATS, size=5000, query={"bool": {
+def current_docs(platform, sort="trend"):
+    """sort=players면 동접이 있는 게임, 아니면 (그 플랫폼) 시청자가 있는 게임. 많은 순으로 5,000개까지."""
+    field = "players_now" if sort == "players" else "viewers_now" if platform == "all" else f"viewers.{platform}"
+    r = es().search(index=STATS, size=5000, sort=[{field: "desc"}], query={"bool": {
         "filter": [{"range": {field: {"gt": 0}}}], "must_not": [{"term": {"status": "stale"}}]}},
         aggs={"last": {"max": {"field": "updated_at"}}})
     docs = [h["_source"] for h in r["hits"]["hits"]]
@@ -80,10 +83,14 @@ def parse_es_date(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+GAME_FIELDS = ["name", "header_image", "price_krw", "discount_pct", "online_coop", "online_pvp", "local_multi",
+               "max_players"]
+
+
 def games(ids):
     if not ids:
         return {}
-    r = es().mget(index=GAMES, ids=[str(i) for i in ids], source=["name", "header_image"])
+    r = es().mget(index=GAMES, ids=[str(i) for i in ids], source=GAME_FIELDS)
     return {int(d["_id"]): d["_source"] for d in r["docs"] if d.get("found")}
 
 
@@ -147,13 +154,18 @@ def ts_index_names():
 
 # ---------- API ----------
 
-def build_trends(window, platform, limit):
+def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=False):
     now = now_utc()
-    docs, last_text = current_docs(platform)
+    docs, last_text = current_docs(platform, sort)
     last = parse_es_date(last_text) or last_update()
-    top = S.rank(docs, platform, limit)
+    if on_sale or multi:
+        pool = S.rank(docs, platform, S.FILTER_POOL, sort)
+        info = games([d["app_id"] for d, _ in pool])
+        top = [x for x in pool if S.keep(info.get(x[0]["app_id"]), on_sale, multi)][:limit]
+    else:
+        top = S.rank(docs, platform, limit, sort)
+        info = games([d["app_id"] for d, _ in top])
     ids = [d["app_id"] for d, _ in top]
-    info = games(ids)
     if window == "1h":
         end = min(now, last) if last else now
         series = {i: S.fill_minutes(p, end, platform) for i, p in minute_points(ids, end).items()} if ids else {}
@@ -169,11 +181,13 @@ def build_trends(window, platform, limit):
                 source = "game-daily"
             series = {i: S.fill_days(S.merge_daily(ts.get(i, {}), daily.get(i, {})), today, days) for i in ids}
     data = [{"rank": n + 1, "app_id": d["app_id"], "name": info.get(d["app_id"], {}).get("name"),
-             "header_image": info.get(d["app_id"], {}).get("header_image"), "trend": t,
+             "header_image": info.get(d["app_id"], {}).get("header_image"),
+             "price_krw": info.get(d["app_id"], {}).get("price_krw"),
+             "discount_pct": info.get(d["app_id"], {}).get("discount_pct"), "trend": t,
              "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}
             for n, (d, t) in enumerate(top)]
     baseline = max(docs, key=lambda d: d.get("updated_at") or "").get("baseline") if docs else None
-    meta = {"updated_at": S.kst_iso(last), "source": source, "window": window, "baseline": baseline,
+    meta = {"updated_at": S.kst_iso(last), "source": source, "window": window, "sort": sort, "baseline": baseline,
             "coverage_from": S.coverage_from(ts_index_names()), "delayed": S.is_delayed(last, now)}
     return {"data": data, "meta": meta}
 
@@ -182,10 +196,12 @@ def build_trends(window, platform, limit):
 def trends(request):
     try:
         window, platform, limit = S.parse_query(request.GET)
+        sort, on_sale, multi = S.parse_rank_query(request.GET, platform)
     except S.QueryError as e:
         return error("INVALID_TREND_QUERY", str(e), 400)
     try:
-        body = cached(("trends", window, platform, limit), lambda: build_trends(window, platform, limit))
+        body = cached(("trends", window, platform, limit, sort, on_sale, multi),
+                      lambda: build_trends(window, platform, limit, sort, on_sale, multi))
     except Exception as e:
         log.warning("트렌드 조회 실패: %s", type(e).__name__)
         return error("SEARCH_UNAVAILABLE", "트렌드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)

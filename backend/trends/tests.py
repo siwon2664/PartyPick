@@ -30,6 +30,15 @@ class QueryTest(SimpleTestCase):
             with self.assertRaises(S.QueryError):
                 S.parse_query(bad)
 
+    def test_rank_query(self):
+        self.assertEqual(S.parse_rank_query({}, "all"), ("trend", False, False))
+        self.assertEqual(S.parse_rank_query({"sort": "players", "on_sale": "true", "multi": "true"}, "all"),
+                         ("players", True, True))
+        self.assertEqual(S.parse_rank_query({"sort": "viewers"}, "chzzk"), ("viewers", False, False))
+        for bad, pf in (({"sort": "hot"}, "all"), ({"sort": "players"}, "soop"), ({"on_sale": "1"}, "all")):
+            with self.assertRaises(S.QueryError):
+                S.parse_rank_query(bad, pf)
+
 
 class RankTest(SimpleTestCase):
     def test_order(self):
@@ -49,6 +58,24 @@ class RankTest(SimpleTestCase):
         self.assertEqual((t["viewer_ratio"], t["status"]), (None, "calm"))
         self.assertEqual(S.platforms_of(small)[1]["viewer_ratio"], 5.333)
         self.assertEqual(S.rank([d], "soop", 10), [])          # 그 플랫폼에 방송 없음
+
+    def test_sort_viewers_players(self):
+        docs = [doc(1, 100, 1.1, players=500), doc(2, 50, 3.0, "stream", players=9000), doc(3, 0, None, players=20000),
+                doc(4, 999, None), doc(5, 7, 2.0, "stale", players=99999)]
+        self.assertEqual([d["app_id"] for d, _ in S.rank(docs, "all", 10, "viewers")], [4, 1, 2])
+        self.assertEqual([d["app_id"] for d, _ in S.rank(docs, "all", 10, "players")], [3, 2, 1])   # 방송 없어도 들어감
+        self.assertEqual(len(S.rank(docs, "all", None, "players")), 3)
+
+    def test_filters(self):
+        self.assertTrue(S.is_multi({"online_coop": True}))
+        self.assertTrue(S.is_multi({"online_coop": False, "max_players": 99}))
+        self.assertFalse(S.is_multi({"max_players": 1}))
+        self.assertFalse(S.is_multi(None))
+        self.assertTrue(S.is_on_sale({"discount_pct": 0.5}))
+        self.assertFalse(S.is_on_sale({"discount_pct": None}))
+        self.assertTrue(S.keep({"discount_pct": 0.3, "local_multi": True}, True, True))
+        self.assertFalse(S.keep({"discount_pct": 0.3}, True, True))
+        self.assertTrue(S.keep(None, False, False))
 
 
 class SeriesTest(SimpleTestCase):
@@ -108,8 +135,11 @@ class FakeES:
                 {"key_as_string": "2026-12-19", "doc_count": 3, "v": {"value": 20.0}, "p": {"value": 15000.0}}]}}]}}}
         return {"hits": {"hits": [{"_source": {**self.docs[0], "ts": "2026-12-19T12:00:00Z"}}]}}
 
+    info = {}
+
     def mget(self, index, ids, source):
-        return {"docs": [{"_id": i, "found": True, "_source": {"name": "R.E.P.O.", "genres": ["Action"]}} for i in ids]}
+        return {"docs": [{"_id": i, "found": True,
+                          "_source": {"name": "R.E.P.O.", "genres": ["Action"], **self.info.get(int(i), {})}} for i in ids]}
 
     @property
     def indices(self):
@@ -183,7 +213,8 @@ class ApiTest(SimpleTestCase):
         self.assertEqual(len(item["series"]), 60)
         self.assertEqual(item["series"][-1]["viewers"], 23)
         self.assertEqual(body["meta"], {"updated_at": "2026-12-19T21:00:00+09:00", "source": "game-stats",
-                                        "window": "1h", "baseline": "1h", "coverage_from": "2026-12-19",
+                                        "window": "1h", "sort": "trend", "baseline": "1h",
+                                        "coverage_from": "2026-12-19",
                                         "delayed": False})
 
     def test_trends_7d(self):
@@ -198,7 +229,22 @@ class ApiTest(SimpleTestCase):
     def test_bad_query(self):
         r = self.client.get("/api/v1/trends?window=2h")
         self.assertEqual(r.status_code, 400)
+        r = self.client.get("/api/v1/trends?sort=players&platform=chzzk")
         self.assertEqual(r.json()["error"]["code"], "INVALID_TREND_QUERY")
+
+    def test_trends_sort_and_filter(self):
+        self.fake.docs = [doc(1, 0, None, players=900), doc(2, 30, 1.0, players=50000), doc(3, 10, 2.0, "stream", players=10)]
+        self.fake.info = {1: {"discount_pct": 0.5, "max_players": 4, "price_krw": 5000},
+                          2: {"discount_pct": 0.0, "online_pvp": True}, 3: {"discount_pct": 0.2, "max_players": 1}}
+        body = self.client.get("/api/v1/trends?sort=players&limit=5").json()
+        self.assertEqual([x["app_id"] for x in body["data"]], [2, 1, 3])
+        self.assertEqual([x["rank"] for x in body["data"]], [1, 2, 3])
+        self.assertEqual(body["meta"]["sort"], "players")
+        body = self.client.get("/api/v1/trends?sort=players&on_sale=true&multi=true").json()
+        self.assertEqual([x["app_id"] for x in body["data"]], [1])
+        self.assertEqual((body["data"][0]["discount_pct"], body["data"][0]["price_krw"]), (0.5, 5000))
+        body = self.client.get("/api/v1/trends?sort=viewers").json()
+        self.assertEqual([x["app_id"] for x in body["data"]], [2, 3])
 
     def test_search_down(self):
         def boom():

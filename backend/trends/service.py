@@ -12,6 +12,8 @@ MIN_BASE_VIEWERS = 20                    # streaming/stats_logic.py와 같음: �
 MINUTE_STALE = 600                       # 1h 추이: 이보다 오래된 값은 이어 쓰지 않고 null (수집이 멈춘 구간)
 DELAYED_AFTER = 900                      # 마지막 수집이 15분을 넘으면 delayed
 DEFAULT_LIMIT, MAX_LIMIT = 10, 50
+SORTS = {"trend", "viewers", "players"}
+FILTER_POOL = 500                        # 할인·멀티로 거를 때 순위 앞에서부터 이만큼만 게임 정보를 본다
 
 # 스팀 장르 → 화면 이름. 장르가 아닌 것 (앞서 해보기, 무료)과 소프트웨어 분류는 장르 비중에서 뺀다 🔸
 GENRE_KO = {"Action": "액션", "Adventure": "어드벤처", "Casual": "캐주얼", "Indie": "인디", "RPG": "RPG",
@@ -130,22 +132,61 @@ def platforms_of(doc):
     return [{"platform": p, "viewers_now": v.get(p), "viewer_ratio": r.get(p)} for p in PLATFORMS]
 
 
-def rank(docs, platform, limit):
-    """`hot` → `stream` → `calm`, 같은 상태면 viewer_ratio 높은 순 (계약 ④). 배율이 같거나 없으면 시청자 많은 순.
+def parse_rank_query(params, platform):
+    """sort (trend 기본·viewers·players), on_sale, multi (true면 거름). 다른 값이면 QueryError.
 
-    지금 시청자가 있는 게임만 (플랫폼을 고르면 그 플랫폼에서). stale은 뺀다."""
+    players는 스팀 동접이라 플랫폼과 상관이 없어 platform=all일 때만 받는다."""
+    sort = params.get("sort", "trend")
+    if sort not in SORTS:
+        raise QueryError("sort는 trend, viewers, players 중 하나예요.")
+    if sort == "players" and platform != "all":
+        raise QueryError("동접 순 (sort=players)은 platform=all일 때만 볼 수 있어요.")
+    flags = []
+    for key in ("on_sale", "multi"):
+        v = params.get(key, "false")
+        if v not in ("true", "false"):
+            raise QueryError(f"{key}는 true나 false예요.")
+        flags.append(v == "true")
+    return sort, flags[0], flags[1]
+
+
+def rank(docs, platform, limit=None, sort="trend"):
+    """sort=trend: `hot` → `stream` → `calm`, 같은 상태면 viewer_ratio 높은 순 (계약 ④). 배율이 같거나 없으면 시청자 많은 순.
+    sort=viewers: 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). sort=players: 지금 스팀 동접 많은 순.
+
+    trend·viewers는 지금 시청자가 있는 게임만, players는 지금 동접이 있는 게임만. stale은 뺀다. limit이 None이면 다 준다."""
     rows = []
     for d in docs:
         if d.get("status") == "stale":
             continue
         t = trend_of(d, platform)
-        if not t["viewers_now"]:
+        if not (t["players_now"] if sort == "players" else t["viewers_now"]):
             continue
         rows.append((d, t))
-    rows.sort(key=lambda x: (STATUS_ORDER.get(x[1]["status"], 3),
-                             -(x[1]["viewer_ratio"] if x[1]["viewer_ratio"] is not None else -1),
-                             -x[1]["viewers_now"], x[0]["app_id"]))
-    return rows[:limit]
+    if sort == "viewers":
+        rows.sort(key=lambda x: (-x[1]["viewers_now"], x[0]["app_id"]))
+    elif sort == "players":
+        rows.sort(key=lambda x: (-x[1]["players_now"], x[0]["app_id"]))
+    else:
+        rows.sort(key=lambda x: (STATUS_ORDER.get(x[1]["status"], 3),
+                                 -(x[1]["viewer_ratio"] if x[1]["viewer_ratio"] is not None else -1),
+                                 -x[1]["viewers_now"], x[0]["app_id"]))
+    return rows if limit is None else rows[:limit]
+
+
+def is_multi(game):
+    """온라인 협동·대전, 같은 화면 멀티 중 하나가 있거나 최대 인원이 2명 이상. 게임 정보가 없으면 False."""
+    if not game:
+        return False
+    return any(game.get(k) for k in ("online_coop", "online_pvp", "local_multi")) or (game.get("max_players") or 0) >= 2
+
+
+def is_on_sale(game):
+    return bool(game) and (game.get("discount_pct") or 0) > 0
+
+
+def keep(game, on_sale, multi):
+    return (not on_sale or is_on_sale(game)) and (not multi or is_multi(game))
 
 
 def minute_slots(end):
