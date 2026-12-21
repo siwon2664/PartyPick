@@ -464,3 +464,11 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .rimg .ph { padding: 4%; }
 .rimg .ph-name { display: none; }
 .win-game .ph { border: 3px solid var(--edge); }
+
+/* ── 상단 바 프로필 버튼 (로그인했을 때): 이름 두 글자 원 + ▾ ── */
+.profile { display: flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; box-shadow: none; color: #F3E8C8; }
+.profile:hover, .profile:active { transform: none; box-shadow: none; }
+.avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--amber); color: #1B1B1B;
+  border: 2px solid #F3E8C8; font-family: var(--pixel); font-size: 13px; line-height: 1; }
+.profile:hover .avatar { border-color: var(--accent); }
+.caret { font-size: 12px; }
