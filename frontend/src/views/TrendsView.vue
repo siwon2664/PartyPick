@@ -60,6 +60,9 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
           <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="g.trend.rise_ratio / (data.data[0].trend.rise_ratio || 1)">
             <template #badge><TrendBadge :trend="g.trend" /></template>
             <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
+            <!-- 12/22 시험: 시청자 중 1위 방송 하나가 차지하는 몫. 크면 스트리머 한 명 덕분에 오른 것 -->
+            <small v-if="showViewers(g) && g.trend.top_channel_share != null" class="share" :class="{ hi: g.trend.top_channel_share >= 0.5 }">
+              1위 방송 쏠림 {{ Math.round(g.trend.top_channel_share * 100) }}%{{ g.trend.top_channel_share >= 0.5 ? ' (한 방송이 대부분)' : '' }}</small>
           </RankRow>
         </div>
         <div v-if="open === g.app_id" class="detail">

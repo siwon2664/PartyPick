@@ -11,10 +11,12 @@ import StreamList from '../components/StreamList.vue'
 // 게임 이름은 상세 페이지 링크 (줄을 누르는 것과 따로)
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
 const platform = ref('all')
+const onSale = ref(false)   // 12/22 시험: 할인 중만
+const multi = ref(false)    // 12/22 시험: 멀티 게임만
 const picked = ref(null)
 watch(platform, () => (picked.value = null))
 
-const { data, error, load } = useLive(() => `/api/v1/trends?window=1h&sort=viewers&platform=${platform.value}&limit=10`)
+const { data, error, load } = useLive(() => `/api/v1/trends?window=1h&sort=viewers&platform=${platform.value}&limit=10&on_sale=${onSale.value}&multi=${multi.value}`)
 const viewers = (g) => g.trend.viewers_now
 const top = ref(null)      // 시청자 많은 게임 칸
 const below = ref(null)    // 지금 방송 칸
@@ -36,6 +38,10 @@ function unpick() {
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="방송 플랫폼">
       <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}</button>
+    </div>
+    <div class="tabs" role="group" aria-label="거르기">
+      <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
+      <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
     </div>
   </div>
 

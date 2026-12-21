@@ -1,7 +1,8 @@
 <script setup>
 import GameImg from './GameImg.vue'
 
-const { game: g } = defineProps({ game: { type: Object, required: true } })
+// live: 12/22 시험. 지금 방송 값 ({ viewers_now }), 없으면 안 씀
+const { game: g, live } = defineProps({ game: { type: Object, required: true }, live: Object })
 const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음' : `${g.price_krw.toLocaleString()}원`
 </script>
 
@@ -14,12 +15,13 @@ const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음
     <div class="card-body">
       <h3 class="cname"><RouterLink :to="`/games/${g.app_id}`">{{ g.name }}</RouterLink></h3>
       <p class="key">
-        <span><b>{{ price }}</b></span>
+        <span><b>{{ price }}</b><span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span></span>
         <span>{{ g.max_players ? `최대 ${g.max_players}인` : '인원 정보 없음' }}</span>
         <span v-if="g.korean">한국어</span>
       </p>
       <p v-if="g.tags?.length" class="tags"><span v-for="t in g.tags" :key="t" class="tag">{{ t }}</span></p>
       <p v-if="g.reason" class="lead">{{ g.reason }}</p>
+      <p v-if="live?.viewers_now" class="card-live">● 지금 방송 중 · 시청자 {{ live.viewers_now.toLocaleString() }}명</p>
       <slot name="action" />
     </div>
   </li>

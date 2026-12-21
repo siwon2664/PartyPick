@@ -281,7 +281,9 @@ def build_genres():
     players = {}
     r = es().search(index=STATS, size=10000, source=["app_id", "players_now"], query={"bool": {
         "filter": [{"range": {"players_now": {"gt": 0}}}], "must_not": [{"term": {"status": "stale"}}]}},
-        aggs={"last": {"max": {"field": "updated_at"}}})
+        aggs={"last": {"max": {"field": "updated_at"}},
+              "viewers": {"filter": {"bool": {"must_not": [{"term": {"status": "stale"}}]}},
+                          "aggs": {"sum": {"sum": {"field": "viewers_now"}}}}})
     for h in r["hits"]["hits"]:
         players[h["_source"]["app_id"]] = h["_source"]["players_now"]
     last = parse_es_date(r["aggregations"]["last"].get("value_as_string"))
@@ -294,6 +296,8 @@ def build_genres():
                 genres_of[int(d["_id"])] = d["_source"].get("genres") or []
     rows, total = S.genre_shares(players, genres_of)
     return {"data": rows, "meta": {"updated_at": S.kst_iso(last), "source": "game-stats", "players_total": total,
+                                   # 12/22 시험: 지금 방송 시청자 합 (스팀 게임에 이어진 방송만)
+                                   "viewers_total": int(((r["aggregations"].get("viewers") or {}).get("sum") or {}).get("value") or 0),
                                    "delayed": S.is_delayed(last, now)}}
 
 
@@ -341,3 +345,31 @@ def live_streams(request):
         log.warning("방송 목록 조회 실패: %s", type(e).__name__)
         return error("SEARCH_UNAVAILABLE", "방송 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)
     return reply(body)
+
+
+
+# ---------- 12/22 시험: 추천 카드에 붙일 할인·지금 방송 값 ----------
+
+@require_GET
+def games_live(request):
+    """GET /api/v1/games/live?ids=1,2,3 (최대 30개) → [{app_id, discount_pct, price_krw, viewers_now, players_now}]."""
+    try:
+        ids = [int(x) for x in request.GET.get("ids", "").split(",") if x.strip()][:30]
+    except ValueError:
+        return error("INVALID_IDS", "ids는 쉼표로 나눈 숫자예요.", 400)
+    if not ids:
+        return reply({"data": []})
+    try:
+        info = games(ids)
+        r = es().mget(index=STATS, ids=[str(i) for i in ids], source=["viewers_now", "players_now", "status"])
+        stats = {int(d["_id"]): d["_source"] for d in r["docs"] if d.get("found")}
+    except Exception as e:
+        log.warning("카드 값 조회 실패: %s", type(e).__name__)
+        return error("SEARCH_UNAVAILABLE", "값을 불러오지 못했어요.", 503)
+    out = []
+    for i in ids:
+        s = stats.get(i, {})
+        fresh = s.get("status") != "stale"
+        out.append({"app_id": i, "discount_pct": info.get(i, {}).get("discount_pct"), "price_krw": info.get(i, {}).get("price_krw"),
+                    "viewers_now": s.get("viewers_now") if fresh else None, "players_now": s.get("players_now") if fresh else None})
+    return reply({"data": out})
