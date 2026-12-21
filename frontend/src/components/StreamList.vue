@@ -9,6 +9,12 @@ const { data, error } = useLive(() =>
   `/api/v1/live-streams?platform=${props.platform}&limit=${props.limit}${props.appId ? `&app_id=${props.appId}` : ''}`)
 const broken = reactive(new Set())   // 깨진 썸네일
 const key = (s) => s.platform + s.stream_id
+// 12/22 시험: 방송을 켠 지 얼마나 됐는지 (시작 시각이 없으면 안 씀)
+const since = (iso) => {
+  if (!iso) return null
+  const m = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000))
+  return m < 60 ? `${m}분째` : `${Math.floor(m / 60)}시간째`
+}
 </script>
 
 <template>
@@ -25,6 +31,7 @@ const key = (s) => s.platform + s.stream_id
           <span v-else class="st-none">{{ NAMES[s.platform] || s.platform }}</span>
           <i class="st-plat" :class="s.platform">{{ NAMES[s.platform] || s.platform }}</i>
           <i class="st-view">● {{ num(s.viewer_count) }}</i>
+          <i v-if="since(s.started_at)" class="st-since">{{ since(s.started_at) }}</i>
         </span>
         <b class="clip">{{ s.title || '제목 없음' }}</b>
         <span class="sub clip">{{ s.channel_name || '채널 정보 없음' }} · {{ s.name || s.category_name || '-' }}</span>

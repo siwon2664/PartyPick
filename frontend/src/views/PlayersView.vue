@@ -1,16 +1,26 @@
 <script setup>
+import { ref } from 'vue'
 import { clock, num, useLive } from '../api'
 import ChatLegend from '../components/ChatLegend.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 
 // 동접 탭: 선택지 없이 지금 스팀 동접 많은 순 30개. 줄을 누르면 게임 상세
-const { data, error, load } = useLive(() => '/api/v1/trends?window=1h&sort=players&limit=30')
+const onSale = ref(false)   // 12/22 시험: 할인 중만
+const multi = ref(false)    // 12/22 시험: 멀티 게임만
+const { data, error, load } = useLive(() => `/api/v1/trends?window=1h&sort=players&limit=30&on_sale=${onSale.value}&multi=${multi.value}`)
 const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres')
 </script>
 
 <template>
   <PageHead label="동접" tone="coin" title="지금 스팀에서 많이 하는 게임.">스팀 동시 접속자 기준이에요. 1분마다 새로 고쳐요.</PageHead>
+
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label="거르기">
+      <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
+      <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
+    </div>
+  </div>
 
   <section>
     <p v-if="data" class="recent">

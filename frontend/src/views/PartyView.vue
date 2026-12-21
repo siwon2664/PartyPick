@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { account, loadAccount } from '../account'
-import { emptyFilters, post, recommend, STATUS } from '../api'
+import { emptyFilters, get, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
@@ -68,6 +68,20 @@ async function choose(g) {
   }
 }
 
+// 12/22 시험: 카드에 할인과 지금 방송 값을 붙인다. 실패해도 추천은 그대로 보여 준다
+const live = ref({})
+async function addLive(r) {
+  live.value = {}
+  const games = [...(r?.games || []), ...(r?.backlog || [])]
+  if (!games.length) return
+  try {
+    const { data } = await get(`/api/v1/games/live?ids=${games.map((g) => g.app_id).join(',')}`)
+    const by = Object.fromEntries(data.map((x) => [x.app_id, x]))
+    for (const g of games) if (by[g.app_id]?.discount_pct != null) g.discount_pct = by[g.app_id].discount_pct
+    live.value = by
+  } catch { /* 없어도 됨 */ }
+}
+
 async function submit() {
   const ids = members.value.map((m) => m.trim()).filter(Boolean)
   if (!ids.length) return (error.value = '스팀 ID나 프로필 주소를 한 명 이상 넣어 주세요')
@@ -76,6 +90,7 @@ async function submit() {
   try {
     result.value = await recommend(ids, filters.value)
     ;[runId.value, chosen.value] = [uuid(), null]
+    addLive(result.value)
   } catch (e) {
     error.value = e.message
   } finally {
@@ -128,7 +143,7 @@ async function submit() {
       <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
       <p v-else class="hint" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "파티픽에서 많이 고르는 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요.' }}</p>
       <ol class="cards">
-        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g" :class="{ chosen: chosen === g.app_id }">
+        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g" :live="live[g.app_id]" :class="{ chosen: chosen === g.app_id }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
           <template #action>
             <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
@@ -143,7 +158,7 @@ async function submit() {
       <h3>사 두고 덜 해 본 게임</h3>
       <p class="sub">다른 보유자보다 적게 플레이한 게임 중 취향에 가까운 순서예요.</p>
       <ol class="cards">
-        <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" />
+        <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" :live="live[g.app_id]" />
       </ol>
     </section>
   </template>
