@@ -338,7 +338,7 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 .forge { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 24px; align-items: start; }
 .forge-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 /* 오른쪽 칸 높이를 왼쪽 두 칸 (누가 하나요? + 조건) 에 맞추고, 추천 버튼은 맨 아래에 둔다 */
-.forge { align-items: stretch; }
+.forge { align-items: start; }
 .hud-side { display: flex; flex-direction: column; }
 .hud-side > .win-body { flex: 1; display: flex; flex-direction: column; }
 .hud-side > .win-body > button.primary { margin-top: auto; }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { account, loadAccount } from '../account'
 import { emptyFilters, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
@@ -16,6 +16,22 @@ loadAccount().then(() => {
   if (mine && !members.value[0].trim()) members.value[0] = mine
 })
 const filters = ref(emptyFilters())
+
+// 오른쪽 '혼자 찾기' 칸은 처음 화면 (친구 0명, 조건 접힘)의 왼쪽 높이에 맞춰 둔다.
+// 왼쪽이 늘어나도 따라 늘지 않는다. 두 칸이 위아래로 쌓이는 좁은 화면에서는 높이를 정하지 않는다
+const left = ref(null)
+const hudHeight = ref(null)
+const WIDE = '(min-width: 861px)'
+async function measure() {
+  if (!matchMedia(WIDE).matches) return (hudHeight.value = null)
+  if (hudHeight.value != null) return
+  await document.fonts?.ready
+  await nextTick()
+  if (left.value) hudHeight.value = left.value.offsetHeight
+}
+const wide = matchMedia(WIDE)
+onMounted(() => { measure(); wide.addEventListener('change', measure) })
+onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
 const error = ref('')
@@ -74,7 +90,7 @@ async function submit() {
   </PageHead>
 
   <div class="forge">
-  <div class="forge-main">
+  <div ref="left" class="forge-main">
   <section>
     <!-- 안내는 제목 오른쪽 한 줄 (칸이 길어지지 않게) -->
     <div class="cond-head">
@@ -93,7 +109,7 @@ async function submit() {
   <FilterForm v-model="filters" />
   </div>
 
-  <PartyHud :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
+  <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
     <button class="primary" :disabled="loading" @click="submit">
       {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 게임 추천 받기' }}
     </button>

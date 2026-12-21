@@ -28,4 +28,16 @@ const router = createRouter({
   ],
 })
 
+// 새로 빌드하면 예전 화면 조각 파일이 지워진다. 열어 둔 창이 없는 조각을 부르면 그 주소로 새로고침해서 새 화면을 받는다.
+// 같은 주소에서 계속 실패하면 (서버 문제) 한 번만 새로고침하고 멈춘다
+const reloadTo = (path) => {
+  if (sessionStorage.reloadedFor === path) return
+  sessionStorage.reloadedFor = path
+  location.assign(path)
+}
+router.onError((err, to) => {
+  if (/dynamically imported module|Importing a module script failed|error loading dynamically/i.test(err?.message || '')) reloadTo(to.fullPath)
+})
+router.afterEach(() => sessionStorage.removeItem('reloadedFor'))
+
 createApp(App).use(router).directive('tilt', tilt).mount('#app')
