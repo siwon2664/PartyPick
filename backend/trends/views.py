@@ -66,9 +66,8 @@ def current_docs(platform, sort="trend"):
     급상승 (sort=trend, platform=all)에는 방송이 없어도 동접이 오른 게임을 더한다."""
     field = "players_now" if sort == "players" else "viewers_now" if platform == "all" else f"viewers.{platform}"
     should = [{"range": {field: {"gt": 0}}}]
-    if sort == "trend" and platform == "all":
-        should.append({"bool": {"filter": [{"range": {"players_now": {"gte": S.RISE_MIN_PLAYERS}}},
-                                           {"range": {"player_ratio": {"gt": S.RISE_MIN}}}]}})
+    if sort == "trend" and platform == "all":       # 동접 신호 (평소·어제 대비)를 볼 게임: 동접 300명 이상 (12/21 약 1,000개)
+        should.append({"range": {"players_now": {"gte": S.RISE_MIN_PLAYERS}}})
     r = es().search(index=STATS, size=5000, sort=[{field: {"order": "desc", "missing": "_last"}}], query={"bool": {
         "should": should, "minimum_should_match": 1, "must_not": [{"term": {"status": "stale"}}]}},
         aggs={"last": {"max": {"field": "updated_at"}}})
@@ -168,6 +167,21 @@ def live_tops(platform):
         return {}
 
 
+def players_yesterday(now):
+    """어제 같은 시각 (±10분)의 동접 ({app_id: 그때 동접 중 가장 큰 값}). `game-stats-ts-*`. 실패하면 빈 값."""
+    at = now - timedelta(hours=24)
+    fmt = lambda t: t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    try:
+        r = es().search(index=TS, size=0, ignore_unavailable=True, query={"bool": {"filter": [
+            {"range": {"ts": {"gte": fmt(at - timedelta(minutes=10)), "lte": fmt(at + timedelta(minutes=10))}}},
+            {"range": {"players_now": {"gte": S.RISE_MIN_PLAYERS}}}]}},
+            aggs={"g": {"terms": {"field": "app_id", "size": 10000}, "aggs": {"p": {"max": {"field": "players_now"}}}}})
+        return {b["key"]: b["p"]["value"] for b in r["aggregations"]["g"]["buckets"]}
+    except Exception as e:
+        log.warning("어제 동접 조회 실패: %s", type(e).__name__)
+        return {}
+
+
 def ts_index_names():
     return list(es().indices.get(index=TS, expand_wildcards="open", allow_no_indices=True))
 
@@ -179,12 +193,13 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
     docs, last_text = current_docs(platform, sort)
     last = parse_es_date(last_text) or last_update()
     tops = live_tops(platform)
+    yday = players_yesterday(now) if sort == "trend" and platform == "all" else {}
     if on_sale or multi:
-        pool = S.rank(docs, platform, S.FILTER_POOL, sort, tops, now)
+        pool = S.rank(docs, platform, S.FILTER_POOL, sort, tops, now, yday)
         info = games([d["app_id"] for d, _ in pool])
         top = [x for x in pool if S.keep(info.get(x[0]["app_id"]), on_sale, multi)][:limit]
     else:
-        top = S.rank(docs, platform, limit, sort, tops, now)
+        top = S.rank(docs, platform, limit, sort, tops, now, yday)
         info = games([d["app_id"] for d, _ in top])
     ids = [d["app_id"] for d, _ in top]
     if window == "1h":

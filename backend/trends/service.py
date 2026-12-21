@@ -154,13 +154,15 @@ def parse_rank_query(params, platform):
     return sort, flags[0], flags[1]
 
 
-def rise_of(t, top, now, players_at):
+def rise_of(t, top, now, players_at, players_yday=None):
     """상승 점수 (12/21). t: trend_of 결과, top: {"channels": 방송 수, "max": 1위 채널 시청자} 또는 None.
 
     - 방송 신호 `stream_rise`: 1위 채널 시청자를 빼고도 평소의 몇 배인가. 스트리머 한 명 때문에 오른 것은 여기서 빠진다.
       지금 방송이 3개보다 적으면 방송 신호를 쓰지 않는다 (방송 목록을 못 읽었으면 (top=None) 그대로 쓴다)
       평소 (= 지금 / viewer_ratio)는 trend_of가 이미 20명 이상만 남긴다
-    - 동접 신호: player_ratio. 동접 300명 이상이고 2시간 안에 잰 값만 (하루 한 번 재는 게임의 옛 값은 안 씀)
+    - 동접 신호: player_ratio (평소 대비)와 어제 같은 시각 대비 (지금 동접 ÷ players_yday) 중 큰 것.
+      동접 300명 이상이고 2시간 안에 잰 값만 (하루 한 번 재는 게임의 옛 값은 안 씀). 어제 값도 300명 이상일 때만.
+      평소가 아직 1시간 평균이면 하루 종일 꾸준히 오른 게임은 1배로 보여서, 어제 같은 시각과도 비교한다 (12/21)
     상태: 둘 다 기준 (1.5배·1.2배)을 넘으면 hot, 아니면 기준 대비 더 큰 신호로 stream 또는 players.
     두 신호 모두 RISE_MIN 이하면 calm. `rise_ratio`는 상태를 정한 신호의 배율 (화면의 "평소의 N배")."""
     viewers, ratio = t["viewers_now"], t["viewer_ratio"]
@@ -169,11 +171,15 @@ def rise_of(t, top, now, players_at):
     stream_rise = None
     if viewers and ratio and (channels is None or channels >= RISE_MIN_CHANNELS):
         stream_rise = round((viewers - top_v) / (viewers / ratio), 3)
-    player_rise = None
+    player_rise, player_basis, day_ratio = None, None, None
     pr, players = t["player_ratio"], t["players_now"]
-    if pr is not None and (players or 0) >= RISE_MIN_PLAYERS and players_at is not None \
+    if (players or 0) >= RISE_MIN_PLAYERS and players_at is not None \
             and (now - players_at).total_seconds() <= PLAYERS_FRESH:
-        player_rise = pr
+        if (players_yday or 0) >= RISE_MIN_PLAYERS:
+            day_ratio = round(players / players_yday, 3)
+        options = [(r, b) for r, b in ((pr, "baseline"), (day_ratio, "yesterday")) if r is not None]
+        if options:
+            player_rise, player_basis = max(options)
     signals = [(r / base, name, r) for r, base, name in
                ((stream_rise, HOT_VIEWER, "stream"), (player_rise, HOT_PLAYER, "players")) if r and r > RISE_MIN]
     if (stream_rise or 0) >= HOT_VIEWER and (player_rise or 0) >= HOT_PLAYER:
@@ -182,18 +188,20 @@ def rise_of(t, top, now, players_at):
         score, status, rise = max(signals)
     else:
         score, status, rise = 0, "calm", None
-    return {"status": status, "rise_ratio": rise, "stream_rise": stream_rise, "channels_now": channels,
+    basis = {"hot": "baseline", "stream": "baseline", "players": player_basis}.get(status)
+    return {"status": status, "rise_ratio": rise, "rise_basis": basis, "stream_rise": stream_rise,
+            "players_vs_yesterday": day_ratio, "channels_now": channels,
             "top_channel_share": round(top_v / viewers, 3) if top and viewers else None, "score": score}
 
 
-def rank(docs, platform, limit=None, sort="trend", tops=None, now=None):
+def rank(docs, platform, limit=None, sort="trend", tops=None, now=None, yday=None):
     """sort=trend (급상승): 상승 점수가 있는 게임만, hot 먼저, 그다음 기준 대비 점수 높은 순 (rise_of).
     sort=viewers: 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). sort=players: 지금 스팀 동접 많은 순.
 
     tops: {app_id: {"channels", "max"}} 지금 방송 (live-streams). 모든 정렬에서 `trend`의 status를 rise_of로 다시 매긴다.
     viewers는 시청자가 있는 게임만, players는 동접이 있는 게임만. 플랫폼을 고르면 동접 신호는 쓰지 않는다. stale은 뺀다.
     limit이 None이면 다 준다."""
-    tops = tops or {}
+    tops, yday = tops or {}, yday or {}
     rows = []
     for d in docs:
         if d.get("status") == "stale":
@@ -203,7 +211,8 @@ def rank(docs, platform, limit=None, sort="trend", tops=None, now=None):
             t["player_ratio"] = None
         players_at = d.get("players_at")
         t.update(rise_of(t, tops.get(d["app_id"]), now or datetime.now(timezone.utc),
-                         parse_utc(players_at[:19] + "Z") if players_at else None))
+                         parse_utc(players_at[:19] + "Z") if players_at else None,
+                         yday.get(d["app_id"]) if platform == "all" else None))
         if sort == "trend" and t["status"] == "calm":
             continue
         if sort == "viewers" and not t["viewers_now"]:
