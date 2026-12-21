@@ -25,11 +25,6 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
       <div class="row">
         <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
       </div>
-      <dl class="stats">
-        <div><dt>2~8명</dt><dd>파티 인원</dd></div>
-        <div><dt>3곳</dt><dd>방송 플랫폼</dd></div>
-        <div><dt>1분</dt><dd>트렌드 갱신</dd></div>
-      </dl>
     </div>
 
     <div class="win">
