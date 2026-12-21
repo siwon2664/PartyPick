@@ -13,7 +13,7 @@ const row = ref(null)
 const slide = (dir) => row.value?.scrollBy({ left: dir * row.value.clientWidth * 0.8, behavior: 'smooth' })
 const top = computed(() => data.value?.data.trending[0])
 // 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
-const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
+const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ?? top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
 </script>
 
 <template>
@@ -37,7 +37,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
             <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
             <b>{{ top.name || '이름 확인 중' }}</b>
           </RouterLink>
-          <p class="mrow"><span>평소 대비 시청자</span><b class="num">{{ top.trend.viewer_ratio?.toFixed(1) ?? '-' }}배</b></p>
+          <p class="mrow"><span>평소 대비 {{ top.trend.status === 'players' ? '동접' : '시청자' }}</span><b class="num">{{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배</b></p>
           <span class="meter coin"><i v-for="n in 12" :key="n" :class="{ on: n <= cells }" /></span>
           <div class="boxes">
             <div><b class="num">{{ num(top.trend.viewers_now) }}</b><small>시청자</small></div>

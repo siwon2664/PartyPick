@@ -6,6 +6,7 @@ import PageHead from '../components/PageHead.vue'
 
 // 동접 탭: 선택지 없이 지금 스팀 동접 많은 순 30개. 줄을 누르면 게임 상세
 const { data, error, load } = useLive(() => '/api/v1/trends?window=1h&sort=players&limit=30')
+const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres')
 const series = (g) => g.series.map((p) => ({ at: p.at, value: p.players }))
 </script>
 
@@ -32,5 +33,18 @@ const series = (g) => g.series.map((p) => ({ at: p.at, value: p.players }))
         </RouterLink>
       </li>
     </ol>
+  </section>
+
+  <section>
+    <h3>장르별 스팀 접속자</h3>
+    <p class="recent">게임 하나가 여러 장르에 들어가서 비율을 더하면 100%를 넘어요.</p>
+    <p v-if="genreError && !genres" class="error" role="alert">{{ genreError }}</p>
+    <ul v-if="genres" class="bars">
+      <li v-for="g in genres.data" :key="g.genre">
+        <span>{{ g.genre }}</span>
+        <span class="track"><i :style="{ width: `${(g.players_now / genres.data[0].players_now) * 100}%` }" /></span>
+        <span class="val">{{ num(g.players_now) }}명 · {{ Math.round(g.share * 100) }}%</span>
+      </li>
+    </ul>
   </section>
 </template>

@@ -545,3 +545,5 @@ a.rank { color: inherit; text-decoration: none; }
 .rank[aria-pressed='true'] { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank .plats { display: flex; flex-wrap: wrap; gap: 4px; }
 .rank .plats .chip { padding: 1px 7px; font-size: 11px; }
+.tbadge.players { background: var(--sky); color: #FFFFFF; }
+.rank .who .why { color: var(--accent); font-weight: 700; }

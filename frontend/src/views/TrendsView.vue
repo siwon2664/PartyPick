@@ -15,7 +15,6 @@ const platform = ref('all')
 const open = ref(Number(useRoute().query.game) || null)
 
 const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10`)
-const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres')
 
 // 처음엔 1위를 펼쳐 둔다. 홈에서 골라 왔으면 그 게임
 const stop = watch(data, (d) => {
@@ -23,12 +22,15 @@ const stop = watch(data, (d) => {
   if (!d.data.some((g) => g.app_id === open.value)) open.value = d.data[0].app_id
   stop()
 })
+// 급상승 근거 한 줄: 방송 급상승은 방송 수, 동접 급상승은 동접 수
+const why = (t) => t.status === 'stream' && t.channels_now != null ? `방송 ${num(t.channels_now)}개`
+  : t.status === 'players' && t.players_now != null ? `동접 ${num(t.players_now)}명` : ''
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
 
 <template>
-  <PageHead label="트렌드" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자와 스팀 접속자로 지금 뜨는 게임을 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
+  <PageHead label="급상승" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자와 스팀 접속자로 지금 뜨는 게임을 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
 
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="기간">
@@ -40,7 +42,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   </div>
 
   <section>
-    <h3><i class="ld" />방송 급상승</h3>
+    <h3><i class="ld" />급상승 순위</h3>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
       <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았어요.&nbsp;</template>
@@ -49,7 +51,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     </p>
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
-    <p v-if="data && !data.data.length" class="sub">이 조건에 보여 줄 게임이 없어요.</p>
+    <p v-if="data && !data.data.length" class="sub">지금은 크게 뜨는 게임이 없어요.</p>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
         <button class="rank" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
@@ -57,9 +59,10 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
           <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
           <span class="who">
             <span class="line"><b>{{ g.name || '이름 확인 중' }}</b> <TrendBadge :trend="g.trend" /></span>
+            <small v-if="why(g.trend)" class="why">{{ why(g.trend) }}</small>
             <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
           </span>
-          <LineChart mini :points="pick(g, 'viewers')" />
+          <LineChart mini :points="pick(g, g.trend.status === 'players' ? 'players' : 'viewers')" />
         </button>
         <div v-if="open === g.app_id" class="detail">
           <div class="plats">
@@ -79,21 +82,4 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     </ol>
   </section>
 
-  <section>
-    <h3>지금 방송</h3>
-    <StreamList :platform="platform" />
-  </section>
-
-  <section>
-    <h3>장르별 스팀 접속자</h3>
-    <p class="recent">게임 하나가 여러 장르에 들어가서 비율을 더하면 100%를 넘어요.</p>
-    <p v-if="genreError && !genres" class="error" role="alert">{{ genreError }}</p>
-    <ul v-if="genres" class="bars">
-      <li v-for="g in genres.data" :key="g.genre">
-        <span>{{ g.genre }}</span>
-        <span class="track"><i :style="{ width: `${(g.players_now / genres.data[0].players_now) * 100}%` }" /></span>
-        <span class="val">{{ num(g.players_now) }}명 · {{ Math.round(g.share * 100) }}%</span>
-      </li>
-    </ul>
-  </section>
 </template>
