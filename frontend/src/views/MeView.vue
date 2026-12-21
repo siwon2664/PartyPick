@@ -3,6 +3,8 @@ import { ref } from 'vue'
 import { emptyFilters, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
+import PageHead from '../components/PageHead.vue'
+import PartyHud from '../components/PartyHud.vue'
 
 const me = ref('')
 const filters = ref(emptyFilters())
@@ -28,8 +30,10 @@ async function submit() {
 </script>
 
 <template>
-  <p class="sub">내 스팀 플레이 기록으로 취향을 보고, 아직 없는 게임과 사 두고 덜 해 본 게임을 골라 드려요.</p>
+  <PageHead label="솔로" tone="sky" title="나한테 맞는 게임을 찾아요.">내 스팀 플레이 기록으로 취향을 보고, 아직 없는 게임과 사 두고 덜 해 본 게임을 골라 드려요.</PageHead>
 
+  <div class="forge">
+  <div class="forge-main">
   <section>
     <h3>내 스팀 계정</h3>
     <form class="row" @submit.prevent="submit">
@@ -38,11 +42,15 @@ async function submit() {
   </section>
 
   <FilterForm v-model="filters" />
+  </div>
 
-  <button class="primary" :disabled="loading" @click="submit">
-    {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '내 추천 받기' }}
-  </button>
-  <p v-if="error" class="error" role="alert">{{ error }}</p>
+  <PartyHud title="내 상태" :filters="filters">
+    <button class="primary" :disabled="loading" @click="submit">
+      {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 내 추천 받기' }}
+    </button>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
+  </PartyHud>
+  </div>
 
   <template v-if="result">
     <p v-if="STATUS[result.members[0].status]" class="notes">{{ STATUS[result.members[0].status] }}</p>
