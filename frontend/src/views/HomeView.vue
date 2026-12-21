@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { BASELINE, clock, num, useLive, won } from '../api'
+import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
 import TrendBadge from '../components/TrendBadge.vue'
@@ -37,7 +37,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
             <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
             <b>{{ top.name || '이름 확인 중' }}</b>
           </RouterLink>
-          <p class="mrow"><span>평소 대비 {{ top.trend.status === 'players' ? '동접' : '시청자' }}</span><b class="num">{{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배</b></p>
+          <p class="mrow"><span>{{ top.trend.rise_basis === 'yesterday' ? '어제 이 시간 대비' : '평소 대비' }} {{ top.trend.status === 'players' ? '동접' : '시청자' }}</span><b class="num">{{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배</b></p>
           <span class="meter coin"><i v-for="n in 12" :key="n" :class="{ on: n <= cells }" /></span>
           <div class="boxes">
             <div><b class="num">{{ num(top.trend.viewers_now) }}</b><small>시청자</small></div>
@@ -53,7 +53,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
 
   <template v-if="data">
     <PageHead label="실시간" tone="coin" title="지금 뜨는 게임">
-      시청자가 {{ BASELINE[data.meta.baseline] || '평소' }}보다 크게 늘어난 게임이에요.
+      방송 시청자나 스팀 동접이 {{ BASELINE[data.meta.baseline] || '평소' }}보다 크게 늘어난 게임이에요.
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
     </PageHead>
 
@@ -73,7 +73,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
             <div class="t10-info">
               <b class="clip">{{ g.name || '이름 확인 중' }}</b>
               <TrendBadge :trend="g.trend" />
-              <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
+              <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
             </div>
           </li>
         </ol>

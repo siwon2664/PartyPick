@@ -70,3 +70,12 @@ export const STATUS = {
   private: '프로필 비공개: 취향을 반영하지 못했어요',
   playtime_hidden: '플레이 시간 비공개: 보유 목록만 반영했어요',
 }
+
+// 급상승 줄 이름 아래 한 줄: 상태마다 근거 값만, 없는 값(null·방송 없는 0)은 뺀다
+export function trendLine(t) {
+  const v = t.viewers_now ? `시청자 ${num(t.viewers_now)}명` : null
+  const p = t.players_now != null ? `동접 ${num(t.players_now)}명` : null
+  const c = t.channels_now != null ? `방송 ${num(t.channels_now)}개` : null
+  const parts = { hot: [v, p], stream: [v, c], players: [p] }[t.status] ?? [v, p]
+  return parts.filter(Boolean).join(' · ')
+}
