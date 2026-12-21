@@ -7,6 +7,10 @@ import TrendsView from './views/TrendsView.vue'
 import PartyView from './views/PartyView.vue'
 import MeView from './views/MeView.vue'
 
+// 밝은/어두운 테마: 고른 값이 있으면 그걸, 없으면 기기 설정을 따른다
+document.documentElement.dataset.theme =
+  localStorage.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [

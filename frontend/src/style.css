@@ -1,22 +1,23 @@
-/* 데모_RAG.html의 색·글꼴·카드 모양을 따른다 (12/21). 동작과 API 호출은 그대로 */
+/* 픽셀 HUD 테마 (12/21). 밝은 양피지 / 어두운 밤 두 가지, <html data-theme>로 전환. 동작과 API 호출은 그대로 */
 :root {
-  --bg: #EEF1EC; --panel: #FFFFFF; --ink: #18221F; --muted: #5E6B66; --line: #D5DCD7;
-  --accent: #0F7A6C; --accent-ink: #FFFFFF; --accent-soft: #D6EEE9;
-  --amber: #C9821B; --amber-soft: #F7E9D2; --bad: #B4432F;
-  --steam: #2A475E; --steam-soft: #E1E8EE;
-  --llm: #5B3FA8; --llm-soft: #E8E2F6;
-  --display: "Black Han Sans", "IBM Plex Sans KR", system-ui, sans-serif;
+  --bg: #F3E8C8; --panel: #FBF3DA; --sunk: #EADBAE; --ink: #1B1B1B; --muted: #6B5D3A; --line: #CDBB8A;
+  --edge: #1B1B1B; --shadow: #B9A77A; --grid: rgba(27, 27, 27, .05); --hi: rgba(255, 255, 255, .6); --lo: rgba(0, 0, 0, .22);
+  --accent: #23873F; --accent-ink: #FFFFFF; --accent-soft: #CDE8C7;
+  --amber: #B86E0E; --amber-soft: #F5D79B; --coin: #E9A132; --bad: #C2352B; --sky: #2D7FC1;
+  --steam: #2A475E; --steam-soft: #DCE3E2;
+  --llm: #5B3FA8; --llm-soft: #E4DBF2;
+  --pixel: "Galmuri11", "IBM Plex Sans KR", monospace;
+  --display: var(--pixel);
   --body: "IBM Plex Sans KR", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --mono: "Galmuri11", "JetBrains Mono", ui-monospace, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #111816; --panel: #1A2320; --ink: #E6ECE9; --muted: #9AA8A2; --line: #2C3834;
-    --accent: #3FC1AC; --accent-ink: #0B1513; --accent-soft: #183A34;
-    --amber: #E9A64A; --amber-soft: #3A2D18; --bad: #E57A64;
-    --steam: #8FB4D0; --steam-soft: #1C2B36; --llm: #BBA6F0; --llm-soft: #2B2442;
-    color-scheme: dark;
-  }
+:root[data-theme='dark'] {
+  --bg: #15130E; --panel: #221F17; --sunk: #2F2A1F; --ink: #F3E8C8; --muted: #B5A77F; --line: #3E3828;
+  --edge: #050504; --shadow: #000000; --grid: rgba(243, 232, 200, .04); --hi: rgba(255, 255, 255, .08); --lo: rgba(0, 0, 0, .45);
+  --accent: #3DBE62; --accent-ink: #0C1A10; --accent-soft: #1C3A24;
+  --amber: #F0B04F; --amber-soft: #3E2F14; --coin: #F0B04F; --bad: #F06A5E; --sky: #5DB2F0;
+  --steam: #8FB4D0; --steam-soft: #1C2B36; --llm: #BBA6F0; --llm-soft: #2B2442;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -209,3 +210,69 @@ section .card { background: var(--bg); border-color: transparent; }
   .detail { padding-left: 0; }
   .bars li { grid-template-columns: 90px 1fr 120px; font-size: 12px; }
 }
+
+/* ── 픽셀 HUD 겉모습: 두꺼운 테두리, 각진 모서리, 밀려난 그림자 ── */
+body {
+  background-color: var(--bg);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+h1, h2, .gnav a, button, .search, .btn2, .tabs button, .tbadge, .lg-ai, .lg-rt, .rk, .tag-llm, .no, .tr-rank { font-family: var(--pixel); }
+h1 { letter-spacing: 0; text-shadow: 3px 3px 0 var(--shadow); }
+h2 { font-weight: 400; font-size: 16px; }
+
+section, .panel, .card {
+  border: 3px solid var(--edge); border-radius: 0;
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 6px 6px 0 var(--shadow);
+}
+section .card { background: var(--panel); border-color: var(--edge); }
+section > h2:first-child, .panel > h2:first-child { padding-bottom: 8px; border-bottom: 2px dashed var(--muted); }
+
+button, .search, .btn2 {
+  border: 3px solid var(--edge); border-radius: 0; background: var(--panel);
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 3px 3px 0 var(--shadow);
+  transition: transform .05s, box-shadow .05s;
+}
+button:hover, .btn2:hover { border-color: var(--edge); transform: translate(-1px, -1px); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 4px 4px 0 var(--shadow); }
+button:active:not(:disabled), .search:active, .btn2:active { transform: translate(3px, 3px); box-shadow: inset 3px 3px 0 var(--lo), 0 0 0 var(--shadow); }
+.search, button.primary { border: 3px solid var(--edge); background: var(--accent); color: var(--accent-ink); }
+.btn2 { color: var(--ink); background: var(--coin); }
+.btn2:hover { background: var(--coin); }
+button.ghost { box-shadow: none; border: 0; }
+button.ghost:hover { transform: none; box-shadow: none; }
+
+input:not([type='checkbox']) { background: var(--sunk); border: 3px solid var(--edge); border-radius: 0; box-shadow: inset 3px 3px 0 var(--lo); }
+input[type='checkbox'] { width: 18px; height: 18px; }
+button:focus-visible, input:focus-visible, a:focus-visible, .plot:focus-visible { outline: 3px dashed var(--accent); outline-offset: 3px; }
+
+.gnav { border-bottom: 3px solid var(--edge); gap: 0; }
+.gnav a { font-weight: 400; border-bottom: 0; margin-bottom: 0; }
+.gnav a.router-link-exact-active { background: var(--accent); color: var(--accent-ink); }
+
+.tabs { background: var(--sunk); border: 3px solid var(--edge); border-radius: 0; padding: 3px; box-shadow: inset 2px 2px 0 var(--lo); }
+.tabs button, .tabs button:hover { border: 0; border-radius: 0; box-shadow: none; transform: none; }
+.tabs button[aria-pressed='true'] { box-shadow: inset 2px 2px 0 var(--hi), inset -2px -2px 0 var(--lo); }
+
+/* 칩·배지: 각진 상자 */
+.lg-ai, .lg-rt, .tbadge, .tag, .chip, .tag-llm, .rk { border-radius: 0; border: 2px solid var(--edge); font-weight: 400; }
+.lg-rt, .tbadge.stream { background: var(--coin); color: #1B1B1B; }
+.tag { color: var(--ink); background: var(--sunk); }
+.chip { background: var(--sunk); }
+.ld { border-radius: 0; }
+.notes { border-radius: 0; border: 2px solid var(--edge); }
+.lead::before { border-radius: 0; }
+
+/* 이미지: 두꺼운 테두리 액자 */
+.cover { border-bottom: 3px solid var(--edge); }
+.tr-row img, .tr-row .noimg, .rimg, .rank img, .streams img { border-radius: 0; border: 2px solid var(--edge); }
+.rank img { border: 0; }
+
+/* 칸 막대 (HUD 미터) */
+.track { height: 16px; border-radius: 0; border: 2px solid var(--edge); background: var(--sunk); padding: 2px; }
+.track i { border-radius: 0; background: repeating-linear-gradient(90deg, var(--accent) 0 10px, transparent 10px 12px); }
+.tip { border-radius: 0; font-family: var(--pixel); }
+.dot { border-radius: 0; }
+
+/* 테마 전환 버튼 */
+.theme-btn { padding: 2px 10px; font-size: 12px; }
+.rank, .rank:hover, .rank:active:not(:disabled) { box-shadow: none; transform: none; border: 0; }

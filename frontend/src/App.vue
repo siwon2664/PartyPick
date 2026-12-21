@@ -1,3 +1,13 @@
+<script setup>
+import { ref } from 'vue'
+
+const dark = ref(document.documentElement.dataset.theme === 'dark')
+function toggleTheme() {
+  dark.value = !dark.value
+  document.documentElement.dataset.theme = localStorage.theme = dark.value ? 'dark' : 'light'
+}
+</script>
+
 <template>
   <div class="wrap">
     <header>
@@ -8,6 +18,7 @@
       <div class="lg">
         <span class="lg-ai">AI 추천</span>
         <span class="lg-rt"><i class="ld" />실시간</span>
+        <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
       </div>
     </header>
     <nav class="gnav" aria-label="메뉴">
