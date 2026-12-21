@@ -508,3 +508,14 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .gm-thumbs button[aria-pressed='true'] { border-color: var(--accent); opacity: 1; }
 .gm-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .gm-play { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 20px; text-shadow: 0 0 6px #000; }
+
+/* ── 랭킹: 줄마다 오른쪽 큰 숫자 (보기에 따라 배율·시청자·동접) + 할인 표시 ── */
+.rank { grid-template-columns: 22px auto minmax(0, 1fr) 92px 84px; }
+.rank .big { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.rank .big b { font-family: var(--pixel); font-weight: 400; font-size: 20px; }
+.rank .big small { font-family: var(--pixel); font-size: 10px; color: var(--muted); }
+.rsale { font-size: 12px; font-family: var(--mono); white-space: nowrap; }
+.rsale b { font-family: var(--pixel); font-weight: 400; font-size: 12px; padding: 0 5px; background: var(--accent); color: var(--accent-ink); }
+.tabs button:disabled { opacity: .35; cursor: not-allowed; }
+@media (max-width: 520px) { .rank { grid-template-columns: 22px minmax(0, 1fr) 72px; } .rank .spark { display: none; } }
+.detail > .btn2.sm { align-self: flex-start; justify-self: start; width: max-content; }
