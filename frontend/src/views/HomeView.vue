@@ -6,7 +6,6 @@ import PageHead from '../components/PageHead.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
 const { data, error, load } = useLive(() => '/api/v1/home')
-const store = (g) => `https://store.steampowered.com/app/${g.app_id}`
 
 // 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 대체 표지
 const poster = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image]
@@ -39,7 +38,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <p v-if="!data" class="sub">{{ error || '불러오는 중…' }}</p>
         <p v-else-if="!top" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
         <template v-else>
-          <RouterLink class="win-game" :to="{ path: '/trends', query: { game: top.app_id } }">
+          <RouterLink class="win-game" :to="`/games/${top.app_id}`">
             <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
             <b>{{ top.name || '이름 확인 중' }}</b>
           </RouterLink>
@@ -70,7 +69,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <button class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
         <ol ref="row" class="t10">
           <li v-for="(g, i) in data.data.trending" :key="g.app_id">
-            <RouterLink class="t10-item" :to="{ path: '/trends', query: { game: g.app_id } }" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
+            <RouterLink class="t10-item" :to="`/games/${g.app_id}`" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
               <span class="t10-poster">
                 <GameImg :src="poster(g)" :name="g.name" :id="g.app_id" />
@@ -92,7 +91,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <h3>파티픽에서 많이 고르는 게임</h3>
         <ol class="lines">
           <li v-for="(g, i) in data.data.picks" :key="g.app_id" class="lite-row">
-            <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ i + 1 }}. {{ g.name || '이름 확인 중' }}</a>
+            <RouterLink :to="`/games/${g.app_id}`">{{ i + 1 }}. {{ g.name || '이름 확인 중' }}</RouterLink>
             <small>최근 7일 {{ num(g.final_picks_7d) }}번 선택</small>
           </li>
         </ol>
@@ -102,7 +101,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
         <h3>방금 할인 시작</h3>
         <ul class="sale-grid">
           <li v-for="g in data.data.sales" :key="g.app_id">
-            <a class="sale" :href="store(g)" target="_blank" rel="noopener noreferrer">
+            <RouterLink class="sale" :to="`/games/${g.app_id}`">
               <span class="sale-img">
                 <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
                 <b class="sale-off">-{{ Math.round(g.discount_pct * 100) }}%</b>
@@ -111,7 +110,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
                 <b class="clip">{{ g.name || '이름 확인 중' }}</b>
                 <span class="sale-meta"><span class="money">{{ won(g.price_krw) }}</span><small>{{ clock(g.detected_at) }} 시작</small></span>
               </span>
-            </a>
+            </RouterLink>
           </li>
         </ul>
       </section>

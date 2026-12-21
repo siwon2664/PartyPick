@@ -7,12 +7,12 @@ const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음
 
 <template>
   <li class="card">
-    <a class="cover" :href="`https://store.steampowered.com/app/${g.app_id}`" target="_blank" rel="noopener">
+    <RouterLink class="cover" :to="`/games/${g.app_id}`">
       <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
       <span v-if="$slots.badge" class="rk"><slot name="badge" /></span>
-    </a>
+    </RouterLink>
     <div class="card-body">
-      <h3 class="cname">{{ g.name }}</h3>
+      <h3 class="cname"><RouterLink :to="`/games/${g.app_id}`">{{ g.name }}</RouterLink></h3>
       <p class="key">
         <span><b>{{ price }}</b></span>
         <span>{{ g.max_players ? `최대 ${g.max_players}인` : '인원 정보 없음' }}</span>

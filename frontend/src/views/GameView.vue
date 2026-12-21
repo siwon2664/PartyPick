@@ -1,0 +1,144 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { clock, num, useLive, won } from '../api'
+import GameImg from '../components/GameImg.vue'
+import LineChart from '../components/LineChart.vue'
+import StreamList from '../components/StreamList.vue'
+import TrendBadge from '../components/TrendBadge.vue'
+
+// 게임 상세: 위에 제목, 왼쪽 넓은 칸에 이미지·가격·실시간·그래프·할인 기록·설명, 오른쪽 좁은 칸에 요약 정보
+const route = useRoute()
+const id = computed(() => Number(route.params.id))
+const { data, error, load } = useLive(() => `/api/v1/games/${id.value}`)
+const d = computed(() => data.value?.data)
+const g = computed(() => d.value?.game)
+
+const SPANS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
+const span = ref('1h')
+const series = computed(() => {
+  const s = d.value?.series
+  if (!s) return []
+  return span.value === '1h' ? s['1h'] : span.value === '7d' ? s['30d'].slice(-7) : s['30d']
+})
+const pick = (key) => series.value.map((p) => ({ at: p.at, value: p[key] }))
+const pricePoints = computed(() => (d.value?.prices || []).map((p) => ({ at: p.at, value: p.price_krw })))
+
+const pct = (v) => `${Math.round(v * 100)}%`
+// 할인 전 가격: 정확한 값이 없어서 할인가와 할인율로 거꾸로 구한다 (100원 단위)
+const initial = computed(() => {
+  const x = g.value
+  return x?.discount_pct && x.price_krw ? Math.round(x.price_krw / (1 - x.discount_pct) / 100) * 100 : null
+})
+const date = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '-')
+const lowest = computed(() => {
+  const ps = (d.value?.prices || []).filter((p) => p.price_krw != null)
+  return ps.length ? ps.reduce((a, b) => (b.price_krw < a.price_krw ? b : a)) : null
+})
+const players = (x) => (x.max_players ? `최대 ${x.max_players}명` : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
+const modes = (x) => [x.online_coop && '온라인 협동', x.online_pvp && '온라인 PvP', x.local_multi && '로컬 멀티'].filter(Boolean).join(' · ') || '-'
+const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
+</script>
+
+<template>
+  <p v-if="error && !data" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
+  <p v-else-if="!g" class="sub">게임 정보를 불러오는 중…</p>
+
+  <article v-else class="gv">
+    <header class="gv-head">
+      <h2 class="ptitle">{{ g.name }}</h2>
+      <p v-if="g.name_en && g.name_en !== g.name" class="sub">({{ g.name_en }})</p>
+    </header>
+
+    <div class="gv-grid">
+      <div class="gv-main">
+        <div class="gv-hero"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" :lazy="false" /></div>
+
+        <!-- 가격 줄: 참고한 상점 페이지처럼 이름 · 할인율 · 원래 가격(취소선) · 지금 가격 · 상점 버튼 -->
+        <div class="gv-buy">
+          <b class="clip">{{ g.name }}</b>
+          <span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
+          <span class="gv-price"><s v-if="initial">{{ won(initial) }}</s><b>{{ won(g.price_krw) }}</b></span>
+          <a class="search sm" :href="store" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
+        </div>
+
+        <section class="win">
+          <div class="win-bar"><i /><i /><i /><span>지금 // 실시간</span></div>
+          <div class="win-body">
+            <p v-if="!d.live" class="sub">이 게임은 실시간 값을 모으지 않아요.</p>
+            <template v-else>
+              <p class="gv-line"><TrendBadge :trend="d.live.trend" /> <small class="sub">{{ clock(d.live.updated_at) }} 갱신</small></p>
+              <div class="boxes">
+                <div><b class="num">{{ num(d.live.trend.viewers_now) }}</b><small>시청자</small></div>
+                <div><b class="num">{{ num(d.live.trend.players_now) }}</b><small>동접</small></div>
+                <div><b class="num">{{ d.live.recent_positive_ratio == null ? '-' : pct(d.live.recent_positive_ratio) }}</b><small>최근 30일 평가</small></div>
+              </div>
+              <p class="gv-plats sub">
+                <span v-for="p in d.live.platforms" :key="p.platform">{{ { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }[p.platform] }} {{ num(p.viewers_now) }}</span>
+              </p>
+            </template>
+          </div>
+        </section>
+
+        <section>
+          <div class="gv-sec">
+            <h3>추이</h3>
+            <div class="tabs" role="group" aria-label="기간">
+              <button v-for="(name, k) in SPANS" :key="k" :aria-pressed="span === k" @click="span = k">{{ name }}</button>
+            </div>
+          </div>
+          <div class="charts">
+            <LineChart :points="pick('viewers')" label="방송 시청자" />
+            <LineChart :points="pick('players')" label="스팀 동접" />
+          </div>
+        </section>
+
+        <section>
+          <h3>가격 · 할인 기록</h3>
+          <p class="sub">12월 19일부터 모은 기록이에요. 그 전 할인은 아직 몰라요.</p>
+          <div class="charts">
+            <LineChart :points="pricePoints" label="날마다 최저가" />
+            <div>
+              <p v-if="lowest" class="gv-line">모은 기간 최저가 <b class="money">{{ won(lowest.price_krw) }}</b> <small class="sub">{{ date(lowest.at) }}</small></p>
+              <p v-if="!d.sales.length" class="sub">모은 기간에 할인을 시작한 기록이 없어요.</p>
+              <ul v-else class="lines">
+                <li v-for="s in d.sales" :key="s.detected_at" class="lite-row">
+                  <span>{{ date(s.detected_at) }} 할인 시작<small v-if="s.discount_end_at" class="sub"> · {{ date(s.discount_end_at) }}까지</small></span>
+                  <span><span class="money off">-{{ pct(s.discount_pct) }}</span><span class="money">{{ won(s.price_krw) }}</span></span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="g.description">
+          <h3>게임 설명</h3>
+          <p class="gv-desc">{{ g.description }}</p>
+        </section>
+
+        <section>
+          <h3><i class="ld" />지금 방송</h3>
+          <StreamList :app-id="g.app_id" />
+        </section>
+      </div>
+
+      <aside class="gv-side">
+        <div class="win">
+          <div class="win-body">
+            <dl class="gv-info">
+              <dt>출시일</dt><dd>{{ g.release_date || '-' }}</dd>
+              <dt>인원</dt><dd>{{ players(g) }}</dd>
+              <dt>멀티</dt><dd>{{ modes(g) }}</dd>
+              <dt>한국어</dt><dd>{{ g.korean ? '지원' : '미지원' }}</dd>
+              <dt>평가</dt><dd>{{ g.positive_ratio == null ? '-' : `${pct(g.positive_ratio)} 좋아요` }} <small class="sub">({{ num(g.review_count) }})</small></dd>
+              <dt>플랫폼</dt><dd>{{ (g.platforms || []).join(', ') || '-' }}</dd>
+            </dl>
+            <div v-if="g.tags?.length" class="gv-tags">
+              <span v-for="t in g.tags.slice(0, 16)" :key="t" class="chip">{{ t }}</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </article>
+</template>

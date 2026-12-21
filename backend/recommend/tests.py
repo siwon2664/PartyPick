@@ -178,3 +178,29 @@ class SpaTest(SimpleTestCase):
                 for u in ("/../secret.txt", "/%2e%2e/secret.txt", "/..%5csecret.txt"):
                     r = get(u)
                     self.assertNotIn(b"secret", body(r) if r.streaming else r.content)
+
+
+class GameTest(SimpleTestCase):
+    """게임 상세: 없는 게임은 404, 검색 서버가 죽으면 503."""
+
+    def setUp(self):
+        from trends import views as T
+        self.T = T
+        T._cache.clear()
+        self.addCleanup(T._cache.clear)
+
+    def test_not_found(self):
+        class FakeES:
+            def options(self, **kw):
+                return self
+
+            def get(self, **kw):
+                return {"found": False}
+
+        with patch.object(self.T, "es", FakeES):
+            r = self.client.get("/api/v1/games/1")
+        self.assertEqual((r.status_code, r.json()["error"]["code"]), (404, "GAME_NOT_FOUND"))
+
+    def test_search_down(self):
+        with patch.object(self.T, "es", side_effect=ConnectionError):
+            self.assertEqual(self.client.get("/api/v1/games/1").status_code, 503)
