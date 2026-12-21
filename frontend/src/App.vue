@@ -22,7 +22,6 @@ function toggleFold() {
         <RouterLink to="/" class="brand"><i class="mark" /><span class="sb-text">파티픽</span></RouterLink>
         <button class="sb-fold" :aria-label="folded ? '사이드바 펴기' : '사이드바 접기'" :aria-expanded="!folded" @click="toggleFold">{{ folded ? '»' : '«' }}</button>
       </div>
-      <RouterLink class="search sb-cta" to="/party" title="게임 찾기">▶<span class="sb-text"> 게임 찾기</span></RouterLink>
       <nav class="sb-nav" aria-label="메뉴">
         <RouterLink to="/" title="홈"><span class="ico" aria-hidden="true">⌂</span><span class="sb-text">홈</span></RouterLink>
         <RouterLink to="/party" title="추천"><span class="ico" aria-hidden="true">★</span><span class="sb-text">추천</span></RouterLink>
