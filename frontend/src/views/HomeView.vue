@@ -102,10 +102,19 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
 
       <section v-if="data.data.sales.length">
         <h3>방금 할인 시작</h3>
-        <ul class="lines">
-          <li v-for="g in data.data.sales" :key="g.app_id" class="lite-row">
-            <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ g.name || '이름 확인 중' }}</a>
-            <span><span class="money off">-{{ Math.round(g.discount_pct * 100) }}%</span><span class="money">{{ won(g.price_krw) }}</span> <small>{{ clock(g.detected_at) }}</small></span>
+        <ul class="sale-grid">
+          <li v-for="g in data.data.sales" :key="g.app_id">
+            <a class="sale" :href="store(g)" target="_blank" rel="noopener noreferrer">
+              <span class="sale-img">
+                <img v-if="g.header_image" :src="g.header_image" alt="" loading="lazy" />
+                <span v-else class="noimg">이미지 없음</span>
+                <b class="sale-off">-{{ Math.round(g.discount_pct * 100) }}%</b>
+              </span>
+              <span class="sale-body">
+                <b class="clip">{{ g.name || '이름 확인 중' }}</b>
+                <span class="sale-meta"><span class="money">{{ won(g.price_krw) }}</span><small>{{ clock(g.detected_at) }} 시작</small></span>
+              </span>
+            </a>
           </li>
         </ul>
       </section>
