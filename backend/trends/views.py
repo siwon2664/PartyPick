@@ -80,11 +80,15 @@ def parse_es_date(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def names(ids):
+def games(ids):
     if not ids:
         return {}
-    r = es().mget(index=GAMES, ids=[str(i) for i in ids], source=["name"])
-    return {int(d["_id"]): d["_source"].get("name") for d in r["docs"] if d.get("found")}
+    r = es().mget(index=GAMES, ids=[str(i) for i in ids], source=["name", "header_image"])
+    return {int(d["_id"]): d["_source"] for d in r["docs"] if d.get("found")}
+
+
+def names(ids):
+    return {i: g.get("name") for i, g in games(ids).items()}
 
 
 def minute_points(ids, end):
@@ -149,7 +153,7 @@ def build_trends(window, platform, limit):
     last = parse_es_date(last_text) or last_update()
     top = S.rank(docs, platform, limit)
     ids = [d["app_id"] for d, _ in top]
-    name = names(ids)
+    info = games(ids)
     if window == "1h":
         end = min(now, last) if last else now
         series = {i: S.fill_minutes(p, end, platform) for i, p in minute_points(ids, end).items()} if ids else {}
@@ -164,7 +168,8 @@ def build_trends(window, platform, limit):
             if any(daily.values()):
                 source = "game-daily"
             series = {i: S.fill_days(S.merge_daily(ts.get(i, {}), daily.get(i, {})), today, days) for i in ids}
-    data = [{"rank": n + 1, "app_id": d["app_id"], "name": name.get(d["app_id"]), "trend": t,
+    data = [{"rank": n + 1, "app_id": d["app_id"], "name": info.get(d["app_id"], {}).get("name"),
+             "header_image": info.get(d["app_id"], {}).get("header_image"), "trend": t,
              "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}
             for n, (d, t) in enumerate(top)]
     baseline = max(docs, key=lambda d: d.get("updated_at") or "").get("baseline") if docs else None
