@@ -1088,9 +1088,10 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 {
   "data": [
     { "rank": 1, "app_id": 3527290, "name": "PEAK", "header_image": "https://.../header.jpg",
+      "tags": ["협동", "등반", "멀티플레이어"],
       "price_krw": 8600, "discount_pct": 0.6,
       "trend": { "status": "hot", "viewers_now": 18400, "players_now": 52100, "viewer_ratio": 1.9, "player_ratio": 1.4,
-                 "rise_ratio": 1.6, "stream_rise": 1.6, "channels_now": 42, "top_channel_share": 0.18 },
+                 "rise_ratio": 1.6, "rise_basis": "baseline", "stream_rise": 1.6, "players_vs_yesterday": 1.1, "channels_now": 42, "top_channel_share": 0.18 },
       "platforms": [
         { "platform": "twitch", "viewers_now": 12100, "viewer_ratio": 1.7 },
         { "platform": "chzzk", "viewers_now": 4200, "viewer_ratio": 2.3 },
@@ -1109,9 +1110,10 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 | 순서 (`sort`) | `trend` (급상승, 기본): 상승 점수가 있는 게임만 (아래 "급상승 (12/21)"). `hot` 먼저, 그다음 기준 대비 점수 높은 순. `viewers` (전체 랭킹): 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). `players` (전체 랭킹): 지금 스팀 동접 많은 순, 방송이 없는 게임도 들어감 (12/21 더함) |
 | 거르기 | `on_sale=true`: `games.discount_pct` > 0 (지금 할인 중). `multi=true`: 온라인 협동·대전, 같은 화면 멀티 중 하나가 있거나 `max_players` 2 이상. 순위 앞 500개 안에서 거른다 (12/21 더함) |
 | `price_krw`, `discount_pct` | `games` 색인의 가장 최근 가격 (원, 0~1). 모르면 `null` (12/21 더함) |
-| 급상승 (12/21) | 두 신호 중 큰 것으로 줄 세움. **방송 신호** `stream_rise` = (지금 시청자 − 1위 채널 시청자) ÷ 평소 시청자. 지금 방송 (`live-streams`)이 3개 이상일 때만. **동접 신호** = `player_ratio`. 동접 300명 이상이고 2시간 안에 잰 값만. 둘 중 하나가 1.1배를 넘어야 목록에 들어감 🔸. 스트리머 한 명 때문에 오른 게임은 1위 채널을 빼면 평소 수준이라 빠진다 |
+| `tags` (12/21) | `games` 색인의 한국어 태그 앞 3개. 없으면 빈 배열. `trend.players_vs_yesterday`는 `platform=all`이면 모든 `sort`에서 채움 (어제 같은 시각 동접이 300명 이상일 때) |
+| 급상승 (12/21) | 두 신호 중 큰 것으로 줄 세움. **방송 신호** `stream_rise` = (지금 시청자 − 1위 채널 시청자) ÷ 평소 시청자. 지금 방송 (`live-streams`)이 3개 이상일 때만. **동접 신호** = `player_ratio` (평소 대비)와 어제 같은 시각 (±10분) 대비 중 큰 것. 동접 300명 이상 (어제 값도)이고 2시간 안에 잰 값만. 평소가 아직 1시간 평균일 때 하루 종일 꾸준히 오른 게임도 잡으려고 어제와 비교한다 (12/21). 둘 중 하나가 1.1배를 넘어야 목록에 들어감 🔸. 스트리머 한 명 때문에 오른 게임은 1위 채널을 빼면 평소 수준이라 빠진다 |
 | `trend.status` (12/21 바뀜) | API가 상승 점수로 다시 매김: `hot` (방송 신호 1.5배 이상 + 동접 신호 1.2배 이상), `stream` (방송 신호가 더 큼, "방송 급상승"), `players` (동접 신호가 더 큼, "동접 급상승", 새로), `calm` (둘 다 1.1배 이하). 플랫폼을 고르면 동접 신호는 쓰지 않음. `game-stats.status` (Flink)는 그대로 |
-| `trend`에 더한 값 (12/21) | `rise_ratio` (상태를 정한 신호의 배율, 화면의 "평소의 N배". calm이면 null), `stream_rise`, `channels_now` (지금 방송 수), `top_channel_share` (1위 채널 비중 0~1). 방송 목록을 못 읽으면 뒤 둘은 null |
+| `trend`에 더한 값 (12/21) | `rise_ratio` (상태를 정한 신호의 배율. calm이면 null), `rise_basis` (`baseline` = 평소 대비 → "평소의 N배", `yesterday` = 어제 같은 시각 대비 → "어제 이 시간의 N배". calm이면 null), `players_vs_yesterday`, `stream_rise`, `channels_now` (지금 방송 수), `top_channel_share` (1위 채널 비중 0~1). 방송 목록을 못 읽으면 뒤 둘은 null |
 | `trend` | 홈, 추천 카드, 게임 상세, 비교도 같은 이름을 씀. 화면에 안 쓰는 항목은 빼도 됨 |
 | `series` | 빈 칸 없이 채워서 줌: 1h = 1분 간격 60칸 (`at`은 시각), 7d = 7칸, 30d = 30칸 (`at`은 KST 날짜, 평균값). 위 예시는 두 칸만 적음 |
 | `null`과 0 | 수집기가 멈췄거나 수집 전이면 `null`, 수집했는데 방송이 없으면 0 |
@@ -1266,6 +1268,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/21 | **가공이 빈 건수 일별 기록** (박상범): 원본별 '변환 실패'와 '값 없음'을 나누어 센다. 카테고리 없는 방송은 '매핑 확인 전'에 넣지 않는다 | 처음엔 빈 값을 모두 실패로 셌더니 12/20에 3만 줄이 나왔는데, 실제로는 무료 게임 가격·카테고리 없는 방송처럼 원래 null인 값이었음. 형식 오류는 0 | `pipeline-checks`에 `kind=quality` 문서 (항목 더함). Kibana 표 하나 더함 |
 | 12/21 | **전체 랭킹** (박상범): 트렌드 API에 `sort` (trend·viewers·players)와 `on_sale`·`multi` 거르기를 더함 | 급상승 순서만으로는 작은 게임이 위로 올라오고, "지금 제일 많이 보는·하는 게임"을 볼 수 없음 | 계약 ④에 항목만 더함. 기본값은 예전과 같아 지금 화면은 그대로 |
 | 12/21 | **급상승을 상승 점수로** (박상범): 1위 채널을 뺀 시청자 배율 (방송 3개 이상)과 스팀 동접 배율 (300명 이상, 2시간 안) 중 큰 것으로 줄 세움. `trend.status`에 `players` (동접 급상승)를 더함 | 12/21 급상승 상위 15개 중 12개가 방송 1~3개에 1위 채널이 시청자의 87~100%였음 (스트리머 한 명이 켠 것). 조건으로 거르면 목록이 거의 빔 | 계약 ④의 순서와 `status` 뜻이 바뀜 (A에게 알림). 홈의 "지금 뜨는 게임"도 같은 함수라 같이 바뀜 |
+| 12/21 | **급상승 동접 신호에 '어제 같은 시각 대비' 더함** (박상범) | 기준선이 아직 1시간 평균이라 하루 종일 오른 게임이 1배로 보임 (Crab Game: 어제 이 시각의 2.9배인데 배율 0.996) | `trend.rise_basis`, `players_vs_yesterday` 더함. 화면은 basis에 따라 "평소의"/"어제 이 시간의" |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
