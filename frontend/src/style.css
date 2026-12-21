@@ -562,9 +562,13 @@ a.rank { color: inherit; text-decoration: none; }
 /* 12/21 조건 접기 (FilterForm) · 계정 링크 */
 .cond > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
 .cond > summary::-webkit-details-marker { display: none; }
-.cond > summary h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.cond > summary b { display: flex; align-items: center; gap: 8px; }
 .cond > summary .caret { font-size: 13px; color: var(--muted); }
 .cond[open] > summary { margin-bottom: 12px; }
+.cond { border-top: 1px dashed var(--line); padding-top: 10px; }
+.add-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
+.add-row > button { flex: none; }
+.add-row .hint { margin: 0; }
 .cond { display: flex; flex-direction: column; gap: 10px; }
 a.profile { text-decoration: none; }
 /* 방송 탭: 눌러서 옮겨 갈 때 위 메뉴 줄에 가리지 않게, 줄 전체가 누르는 칸 */

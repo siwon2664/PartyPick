@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { BASELINE, clock, num, trendLine, useLive } from '../api'
 import LineChart from '../components/LineChart.vue'
@@ -12,16 +12,11 @@ const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
 const span = ref('1h')
 const platform = ref('all')
+// 처음엔 모두 접어 둔다. 홈에서 게임을 골라 왔을 때만 그 게임을 펼친다 (12/21)
 const open = ref(Number(useRoute().query.game) || null)
 
 const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10`)
 
-// 처음엔 1위를 펼쳐 둔다. 홈에서 골라 왔으면 그 게임
-const stop = watch(data, (d) => {
-  if (!d?.data.length) return
-  if (!d.data.some((g) => g.app_id === open.value)) open.value = d.data[0].app_id
-  stop()
-})
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>

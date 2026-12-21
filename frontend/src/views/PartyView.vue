@@ -55,10 +55,13 @@ async function submit() {
       <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
       <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
     </div>
-    <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 친구 추가</button>
-    <p class="hint">혼자면 내 계정만 넣으세요. 친구를 더하면 파티 추천으로 바뀌어요.</p>
-    <p v-if="account && !account.steam_profile" class="hint"><RouterLink to="/account">스팀 프로필을 등록</RouterLink>하면 첫 칸에 자동으로 들어가요.</p>
-    <p v-else-if="account === null" class="hint"><RouterLink to="/login">로그인</RouterLink>하고 스팀 프로필을 등록하면 첫 칸에 자동으로 들어가요.</p>
+    <!-- 친구 추가 버튼 옆 한 줄 안내 (칸이 길어지지 않게) -->
+    <div class="add-row">
+      <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 친구 추가</button>
+      <span class="hint">혼자면 내 계정만, 친구를 더하면 파티 추천이에요.<template v-if="account && !account.steam_profile">
+        <RouterLink to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template><template v-else-if="account === null">
+        <RouterLink to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></span>
+    </div>
   </section>
 
   <FilterForm v-model="filters" />
