@@ -20,8 +20,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
       <h1>오늘 같이 할<br /><span>게임</span>을<br />한 번에.</h1>
       <p class="hero-sub">혼자 또는 친구 2~8명, 오늘 뭐 하지? 스팀 플레이 기록으로 취향을 읽고, 모두에게 맞는 게임을 골라 드려요.</p>
       <div class="row">
-        <RouterLink class="search" to="/party">▶ 친구랑 찾기</RouterLink>
-        <RouterLink class="btn2" to="/me">혼자 찾기</RouterLink>
+        <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
       </div>
       <dl class="stats">
         <div><dt>2~8명</dt><dd>파티 인원</dd></div>
@@ -110,8 +109,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
       <p>스팀 ID만 넣으면 돼요. 가입도, 설치도 없어요.</p>
     </div>
     <div class="cta-btns">
-      <RouterLink class="search" to="/party">▶ 친구랑 찾기</RouterLink>
-      <RouterLink class="btn2" to="/me">혼자 찾기</RouterLink>
+      <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
     </div>
   </div>
 </template>
