@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { BASELINE, clock, num, useLive } from '../api'
 import LineChart from '../components/LineChart.vue'
+import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
@@ -53,7 +54,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
       <li v-for="g in data.data" :key="g.app_id">
         <button class="rank" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
           <span class="no">{{ g.rank }}</span>
-          <span class="rimg"><img v-if="g.header_image" :src="g.header_image" alt="" loading="lazy" /></span>
+          <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
           <span class="who">
             <span class="line"><b>{{ g.name || '이름 확인 중' }}</b> <TrendBadge :trend="g.trend" /></span>
             <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>

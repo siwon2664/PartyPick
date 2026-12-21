@@ -6,6 +6,9 @@ function toggleTheme() {
   dark.value = !dark.value
   document.documentElement.dataset.theme = localStorage.theme = dark.value ? 'dark' : 'light'
 }
+
+// 로그인한 사람 이름. 로그인 기능이 생기면 여기에 넣는다 (지금은 localStorage.user로 미리 볼 수 있음)
+const user = ref(localStorage.user || '')
 </script>
 
 <template>
@@ -19,8 +22,10 @@ function toggleTheme() {
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
-        <RouterLink class="btn2 sm" to="/login">로그인</RouterLink>
-        <RouterLink class="search sm" to="/party">게임 찾기</RouterLink>
+        <button v-if="user" class="profile" :aria-label="`${user} 프로필`">
+          <span class="avatar" aria-hidden="true">{{ user.slice(-2) }}</span><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <RouterLink v-else class="btn2 sm" to="/login">로그인</RouterLink>
       </div>
     </div>
   </header>
