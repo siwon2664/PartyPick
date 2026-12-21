@@ -566,9 +566,7 @@ a.rank { color: inherit; text-decoration: none; }
 .cond > summary .caret { font-size: 13px; color: var(--muted); }
 .cond[open] > summary { margin-bottom: 12px; }
 .cond { border-top: 1px dashed var(--line); padding-top: 10px; }
-.add-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; }
-.add-row > button { flex: none; }
-.add-row .hint { margin: 0; }
+button.add { align-self: flex-start; }
 .cond { display: flex; flex-direction: column; gap: 10px; }
 a.profile { text-decoration: none; }
 /* 방송 탭: 눌러서 옮겨 갈 때 위 메뉴 줄에 가리지 않게, 줄 전체가 누르는 칸 */

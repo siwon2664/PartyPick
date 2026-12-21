@@ -50,18 +50,18 @@ async function submit() {
   <div class="forge">
   <div class="forge-main">
   <section>
-    <h3>누가 하나요?</h3>
-    <div v-for="(_, i) in members" :key="i" class="row">
-      <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
-      <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
-    </div>
-    <!-- 친구 추가 버튼 옆 한 줄 안내 (칸이 길어지지 않게) -->
-    <div class="add-row">
-      <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 친구 추가</button>
+    <!-- 안내는 제목 오른쪽 한 줄 (칸이 길어지지 않게) -->
+    <div class="cond-head">
+      <h3>누가 하나요?</h3>
       <span class="hint">혼자면 내 계정만, 친구를 더하면 파티 추천이에요.<template v-if="account && !account.steam_profile">
         <RouterLink to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template><template v-else-if="account === null">
         <RouterLink to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></span>
     </div>
+    <div v-for="(_, i) in members" :key="i" class="row">
+      <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
+      <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
+    </div>
+    <button v-if="members.length < MAX_MEMBERS" class="ghost add" @click="members.push('')">+ 친구 추가</button>
   </section>
 
   <FilterForm v-model="filters" />
