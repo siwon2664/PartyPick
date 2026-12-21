@@ -41,22 +41,20 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 <template>
   <PageHead label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 접속자로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
 
-  <div class="toolbar">
+  <!-- 왼쪽: 보기 (가장 중요) · 오른쪽: 기간·플랫폼 드롭다운과 거르기 체크 -->
+  <div class="rk-bar">
     <div class="tabs" role="group" aria-label="보기">
       <button v-for="(name, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ name }}</button>
     </div>
-    <div class="tabs" role="group" aria-label="거르기">
-      <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
-      <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
-    </div>
-  </div>
-  <div class="toolbar">
-    <div class="tabs" role="group" aria-label="기간">
-      <button v-for="(name, k) in WINDOWS" :key="k" :aria-pressed="span === k" @click="span = k">{{ name }}</button>
-    </div>
-    <div class="tabs" role="group" aria-label="방송 플랫폼">
-      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" :disabled="sort === 'players' && k !== 'all'"
-        :title="sort === 'players' && k !== 'all' ? '동접 순은 전체만 볼 수 있어요' : null" @click="platform = k">{{ name }}</button>
+    <div class="rk-opts">
+      <label class="rk-pick"><span>기간</span>
+        <select v-model="span"><option v-for="(name, k) in WINDOWS" :key="k" :value="k">{{ name }}</option></select>
+      </label>
+      <label class="rk-pick" :title="sort === 'players' ? '동접 순은 전체만 볼 수 있어요' : null"><span>플랫폼</span>
+        <select v-model="platform" :disabled="sort === 'players'"><option v-for="(name, k) in PLATFORMS" :key="k" :value="k">{{ name }}</option></select>
+      </label>
+      <button class="rk-check" :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
+      <button class="rk-check" :aria-pressed="multi" @click="multi = !multi">멀티만</button>
     </div>
   </div>
 

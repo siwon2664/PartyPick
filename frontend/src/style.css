@@ -519,3 +519,14 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .tabs button:disabled { opacity: .35; cursor: not-allowed; }
 @media (max-width: 520px) { .rank { grid-template-columns: 22px minmax(0, 1fr) 72px; } .rank .spark { display: none; } }
 .detail > .btn2.sm { align-self: flex-start; justify-self: start; width: max-content; }
+
+/* ── 랭킹 위 막대: 왼쪽 보기 탭, 오른쪽 기간·플랫폼 드롭다운 + 거르기 체크 ── */
+.rk-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 20px; }
+.rk-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rk-pick { display: flex; align-items: center; gap: 6px; font-family: var(--pixel); font-size: 11px; color: var(--muted); }
+.rk-pick select { width: auto; padding: 5px 8px; font-size: 13px; }
+.rk-pick select:disabled { opacity: .45; cursor: not-allowed; }
+.rk-check { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 13px; background: var(--sunk); color: var(--muted); }
+.rk-check::before { content: ''; width: 10px; height: 10px; border: 2px solid currentColor; }
+.rk-check[aria-pressed='true'] { color: var(--ink); border-color: var(--accent); }
+.rk-check[aria-pressed='true']::before { background: var(--accent); border-color: var(--accent); }
