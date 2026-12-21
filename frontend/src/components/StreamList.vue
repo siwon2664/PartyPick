@@ -1,10 +1,14 @@
 <script setup>
+import { reactive } from 'vue'
 import { num, useLive } from '../api'
 
+// 지금 방송 채널 카드 격자 (서버가 시청자 많은 순으로 주고, 성인 방송은 뺀다)
 const props = defineProps({ platform: { type: String, default: 'all' }, appId: Number, limit: { type: Number, default: 6 } })
 const NAMES = { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
 const { data, error } = useLive(() =>
   `/api/v1/live-streams?platform=${props.platform}&limit=${props.limit}${props.appId ? `&app_id=${props.appId}` : ''}`)
+const broken = reactive(new Set())   // 깨진 썸네일
+const key = (s) => s.platform + s.stream_id
 </script>
 
 <template>
@@ -12,12 +16,18 @@ const { data, error } = useLive(() =>
   <p v-else-if="!data" class="sub">방송을 불러오는 중…</p>
   <p v-else-if="!data.data.length" class="sub">지금 켜진 방송이 없어요.</p>
   <ul v-else class="streams">
-    <li v-for="s in data.data" :key="s.platform + s.stream_id">
-      <component :is="s.url ? 'a' : 'div'" :href="s.url" target="_blank" rel="noopener noreferrer">
-        <img v-if="s.thumbnail_url" :src="s.thumbnail_url" alt="" loading="lazy" />
+    <li v-for="s in data.data" :key="key(s)">
+      <!-- 방송 주소가 없으면 누를 수 없는 칸 -->
+      <component :is="s.url ? 'a' : 'div'" :href="s.url || undefined" :target="s.url ? '_blank' : undefined"
+        :rel="s.url ? 'noopener noreferrer' : undefined" :class="{ off: !s.url }">
+        <span class="st-thumb">
+          <img v-if="s.thumbnail_url && !broken.has(key(s))" :src="s.thumbnail_url" alt="" loading="lazy" @error="broken.add(key(s))" />
+          <span v-else class="st-none">{{ NAMES[s.platform] || s.platform }}</span>
+          <i class="st-plat" :class="s.platform">{{ NAMES[s.platform] || s.platform }}</i>
+          <i class="st-view">● {{ num(s.viewer_count) }}</i>
+        </span>
         <b class="clip">{{ s.title || '제목 없음' }}</b>
-        <span class="sub clip">{{ s.channel_name || '채널 정보 없음' }} · {{ s.name || s.category_name }}</span>
-        <span class="sub">{{ NAMES[s.platform] }} · 시청자 {{ num(s.viewer_count) }}명</span>
+        <span class="sub clip">{{ s.channel_name || '채널 정보 없음' }} · {{ s.name || s.category_name || '-' }}</span>
       </component>
     </li>
   </ul>

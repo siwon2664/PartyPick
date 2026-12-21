@@ -19,7 +19,8 @@ const user = ref(localStorage.user || '')
         <RouterLink to="/">홈</RouterLink>
         <RouterLink to="/party">추천</RouterLink>
         <RouterLink to="/trends">급상승</RouterLink>
-        <RouterLink to="/ranking">랭킹</RouterLink>
+        <RouterLink to="/live">방송</RouterLink>
+        <RouterLink to="/players">동접</RouterLink>
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
