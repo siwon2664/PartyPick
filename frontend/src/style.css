@@ -358,3 +358,15 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 /* 어두운 테마에선 검은 띠가 바탕에 묻혀서 테두리로 구분 */
 :root[data-theme='dark'] .cta { border-color: var(--coin); }
 :root[data-theme='dark'] .topbar { border-bottom-color: var(--line); }
+
+/* 넓은 화면을 다 쓰기: 최대 폭 1680px, 급상승 순위는 폭이 되면 두 줄로 */
+.wrap, .topbar-in, .foot { max-width: 1680px; }
+.wrap { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
+.topbar-in, .foot { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
+.home-grid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px; }
+@media (max-width: 860px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+.tr-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); column-gap: 28px; }
+.tr-list .tr-row { border-top: 0; border-bottom: 1px solid var(--line); }
+.hero2 h1 { font-size: clamp(36px, 5vw, 72px); }
+.home-grid { align-items: stretch; }
+.side > section:last-child { flex: 1; }

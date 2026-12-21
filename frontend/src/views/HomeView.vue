@@ -64,6 +64,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
       <section>
         <h3><i class="ld" />급상승 순위</h3>
         <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
+        <div class="tr-list">
         <RouterLink v-for="(g, i) in data.data.trending" :key="g.app_id" class="tr-row"
           :to="{ path: '/trends', query: { game: g.app_id } }">
           <span class="tr-rank">{{ g.rank ?? i + 1 }}</span>
@@ -76,6 +77,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
           </span>
           <LineChart mini :points="viewers(g)" />
         </RouterLink>
+        </div>
       </section>
 
       <div class="side">
