@@ -16,26 +16,47 @@ import pandas as pd
 from reco.env import env
 from reco.methods import DATA
 
-URL = "https://gms.ssafy.io/gmsapi/api.openai.com/v1/chat/completions"
-MODEL = os.environ.get("LLM_MODEL", "gpt-4.1-mini")
+GMS = "https://gms.ssafy.io/gmsapi"
+# 12/21 gpt-4.1-mini(1회 약 18크레딧) → claude-haiku-5-5(1크레딧). gpt-로 시작하는 이름을 주면 예전 방식으로 부른다
+MODEL = os.environ.get("LLM_MODEL", "claude-haiku-5-5")
 CACHE = DATA / "cache/llm"
 SYSTEM = ("너는 친구들이 함께 할 스팀 멀티플레이 게임을 골라 주는 추천가다. "
           "그룹원 모두가 즐길 수 있는지를 가장 중요하게 본다. 반드시 주어진 후보 안에서만 고른다.")
 SOLO_SYSTEM = "너는 한 사용자의 플레이 기록을 보고 스팀 게임을 골라 주는 추천가다. 반드시 주어진 후보 안에서만 고른다."
 
 
+def _request(messages):
+    """(주소, 본문, 헤더, 응답에서 글 꺼내는 함수). GMS가 원래 API 모양을 그대로 넘겨 준다"""
+    if MODEL.startswith("gpt"):
+        body = {"model": MODEL, "messages": messages, "temperature": 0, "response_format": {"type": "json_object"}}
+        return (GMS + "/api.openai.com/v1/chat/completions", body, {"Authorization": "Bearer " + env("GMS_KEY")},
+                lambda r: r["choices"][0]["message"]["content"])
+    system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
+    body = {"model": MODEL, "max_tokens": 4000,          # Haiku 5.5는 temperature를 받지 않는다
+            "system": system + "\n\n답은 JSON 객체 하나로만 한다. 설명이나 ``` 없이.",
+            "messages": [m for m in messages if m["role"] != "system"]}
+    return (GMS + "/api.anthropic.com/v1/messages", body, {"x-api-key": env("GMS_KEY"), "anthropic-version": "2023-06-01"},
+            lambda r: "".join(c.get("text", "") for c in r["content"]))
+
+
+def _json_part(text: str) -> str:
+    """앞뒤에 말이나 ```가 붙어도 JSON 객체 부분만 남긴다"""
+    i, j = text.find("{"), text.rfind("}")
+    return text[i:j + 1] if 0 <= i < j else text
+
+
 def chat(messages) -> str:
-    body = json.dumps({"model": MODEL, "messages": messages, "temperature": 0,
-                       "response_format": {"type": "json_object"}}, ensure_ascii=False)
-    path = CACHE / (hashlib.sha256(body.encode()).hexdigest() + ".json")
+    url, body, headers, text = _request(messages)
+    data = json.dumps(body, ensure_ascii=False)
+    path = CACHE / (hashlib.sha256(data.encode()).hexdigest() + ".json")
     if path.exists():
         return path.read_text(encoding="utf-8")
-    req = urllib.request.Request(URL, data=body.encode(), headers={
-        "Authorization": "Bearer " + env("GMS_KEY"), "Content-Type": "application/json"})
+    req = urllib.request.Request(url, data=data.encode(), headers={**headers, "Content-Type": "application/json"})
     try:
-        out = json.load(urllib.request.urlopen(req, timeout=120))["choices"][0]["message"]["content"]
+        out = _json_part(text(json.load(urllib.request.urlopen(req, timeout=120))))
     except urllib.error.HTTPError as e:
         raise RuntimeError(f"LLM 호출 실패 {e.code}: {e.read()[:300]!r}") from e
+    json.loads(out)                      # 깨진 JSON은 저장하지 않는다
     CACHE.mkdir(parents=True, exist_ok=True)
     path.write_text(out, encoding="utf-8")
     return out
