@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { BASELINE, clock, num, useLive, won } from '../api'
 import LineChart from '../components/LineChart.vue'
@@ -10,13 +10,19 @@ import TrendBadge from '../components/TrendBadge.vue'
 
 const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
-// 보기: 급상승 / 시청자 많은 순 / 동접 많은 순. 처음엔 전체 랭킹이 먼저 보이게 시청자 순
-const SORTS = { trend: '급상승', viewers: '시청자 많은 순', players: '동접 많은 순' }
+// 탭 둘: 랭킹 (시청자·동접 많은 순, 할인·멀티 거르기) / 급상승 (평소보다 크게 오른 순). 처음엔 전체 랭킹이 먼저
+const TABS = { ranking: '랭킹', trend: '급상승' }
+const RANK_BY = { viewers: '시청자 많은 순', players: '동접 많은 순' }
+const tab = ref('ranking')
+const rankBy = ref('viewers')
 const span = ref('1h')
 const platform = ref('all')
-const sort = ref('viewers')
-const onSale = ref(false)
-const multi = ref(false)
+const onSaleOn = ref(false)
+const multiOn = ref(false)
+const sort = computed(() => (tab.value === 'trend' ? 'trend' : rankBy.value))
+// 거르기는 랭킹 탭에서만
+const onSale = computed(() => tab.value === 'ranking' && onSaleOn.value)
+const multi = computed(() => tab.value === 'ranking' && multiOn.value)
 // 동접 순은 플랫폼별 값이 없다 (API가 platform=all만 받음)
 watch(sort, (s) => s === 'players' && (platform.value = 'all'))
 const open = ref(Number(useRoute().query.game) || null)
@@ -41,11 +47,16 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 <template>
   <PageHead label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 접속자로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
 
-  <!-- 왼쪽: 보기 (가장 중요) · 오른쪽: 기간·플랫폼 드롭다운과 거르기 체크 -->
+  <div class="page-tabs" role="tablist" aria-label="보기">
+    <button v-for="(name, k) in TABS" :key="k" role="tab" :aria-selected="tab === k" @click="tab = k">{{ name }}</button>
+  </div>
+
+  <!-- 왼쪽: 랭킹 기준 · 오른쪽: 기간·플랫폼 드롭다운과 (랭킹이면) 거르기 체크 -->
   <div class="rk-bar">
-    <div class="tabs" role="group" aria-label="보기">
-      <button v-for="(name, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ name }}</button>
+    <div v-if="tab === 'ranking'" class="tabs" role="group" aria-label="랭킹 기준">
+      <button v-for="(name, k) in RANK_BY" :key="k" :aria-pressed="rankBy === k" @click="rankBy = k">{{ name }}</button>
     </div>
+    <p v-else class="sub rk-note">방송 시청자가 평소보다 크게 늘어난 게임이에요.</p>
     <div class="rk-opts">
       <label class="rk-pick"><span>기간</span>
         <select v-model="span"><option v-for="(name, k) in WINDOWS" :key="k" :value="k">{{ name }}</option></select>
@@ -53,13 +64,15 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
       <label class="rk-pick" :title="sort === 'players' ? '동접 순은 전체만 볼 수 있어요' : null"><span>플랫폼</span>
         <select v-model="platform" :disabled="sort === 'players'"><option v-for="(name, k) in PLATFORMS" :key="k" :value="k">{{ name }}</option></select>
       </label>
-      <button class="rk-check" :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
-      <button class="rk-check" :aria-pressed="multi" @click="multi = !multi">멀티만</button>
+      <template v-if="tab === 'ranking'">
+        <button class="rk-check" :aria-pressed="onSaleOn" @click="onSaleOn = !onSaleOn">할인 중만</button>
+        <button class="rk-check" :aria-pressed="multiOn" @click="multiOn = !multiOn">멀티만</button>
+      </template>
     </div>
   </div>
 
   <section>
-    <h3><i class="ld" />{{ sort === 'trend' ? '방송 급상승' : SORTS[sort] }}</h3>
+    <h3><i class="ld" />{{ tab === 'trend' ? '방송 급상승' : RANK_BY[rankBy] }}</h3>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
       <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았어요.&nbsp;</template>

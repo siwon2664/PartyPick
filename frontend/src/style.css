@@ -530,3 +530,11 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .rk-check::before { content: ''; width: 10px; height: 10px; border: 2px solid currentColor; }
 .rk-check[aria-pressed='true'] { color: var(--ink); border-color: var(--accent); }
 .rk-check[aria-pressed='true']::before { background: var(--accent); border-color: var(--accent); }
+
+/* ── 랭킹 화면 큰 탭: 랭킹 / 급상승 ── */
+.page-tabs { display: flex; gap: 0; border-bottom: 3px solid var(--edge); margin-bottom: 16px; }
+.page-tabs button { padding: 10px 26px; font-family: var(--pixel); font-weight: 400; font-size: 17px; background: none; color: var(--muted);
+  border: 0; border-bottom: 4px solid transparent; margin-bottom: -3px; box-shadow: none; }
+.page-tabs button:hover { color: var(--ink); transform: none; box-shadow: none; }
+.page-tabs button[aria-selected='true'] { color: var(--ink); border-bottom-color: var(--accent); }
+.rk-note { margin: 0; }
