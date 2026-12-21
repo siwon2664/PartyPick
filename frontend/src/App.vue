@@ -9,24 +9,26 @@ function toggleTheme() {
 </script>
 
 <template>
-  <div class="wrap">
-    <header>
-      <div>
-        <h1>파티<span>픽</span></h1>
-        <p class="sub">다 같이, 또는 혼자서 할 게임을 지금 흐름에 맞춰 찾아 드려요</p>
-      </div>
-      <div class="lg">
-        <span class="lg-ai">AI 추천</span>
-        <span class="lg-rt"><i class="ld" />실시간</span>
+  <header class="topbar">
+    <div class="topbar-in">
+      <RouterLink to="/" class="brand"><i class="mark" />파티픽</RouterLink>
+      <nav class="gnav" aria-label="메뉴">
+        <RouterLink to="/">홈</RouterLink>
+        <RouterLink to="/party">파티 추천</RouterLink>
+        <RouterLink to="/me">내 추천</RouterLink>
+        <RouterLink to="/trends">트렌드</RouterLink>
+      </nav>
+      <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
+        <RouterLink class="search sm" to="/party">파티 시작</RouterLink>
       </div>
-    </header>
-    <nav class="gnav" aria-label="메뉴">
-      <RouterLink to="/">홈</RouterLink>
-      <RouterLink to="/party">파티 추천</RouterLink>
-      <RouterLink to="/me">내 추천</RouterLink>
-      <RouterLink to="/trends">트렌드</RouterLink>
-    </nav>
+    </div>
+  </header>
+  <main class="wrap">
     <RouterView />
-  </div>
+  </main>
+  <footer class="foot">
+    <span>■ 파티픽 · SSAFY 관통 프로젝트</span>
+    <span>데이터: Steam · Twitch · 치지직 · SOOP</span>
+  </footer>
 </template>

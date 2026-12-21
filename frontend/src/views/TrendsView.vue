@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { BASELINE, clock, num, useLive } from '../api'
 import LineChart from '../components/LineChart.vue'
+import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
@@ -26,7 +27,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
 
 <template>
-  <p class="sub">방송 시청자와 스팀 접속자로 지금 뜨는 게임을 보여 드려요. 1분마다 새로 고쳐요.</p>
+  <PageHead label="트렌드" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자와 스팀 접속자로 지금 뜨는 게임을 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
 
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="기간">
