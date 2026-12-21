@@ -31,13 +31,14 @@ async function parse() {
 
 <template>
   <section>
-    <h2>조건</h2>
+    <h3>조건</h3>
     <form class="row" @submit.prevent="parse">
       <input v-model="query" maxlength="300" placeholder="예: 넷이서 할 만원 이하 협동 게임, 공포는 빼고" />
       <button :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
     </form>
+    <p class="hint"><span class="tag-llm">AI</span> 말로 쓰면 아래 칸을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <div class="grid">
+    <div class="field-grid">
       <label>인원 <input v-model.number="filters.players" type="number" min="1" max="100" placeholder="제한 없음" /></label>
       <label>최대 가격(원) <input v-model.number="filters.max_price" type="number" min="0" step="1000" placeholder="제한 없음" /></label>
       <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="협동, 생존" /></label>
