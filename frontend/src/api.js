@@ -16,6 +16,9 @@ export const post = (url, body) => request(url, {
   body: JSON.stringify(body),
 })
 
+// 주소별 마지막 응답. 화면에 다시 들어오면 이걸 먼저 보여 주고 뒤에서 새로 받는다 (메뉴를 옮겨도 깜빡이지 않게)
+const last = new Map()
+
 // 주소를 1분마다 다시 불러온다 (서버 값이 1분마다 바뀜). 주소가 바뀌면 바로 부르고, 늦게 온 옛 응답은 버린다
 export function useLive(url) {
   const data = ref(null)
@@ -23,14 +26,16 @@ export function useLive(url) {
   let seq = 0
   async function load() {
     const n = ++seq
+    const u = url()
     try {
-      const d = await get(url())
+      const d = await get(u)
+      last.set(u, d)
       if (n === seq) [data.value, error.value] = [d, '']
     } catch (e) {
       if (n === seq) error.value = e.message
     }
   }
-  watch(url, () => { data.value = null; load() }, { immediate: true })
+  watch(url, (u) => { data.value = last.get(u) ?? null; load() }, { immediate: true })
   const timer = setInterval(() => document.hidden || load(), 60_000)
   onUnmounted(() => { seq++; clearInterval(timer) })
   return { data, error, load }
