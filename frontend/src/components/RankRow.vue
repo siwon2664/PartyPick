@@ -25,9 +25,11 @@ const vs = computed(() => {
   <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
   <span class="who">
     <span class="line"><RouterLink v-if="nameTo" class="clip name-link" :to="nameTo" @click.stop @keydown.stop><b>{{ g.name || '이름 확인 중' }}</b></RouterLink>
-      <b v-else class="clip">{{ g.name || '이름 확인 중' }}</b><slot name="badge" /></span>
+      <b v-else class="clip">{{ g.name || '이름 확인 중' }}</b><slot name="badge" />
+      <span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span></span>
     <span v-if="g.tags?.length" class="rtags"><span v-for="t in g.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span></span>
     <slot />
+    <small v-if="g.chat_per_min != null" class="chat-line" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : null">💬 분당 채팅 {{ g.chat_per_min.toLocaleString() }}</small>
   </span>
   <span class="rbar track"><i :style="{ width: `${Math.max(0, Math.min(1, bar ?? 0)) * 100}%` }" /></span>
   <span class="big">

@@ -221,6 +221,8 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
              "tags": (info.get(d["app_id"], {}).get("tags") or [])[:3],
              "price_krw": info.get(d["app_id"], {}).get("price_krw"),
              "discount_pct": info.get(d["app_id"], {}).get("discount_pct"), "trend": t,
+             # 12/21 더함: 분당 채팅 (Twitch 표본 채널 합, 수집기가 고른 채널에 없으면 null)과 센 채널 수
+             "chat_per_min": d.get("chat_per_min"), "chat_channels": d.get("chat_channels"),
              "platforms": S.platforms_of(d), "series": series.get(d["app_id"], [])}
             for n, (d, t) in enumerate(top)]
     baseline = max(docs, key=lambda d: d.get("updated_at") or "").get("baseline") if docs else None

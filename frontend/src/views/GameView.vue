@@ -72,6 +72,7 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
                 <div><b class="num">{{ num(d.live.trend.viewers_now) }}</b><small>시청자</small></div>
                 <div><b class="num">{{ num(d.live.trend.players_now) }}</b><small>동접</small></div>
                 <div><b class="num">{{ d.live.recent_positive_ratio == null ? '-' : pct(d.live.recent_positive_ratio) }}</b><small>최근 30일 평가</small></div>
+                <div><b class="num">{{ d.live.chat_per_min == null ? '-' : num(d.live.chat_per_min) }}</b><small>분당 채팅</small></div>
               </div>
               <p class="gv-plats sub">
                 <span v-for="p in d.live.platforms" :key="p.platform">{{ { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }[p.platform] }} {{ num(p.viewers_now) }}</span>

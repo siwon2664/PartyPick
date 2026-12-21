@@ -312,7 +312,7 @@ body { padding: 0; }
 .win-game:hover b { color: var(--accent); }
 .mrow { display: flex; justify-content: space-between; gap: 8px; font-family: var(--pixel); font-size: 12px; color: var(--muted); }
 .mrow b { color: var(--accent); font-weight: 400; }
-.boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
 .boxes div { border: 2px solid var(--edge); background: var(--sunk); box-shadow: inset 2px 2px 0 var(--hi); padding: 8px 4px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
 .boxes b { font-size: 17px; font-weight: 400; }
 .boxes small { font-family: var(--pixel); font-size: 10px; color: var(--muted); }
@@ -590,3 +590,7 @@ div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outlin
 .card .pick { align-self: flex-start; margin-top: 4px; font-size: 13px; padding: 6px 12px; }
 .card .pick.on { background: var(--accent); color: #fff; border-color: var(--edge); }
 .card.chosen { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* 순위 줄의 할인 표시 (지금 할인 중인 게임, games.discount_pct) */
+.sale-tag { display: inline-block; align-self: flex-start; padding: 0 6px; font-size: 11px; font-weight: 700; line-height: 18px; color: #fff; background: #D9443B; border: 2px solid var(--edge); white-space: nowrap; }
+/* 분당 채팅 (Twitch 표본 채널 합, 없으면 숨김) */
+.chat-line { font-size: 12px; color: var(--muted); }

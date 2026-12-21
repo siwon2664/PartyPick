@@ -72,6 +72,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
             </RouterLink>
             <div class="t10-info">
               <b class="clip">{{ g.name || '이름 확인 중' }}</b>
+              <span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span>
               <TrendBadge :trend="g.trend" />
               <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
             </div>
