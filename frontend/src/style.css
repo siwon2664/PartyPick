@@ -324,13 +324,14 @@ body { padding: 0; }
 .meter.coin i.on { background: var(--coin); }
 
 /* 섹션 머리말: 작은 라벨 + 큰 제목 + 오른쪽 설명 */
-.phead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 12px 40px; align-items: end; }
+.phead { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 12px 40px; align-items: end; }
+.phead .pdesc { justify-self: end; }   /* 넓은 창에서는 한 줄, 자리가 모자랄 때만 줄바꿈 */
 .plabel { display: inline-block; font-family: var(--pixel); font-size: 12px; padding: 2px 8px; border: 2px solid var(--edge); background: var(--accent); color: var(--accent-ink); margin-bottom: 10px; }
 .plabel.coin { background: var(--coin); color: #1B1B1B; }
 .plabel.sky { background: var(--sky); color: #FFFFFF; }
 .ptitle { font-family: var(--pixel); font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; }
 .pdesc { color: var(--muted); font-size: 13.5px; }
-@media (max-width: 700px) { .phead { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .phead { grid-template-columns: minmax(0, 1fr); } .phead .pdesc { justify-self: start; } }
 
 section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-bottom: 8px; border-bottom: 2px dashed var(--muted); }
 
