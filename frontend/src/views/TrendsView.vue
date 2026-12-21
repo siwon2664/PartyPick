@@ -48,22 +48,20 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   <PageHead v-if="tab === 'ranking'" label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 동접으로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
   <PageHead v-else label="급상승" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자가 평소보다 크게 늘어난 게임이에요. 1분마다 새로 고쳐요.</PageHead>
 
-  <div v-if="tab === 'ranking'" class="toolbar">
-    <div class="tabs" role="group" aria-label="랭킹 기준">
+  <!-- 버튼 한 줄: (랭킹이면) 기준 · 거르기 · 기간 · 플랫폼. 동접 순은 플랫폼별 값이 없어 플랫폼을 숨긴다 -->
+  <div class="toolbar">
+    <div v-if="tab === 'ranking'" class="tabs" role="group" aria-label="랭킹 기준">
       <button v-for="(name, k) in RANK_BY" :key="k" :aria-pressed="rankBy === k" @click="rankBy = k">{{ name }}</button>
     </div>
-    <div class="tabs" role="group" aria-label="거르기">
+    <div v-if="tab === 'ranking'" class="tabs" role="group" aria-label="거르기">
       <button :aria-pressed="onSaleOn" @click="onSaleOn = !onSaleOn">할인 중만</button>
       <button :aria-pressed="multiOn" @click="multiOn = !multiOn">멀티만</button>
     </div>
-  </div>
-  <div class="toolbar">
     <div class="tabs" role="group" aria-label="기간">
       <button v-for="(name, k) in WINDOWS" :key="k" :aria-pressed="span === k" @click="span = k">{{ name }}</button>
     </div>
-    <div class="tabs" role="group" aria-label="방송 플랫폼">
-      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" :disabled="sort === 'players' && k !== 'all'"
-        :title="sort === 'players' && k !== 'all' ? '동접 순은 전체만 볼 수 있어요' : null" @click="platform = k">{{ name }}</button>
+    <div v-if="sort !== 'players'" class="tabs" role="group" aria-label="방송 플랫폼">
+      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}</button>
     </div>
   </div>
 
