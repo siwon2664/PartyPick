@@ -1,5 +1,6 @@
 <script setup>
 import { clock, num, useLive } from '../api'
+import ChatLegend from '../components/ChatLegend.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 
@@ -16,6 +17,7 @@ const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
       <template v-else>{{ clock(data.meta.updated_at) }} 갱신</template>
     </p>
+    <ChatLegend v-if="data?.data.length" />
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
     <p v-if="data && !data.data.length" class="sub">보여 줄 게임이 없어요.</p>

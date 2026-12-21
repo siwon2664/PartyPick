@@ -3,6 +3,7 @@
 from datetime import date, datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
+UTC = timezone.utc
 WINDOWS = {"1h", "7d", "30d"}
 PLATFORMS = ("twitch", "chzzk", "soop")
 PLATFORM_PARAMS = {"all", *PLATFORMS}
@@ -280,6 +281,40 @@ def fill_days(daily, today, days):
     for d in day_slots(today, days):
         v, p = daily.get(d, (None, None))
         out.append({"at": d.isoformat(), "viewers": round_or_none(v), "players": round_or_none(p)})
+    return out
+
+
+# 12/22 더함: step=fine이면 7d·30d도 하루 칸 대신 모은 기록 (`game-stats-ts-*`, 5분마다)을 이 간격 평균으로 보여 준다.
+# 동접 수집 간격 (51~550위 20분, 551~1000위 1시간)에 맞췄다. 그래프 폭보다 점이 많아지지 않게 더 잘게는 하지 않는다 🔸
+FINE_MINUTES = {"7d": 20, "30d": 60}
+STEPS = {"day", "fine"}
+
+
+def parse_step(params):
+    step = params.get("step", "day")
+    if step not in STEPS:
+        raise QueryError("step은 day나 fine이에요.")
+    return step
+
+
+def fine_slots(end, days, minutes):
+    """end를 간격으로 내린 칸까지, days일 전부터 minutes 간격 칸 (UTC)."""
+    sec = minutes * 60
+    last = datetime.fromtimestamp(int(end.timestamp()) // sec * sec, UTC)
+    n = days * 24 * 60 // minutes
+    return [last - timedelta(minutes=minutes * (n - 1 - i)) for i in range(n)]
+
+
+def fill_fine(points, end, days, minutes):
+    """7d·30d 세밀한 추이. points: {칸 시작 (UTC): (평균 시청자, 평균 동접)}. 없는 칸은 null.
+
+    모으기 전 구간 (앞쪽 빈 칸)은 잘라서, 모은 기록이 있는 곳부터 보여 준다. 중간에 빈 칸은 그대로 둔다 (수집이 멈춘 구간)."""
+    out = []
+    for slot in fine_slots(end, days, minutes):
+        v, p = points.get(slot, (None, None))
+        if not out and v is None and p is None:
+            continue
+        out.append({"at": kst_iso(slot), "viewers": round_or_none(v), "players": round_or_none(p)})
     return out
 
 

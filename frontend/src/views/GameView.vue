@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { clock, num, useLive, won } from '../api'
+import { CHAT_LEVELS, chatLevel, clock, num, useLive, won } from '../api'
 import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
 import StreamList from '../components/StreamList.vue'
@@ -19,8 +19,11 @@ const span = ref('1h')
 const series = computed(() => {
   const s = d.value?.series
   if (!s) return []
-  return span.value === '1h' ? s['1h'] : span.value === '7d' ? s['30d'].slice(-7) : s['30d']
+  // 7일·30일은 모은 기록 그대로에 가까운 20분·1시간 평균 (없으면 예전처럼 하루 칸)
+  if (span.value === '1h') return s['1h']
+  return s[`${span.value}_fine`] ?? (span.value === '7d' ? s['30d'].slice(-7) : s['30d'])
 })
+const chatLv = computed(() => chatLevel(d.value?.live?.chat_per_min))
 const pick = (key) => series.value.map((p) => ({ at: p.at, value: p[key] }))
 const pricePoints = computed(() => (d.value?.prices || []).map((p) => ({ at: p.at, value: p.price_krw })))
 
@@ -72,7 +75,10 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
                 <div><b class="num">{{ num(d.live.trend.viewers_now) }}</b><small>시청자</small></div>
                 <div><b class="num">{{ num(d.live.trend.players_now) }}</b><small>동접</small></div>
                 <div><b class="num">{{ d.live.recent_positive_ratio == null ? '-' : pct(d.live.recent_positive_ratio) }}</b><small>최근 30일 평가</small></div>
-                <div><b class="num">{{ d.live.chat_per_min == null ? '-' : num(d.live.chat_per_min) }}</b><small>분당 채팅</small></div>
+                <div :title="chatLv ? `분당 채팅 ${num(d.live.chat_per_min)}개 (Twitch 방송 일부 기준). ${CHAT_LEVELS.map((l) => `${l.label} ${l.range}`).reverse().join(' · ')}` : '채팅을 세는 방송이 없어요'">
+                  <b v-if="chatLv"><span class="lv" :class="chatLv.cls">{{ chatLv.label }}</span></b><b v-else class="num">-</b>
+                  <small>분당 채팅{{ chatLv ? ` ${num(d.live.chat_per_min)}개` : '' }}</small>
+                </div>
               </div>
               <p v-if="d.live.platforms.some((p) => p.viewers_now)" class="gv-plats sub">
                 <span v-for="p in d.live.platforms.filter((p) => p.viewers_now)" :key="p.platform">{{ { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }[p.platform] }} {{ num(p.viewers_now) }}</span>

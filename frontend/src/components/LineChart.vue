@@ -19,8 +19,10 @@ const runs = computed(() => {
   return out.filter((r) => r.length)
 })
 const known = computed(() => props.points.some((p) => p.value != null))
-// 시각이면 14:05, 날짜면 12/19
-const when = (at) => (at.length > 10 ? at.slice(11, 16) : `${+at.slice(5, 7)}/${+at.slice(8, 10)}`)
+// 시각이면 14:05, 날짜면 12/19. 여러 날에 걸친 시각 (7일·30일)이면 12/19 14:00
+const md = (at) => `${+at.slice(5, 7)}/${+at.slice(8, 10)}`
+const multiDay = computed(() => props.points.length > 1 && props.points[0].at.slice(0, 10) !== props.points.at(-1).at.slice(0, 10))
+const when = (at) => (at.length <= 10 ? md(at) : multiDay.value ? `${md(at)} ${at.slice(11, 16)}` : at.slice(11, 16))
 const at = computed(() => (hover.value == null ? null : props.points[hover.value]))
 
 function move(e) {

@@ -134,6 +134,21 @@ class SeriesTest(SimpleTestCase):
         self.assertEqual(s[-2], {"at": "2026-12-19", "viewers": 10, "players": None})
         self.assertEqual(s[-1]["viewers"], None)
 
+    def test_fine(self):
+        end = datetime(2026, 12, 19, 12, 7, tzinfo=UTC)
+        slots = S.fine_slots(end, 7, 20)
+        self.assertEqual(len(slots), 7 * 72)
+        self.assertEqual(slots[-1], datetime(2026, 12, 19, 12, 0, tzinfo=UTC))      # 20분 단위로 내림
+        a, b = slots[-3], slots[-1]
+        s = S.fill_fine({a: (10.4, 300.0), b: (0.0, None)}, end, 7, 20)
+        self.assertEqual(s, [{"at": "2026-12-19T20:20:00+09:00", "viewers": 10, "players": 300},   # 앞 빈 칸은 자름
+                             {"at": "2026-12-19T20:40:00+09:00", "viewers": None, "players": None},  # 중간 빈 칸은 둠
+                             {"at": "2026-12-19T21:00:00+09:00", "viewers": 0, "players": None}])
+        self.assertEqual(S.fill_fine({}, end, 30, 60), [])
+        self.assertEqual(S.parse_step({}), "day")
+        with self.assertRaises(S.QueryError):
+            S.parse_step({"step": "5m"})
+
     def test_meta_helpers(self):
         self.assertEqual(S.coverage_from(["game-stats-ts-2026.12.20", "game-stats-ts-2026.12.19"]), "2026-12-19")
         self.assertIsNone(S.coverage_from([]))
@@ -171,6 +186,10 @@ class FakeES:
             return {"hits": {"hits": [{"_source": {"app_id": 3241660, "dt": "2026-12-18", "viewers_avg_twitch": 30.0,
                                                    "viewers_avg_chzzk": 10.0, "viewers_avg_soop": None,
                                                    "players_avg": 12000.4}}]}}
+        if aggs and "t" in aggs["app"]["aggs"]:  # step=fine: 20분 칸 두 개 (12:00, 11:20 UTC)
+            return {"aggregations": {"app": {"buckets": [{"key": 3241660, "t": {"buckets": [
+                {"key": 1797681600000, "v": {"value": 18.0}, "p": {"value": 15000.0}},
+                {"key": 1797681600000 - 40 * 60000, "v": {"value": 12.6}, "p": {"value": None}}]}}]}}}
         if aggs:  # 7d
             return {"aggregations": {"app": {"buckets": [{"key": 3241660, "day": {"buckets": [
                 {"key_as_string": "2026-12-19", "doc_count": 3, "v": {"value": 20.0}, "p": {"value": 15000.0}}]}}]}}}
@@ -266,6 +285,15 @@ class ApiTest(SimpleTestCase):
         self.assertEqual(s[-2], {"at": "2026-12-18", "viewers": 40, "players": 12000})   # 끝난 날: game-daily
         self.assertEqual(s[0]["viewers"], None)                                            # 없는 날은 null
         self.assertEqual(body["meta"]["source"], "game-daily")
+
+    def test_trends_7d_fine(self):
+        body = self.client.get("/api/v1/trends?window=7d&step=fine").json()
+        s = body["data"][0]["series"]
+        self.assertEqual(s, [{"at": "2026-12-19T20:20:00+09:00", "viewers": 13, "players": None},
+                             {"at": "2026-12-19T20:40:00+09:00", "viewers": None, "players": None},
+                             {"at": "2026-12-19T21:00:00+09:00", "viewers": 18, "players": 15000}])
+        self.assertEqual(body["meta"]["source"], "game-stats-ts")
+        self.assertEqual(self.client.get("/api/v1/trends?window=7d&step=x").status_code, 400)
 
     def test_bad_query(self):
         r = self.client.get("/api/v1/trends?window=2h")

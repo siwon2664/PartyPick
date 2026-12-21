@@ -15,7 +15,7 @@ const platform = ref('all')
 // 처음엔 모두 접어 둔다. 홈에서 게임을 골라 왔을 때만 그 게임을 펼친다 (12/21)
 const open = ref(Number(useRoute().query.game) || null)
 
-const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10`)
+const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10${span.value === '1h' ? '' : '&step=fine'}`)
 
 // 펼친 그래프: 방송 급상승은 시청자만, 동접 급상승은 동접만, 둘 다 뜨는 중이거나 그 밖은 둘 다
 const showViewers = (g) => g.trend.status !== 'players'
@@ -41,7 +41,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   <section>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
-      <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았어요.&nbsp;</template>
+      <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았고, 그래프는 {{ span === '7d' ? '20분' : '1시간' }} 평균이에요.&nbsp;</template>
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
       <template v-else>{{ clock(data.meta.updated_at) }} 갱신</template>
     </p>

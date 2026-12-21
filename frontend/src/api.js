@@ -82,3 +82,13 @@ export function trendLine(t) {
   const parts = { hot: [v, p], stream: [v, c], players: [p] }[t.status] ?? [v, p]
   return parts.filter(Boolean).join(' · ')
 }
+
+// 분당 채팅 등급 (12/22). 숫자만으로는 와닿지 않아서 등급으로 보여 준다. 기준은 고정값이고 화면에 그대로 적는다.
+// 12/22 Twitch 표본 101개 게임 기준 중앙값 15, 상위 10% 105, 상위 5% 187개 🔸
+export const CHAT_LEVELS = [
+  { min: 200, label: '폭주', cls: 'c4', range: '200개 이상' },
+  { min: 50, label: '활발', cls: 'c3', range: '50~199개' },
+  { min: 10, label: '보통', cls: 'c2', range: '10~49개' },
+  { min: 0, label: '조용', cls: 'c1', range: '10개 미만' },
+]
+export const chatLevel = (v) => (v == null ? null : CHAT_LEVELS.find((l) => v >= l.min))

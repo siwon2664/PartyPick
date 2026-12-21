@@ -7,6 +7,8 @@ GET /api/v1/trends?window=1h&platform=all&limit=10&sort=trend&on_sale=false&mult
   - on_sale=true는 지금 할인 중 (`games.discount_pct` > 0), multi=true는 멀티 게임만. 순위 앞 500개 안에서 거른다
   - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸). 7d·30d는 Spark 일 집계 `game-daily` (끝난 날, 12/20부터)이고,
     아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
+  - step=fine (12/22 더함, 기본 day): 7d·30d `series`를 `game-stats-ts-*` 20분 (7d)·1시간 (30d) 평균으로. `at`은 칸 시작 시각 (+09:00),
+    모으기 전 앞쪽 빈 칸은 자른다. 1h에는 영향 없음
 GET /api/v1/trends/genres
   - `game-stats.players_now` × `games.genres`
 GET /api/v1/live-streams?app_id=3241660&platform=all&limit=20
@@ -139,6 +141,26 @@ def daily_points(ids, platform, today, days):
     return out
 
 
+def fine_points(ids, platform, end, days, minutes):
+    """게임마다 {칸 시작 (UTC): (평균 시청자, 평균 동접)}. `game-stats-ts-*` (5분마다)를 minutes 간격으로 평균."""
+    field = "viewers_now" if platform == "all" else f"viewers.{platform}"
+    start = S.fine_slots(end, days, minutes)[0]
+    r = es().search(index=TS, size=0, ignore_unavailable=True, allow_no_indices=True,
+                    query={"bool": {"filter": [{"terms": {"app_id": ids}},
+                                               {"range": {"ts": {"gte": start.strftime("%Y-%m-%dT%H:%M:%SZ")}}}]}},
+                    aggs={"app": {"terms": {"field": "app_id", "size": len(ids)}, "aggs": {
+                        "t": {"date_histogram": {"field": "ts", "fixed_interval": f"{minutes}m", "min_doc_count": 1},
+                              "aggs": {"v": {"avg": {"field": field}}, "p": {"avg": {"field": "players_now"}}}}}}})
+    out = {i: {} for i in ids}
+    if not r.get("aggregations"):
+        return out
+    for b in r["aggregations"]["app"]["buckets"]:
+        for t in b["t"]["buckets"]:
+            at = datetime.fromtimestamp(t["key"] / 1000, timezone.utc)
+            out[int(b["key"])][at] = (t["v"]["value"], t["p"]["value"])
+    return out
+
+
 def game_daily_points(ids, platform, today, days):
     """게임마다 {한국 날짜: (평균 시청자, 평균 동접)} (Spark 일 집계)."""
     start = today - timedelta(days=days - 1)
@@ -188,7 +210,7 @@ def ts_index_names():
 
 # ---------- API ----------
 
-def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=False):
+def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=False, step="day"):
     now = now_utc()
     docs, last_text = current_docs(platform, sort)
     last = parse_es_date(last_text) or last_update()
@@ -206,6 +228,12 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
         end = min(now, last) if last else now
         series = {i: S.fill_minutes(p, end, platform) for i, p in minute_points(ids, end).items()} if ids else {}
         source = "game-stats"
+    elif step == "fine":
+        end = min(now, last) if last else now
+        days, minutes = (7 if window == "7d" else 30), S.FINE_MINUTES[window]
+        pts = fine_points(ids, platform, end, days, minutes) if ids else {}
+        series = {i: S.fill_fine(pts.get(i, {}), end, days, minutes) for i in ids}
+        source = "game-stats-ts"
     else:
         days = 7 if window == "7d" else 30
         today = S.kst_today(now)
@@ -236,11 +264,12 @@ def trends(request):
     try:
         window, platform, limit = S.parse_query(request.GET)
         sort, on_sale, multi = S.parse_rank_query(request.GET, platform)
+        step = S.parse_step(request.GET)
     except S.QueryError as e:
         return error("INVALID_TREND_QUERY", str(e), 400)
     try:
-        body = cached(("trends", window, platform, limit, sort, on_sale, multi),
-                      lambda: build_trends(window, platform, limit, sort, on_sale, multi))
+        body = cached(("trends", window, platform, limit, sort, on_sale, multi, step),
+                      lambda: build_trends(window, platform, limit, sort, on_sale, multi, step))
     except Exception as e:
         log.warning("트렌드 조회 실패: %s", type(e).__name__)
         return error("SEARCH_UNAVAILABLE", "트렌드를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.", 503)

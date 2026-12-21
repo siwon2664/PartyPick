@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { chatLevel } from '../api'
 import GameImg from './GameImg.vue'
 
 // 순위 줄 공통 모양: [순위][그림][이름+태그+줄] [1위 대비 막대] [큰 숫자 + 어제 대비]
@@ -37,6 +38,10 @@ const vs = computed(() => {
     <small v-if="vs" class="vs" :class="{ up: vs.up }">{{ vs.text }}</small>
   </span>
   <span v-if="chat" class="big chatcol" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : '채팅을 세는 방송이 없어요'">
-    <b class="num" :class="{ none: g.chat_per_min == null }">{{ g.chat_per_min == null ? '-' : g.chat_per_min.toLocaleString() }}</b>
+    <template v-if="chatLevel(g.chat_per_min)">
+      <span class="lv" :class="chatLevel(g.chat_per_min).cls">{{ chatLevel(g.chat_per_min).label }}</span>
+      <small>분당 {{ g.chat_per_min.toLocaleString() }}개</small>
+    </template>
+    <b v-else class="num none">-</b>
   </span>
 </template>

@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick, ref, watch } from 'vue'
 import { clock, num, useLive } from '../api'
+import ChatLegend from '../components/ChatLegend.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
@@ -40,6 +41,7 @@ function unpick() {
 
   <section ref="top" class="jump">
     <p v-if="data" class="recent">{{ clock(data.meta.updated_at) }} 갱신 · 게임을 누르면 그 게임 방송으로 내려가요. 이름을 누르면 게임 정보로 가요.</p>
+    <ChatLegend v-if="data?.data.length" />
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
     <p v-if="data && !data.data.length" class="sub">지금 방송 중인 게임이 없어요.</p>
