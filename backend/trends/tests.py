@@ -61,6 +61,18 @@ class RankTest(SimpleTestCase):
         self.assertNotIn("score", t3)
         self.assertEqual(len(S.rank(docs, "all", 2, "trend", tops, NOW)), 2)
 
+    def test_rise_vs_yesterday(self):
+        """평소 (1시간 평균) 대비는 1배라도 어제 같은 시각보다 많이 늘었으면 동접 급상승."""
+        t = S.trend_of(doc(1, 0, None, players=39000, pr=1.0), "all")
+        r = S.rise_of(t, None, NOW, NOW, players_yday=13000)
+        self.assertEqual((r["status"], r["rise_ratio"], r["rise_basis"], r["players_vs_yesterday"]),
+                         ("players", 3.0, "yesterday", 3.0))
+        r = S.rise_of(t, None, NOW, NOW, players_yday=200)                 # 어제 300명 미만이면 안 씀
+        self.assertEqual((r["status"], r["players_vs_yesterday"]), ("calm", None))
+        t = S.trend_of(doc(2, 0, None, players=5000, pr=1.4), "all")
+        r = S.rise_of(t, None, NOW, NOW, players_yday=5000)                 # 평소 대비가 더 크면 그쪽
+        self.assertEqual((r["rise_ratio"], r["rise_basis"]), (1.4, "baseline"))
+
     def test_rise_single_streamer(self):
         """방송 하나가 시청자를 다 가져가면 배율이 높아도 급상승이 아니다."""
         t = S.trend_of(doc(1, 600, 6.0), "all")
