@@ -11,6 +11,8 @@ from scipy import sparse
 
 DATA = Path(__file__).resolve().parents[1] / "data"
 ALPHA = 2.0     # 인기 가중치. valid(12/18 평가셋)에서 0.5~6 중 골랐다: 1.5보다 game·user 둘 다 좋고, 3 이상은 인기 게임 쪽으로 쏠림
+BETA = 1.0      # 문서 벡터 가중치 (reco/embed.py). valid 12/21: 0.5와 전체 NDCG 차이 0.001, 2023년 이후 게임은 1이 더 좋음 (0.197→0.202). 2 이상은 떨어짐
+GAMMA = 2.0     # "같이 하는 게임"(coplay) 가중치. valid 12/21: 0.5~8 중 2가 가장 좋음 (NDCG 0.184→0.322)
 
 
 class Recommender:
@@ -36,6 +38,29 @@ class Recommender:
         self.tags = sparse.diags(1 / np.maximum(norm, 1e-9)) @ m   # 행마다 길이 1
         self.row = pd.Series(np.arange(len(apps)), index=apps)
         self.cand_tags = self.tags[self.row[self.cand_ids].to_numpy()]   # 후보는 모두 태그가 있다 (데이터 확인)
+
+        # 문서 벡터 (reco/embed.py) — 파일이 없으면 벡터 점수는 0
+        self.vec = None
+        emb = data / "cache/embed"
+        if (emb / "vectors.npy").exists():
+            v = np.load(emb / "vectors.npy")
+            v /= np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
+            ids = pd.read_parquet(emb / "docs.parquet", columns=["app_id"]).app_id
+            self.vrow = pd.Series(np.arange(len(ids)), index=ids.to_numpy())
+            self.vec = v
+            self.cand_vec = v[self.vrow[self.cand_ids].to_numpy()]   # 후보는 모두 문서가 있다 (embed.py 대상)
+
+        # 같이 하는 게임: 보유 게임 A × 후보 B, 값 = pct·log2(lift) (batch/coplay.py, 학습용 사용자만)
+        self.cop = None
+        cp = data / "clean/coplay/coplay.parquet"
+        if cp.exists():
+            c = pd.read_parquet(cp, columns=["app_id", "other_app_id", "pct", "lift"])
+            cpos = pd.Series(np.arange(len(self.cand_ids)), index=self.cand_ids)
+            c = c[c.other_app_id.isin(cpos.index)]
+            a_codes, a_ids = pd.factorize(c.app_id)
+            self.crow = pd.Series(np.arange(len(a_ids)), index=a_ids)
+            self.cop = sparse.csr_matrix((c.pct * np.log2(c.lift), (a_codes, cpos[c.other_app_id].to_numpy())),
+                                         shape=(len(a_ids), len(self.cand_ids)))
 
         # 게임별 플레이 시간 분포 (처음 온 사용자의 백분위 계산용). 게임마다 정렬된 구간으로 저장
         own = pd.read_parquet(data / "02_owned_internal/owned_games.parquet",
@@ -94,22 +119,47 @@ class Recommender:
         s = np.where(self._not_owned(owned_apps), self.pop, -np.inf)
         return self.cand_ids[np.argsort(-s, kind="stable")[:k]]
 
-    def user_score(self, apps, weights, alpha: float) -> np.ndarray:
-        """후보 게임마다 이 사용자와 맞는 정도 (태그 코사인 + α·인기)."""
+    def components(self, apps, weights):
+        """사용자 하나의 후보별 점수 재료 (태그 코사인, 문서 벡터, 같이 하는 게임). 뒤의 둘은 0~1, 없으면 None."""
+        weights = np.asarray(weights, np.float32)
         r = self.row.reindex(apps)
         ok = r.notna().to_numpy()
-        profile = sparse.csr_matrix(np.asarray(weights)[ok]) @ self.tags[r[ok].astype(int)]
-        profile = profile.toarray().ravel()
-        profile /= max(np.linalg.norm(profile), 1e-9)
-        return self.cand_tags @ profile + alpha * self.pop
+        profile = (sparse.csr_matrix(weights[ok]) @ self.tags[r[ok].astype(int)]).toarray().ravel()
+        tag = self.cand_tags @ (profile / max(np.linalg.norm(profile), 1e-9))
+        vec = cop = None
+        if self.vec is not None:
+            r = self.vrow.reindex(apps)
+            ok = r.notna().to_numpy()
+            u = weights[ok] @ self.vec[r[ok].astype(int)]          # float32 유지 (2.4만×1536 행렬 복사 방지)
+            vec = _unit(self.cand_vec @ u) if u.any() else np.zeros(len(tag), np.float32)
+        if self.cop is not None:
+            r = self.crow.reindex(apps)
+            ok = r.notna().to_numpy()
+            cop = _unit((sparse.csr_matrix(weights[ok]) @ self.cop[r[ok].astype(int)]).toarray().ravel())
+        return tag, vec, cop
 
-    def solo_extras(self, apps, weights, ids, allowed=None, alpha=ALPHA, k=5):
+    def user_score(self, apps, weights, alpha: float, beta: float = BETA, gamma: float = GAMMA,
+                   parts=None) -> np.ndarray:
+        """후보 게임마다 이 사용자와 맞는 정도 = 태그 코사인 + β·문서 벡터 + γ·같이 하는 게임 + α·인기.
+
+        벡터와 같이 하는 게임은 사용자마다 0~1로 맞춘다 (벡터 코사인은 0.2~0.7에 몰려 있어 그대로 더하면 차이가 작다).
+        parts: components() 결과를 미리 계산해 넘기면 다시 계산하지 않는다 (평가에서 가중치만 바꿀 때).
+        """
+        tag, vec, cop = parts or self.components(apps, weights)
+        s = tag + alpha * self.pop
+        if beta and vec is not None:
+            s = s + beta * vec
+        if gamma and cop is not None:
+            s = s + gamma * cop
+        return s
+
+    def solo_extras(self, apps, weights, ids, allowed=None, alpha=ALPHA, k=5, beta=BETA, gamma=GAMMA):
         """개인 추천 화면용 → (ids 각각의 '상위 몇 %', 덜 해본 보유 게임 ids).
 
         상위 %: 조건 필터 전 전체 후보 중 내 점수 등수. 덜 해본: 보유 후보 중 그 게임 보유자 중앙값보다
         덜 한 게임(weight < 0.5)을 점수순으로. 1명이면 party() 순서가 이 점수 순서와 같다.
         """
-        s = self.user_score(apps, weights, alpha)
+        s = self.user_score(apps, weights, alpha, beta, gamma)
         rank = (-s).argsort(kind="stable").argsort()        # 0 = 1등
         pos = pd.Series(np.arange(len(s)), index=self.cand_ids)
         pct = (rank[pos[list(ids)].to_numpy()] + 1) / len(s)
@@ -122,7 +172,7 @@ class Recommender:
         return pct, self.cand_ids[top[np.isfinite(t[top])]]
 
     def party(self, members, alpha=ALPHA, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
-              allowed: np.ndarray | None = None) -> np.ndarray:
+              allowed: np.ndarray | None = None, beta=BETA, gamma=GAMMA, parts=None) -> np.ndarray:
         """members: [(apps, weights), ...], allowed: 조건 필터 결과 (None이면 전부 허용)
 
         1. 사람마다 후보 전체에서의 순위 백분위 → 평균이 높은 상위 shortlist개만 남긴다 (보유 게임 제외)
@@ -130,7 +180,8 @@ class Recommender:
         3. 점수 = 평균 순위 − λ·max(0, τ − 최저 순위). τ보다 낮게 본 사람이 있으면 감점
         2.4만 개 전체 백분위로는 알려진 게임이 누구에게나 0.98 이상이라 감점이 걸리지 않아서 2를 둔다.
         """
-        S = np.stack([self.user_score(a, w, alpha) for a, w in members])
+        parts = parts or [None] * len(members)
+        S = np.stack([self.user_score(a, w, alpha, beta, gamma, p) for (a, w), p in zip(members, parts)])
         R = S.argsort(1).argsort(1) / (S.shape[1] - 1)
         owned = set().union(*(a for a, _ in members))
         ok = self._not_owned(owned) if allowed is None else self._not_owned(owned) & allowed
@@ -141,3 +192,9 @@ class Recommender:
         r = S[:, top].argsort(1).argsort(1) / max(len(top) - 1, 1)
         s = r.mean(0) - lam * np.maximum(0, tau - r.min(0))
         return self.cand_ids[top[np.argsort(-s, kind="stable")[:k]]]
+
+
+def _unit(x: np.ndarray) -> np.ndarray:
+    """0~1로 맞춤 (최소 0, 최대 1). 모두 같으면 0."""
+    lo, hi = x.min(), x.max()
+    return (x - lo) / (hi - lo) if hi > lo else np.zeros_like(x)

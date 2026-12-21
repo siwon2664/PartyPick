@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from reco.methods import ALPHA, DATA, Recommender
+from reco.methods import ALPHA, BETA, DATA, GAMMA, Recommender
 from reco.llm import Reranker
 
 K = 10
@@ -40,6 +40,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--split", default="valid", choices=["valid", "test"])
     ap.add_argument("--alpha", type=float, default=ALPHA)
+    ap.add_argument("--beta", type=float, default=BETA, help="문서 벡터 가중치")
+    ap.add_argument("--gamma", type=float, default=GAMMA, help="같이 하는 게임 가중치")
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--tau", type=float, default=0.5)
     ap.add_argument("--llm", type=int, default=0, help="이 수만큼 그룹을 뽑아 점수+LLM도 평가 (pick마다 절반)")
@@ -56,7 +58,7 @@ def main():
     def run(g):
         members = [inputs[u] for u in g.members]
         owned = set().union(*(m[0] for m in members))
-        top20 = list(rec.party(members, a.alpha, a.lam, a.tau, k=20))
+        top20 = list(rec.party(members, a.alpha, a.lam, a.tau, k=20, beta=a.beta, gamma=a.gamma))
         outs = {"인기순": rec.popularity(owned), "점수": top20[:10]}
         if reranker:
             outs["점수+LLM 자유"] = [x for x, _ in reranker.rerank(members, top20, mode="free")]
@@ -71,7 +73,7 @@ def main():
         rows = [r for rs in ex.map(run, groups.itertuples()) for r in rs]
 
     r = pd.DataFrame(rows)
-    print(f"split={a.split}  alpha={a.alpha} lam={a.lam} tau={a.tau}  그룹 {len(groups)}개\n")
+    print(f"split={a.split}  alpha={a.alpha} beta={a.beta} gamma={a.gamma} lam={a.lam} tau={a.tau}  그룹 {len(groups)}개\n")
     print(r.pivot_table(index="method", columns="pick", values=["ndcg", "hit"]).round(4))
     print()
     print(r.pivot_table(index=["pick", "size"], columns="method", values="ndcg").round(4))
