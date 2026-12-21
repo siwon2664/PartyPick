@@ -786,7 +786,12 @@ SVD + HGB 실험은 우리 PC에서 학습해 GMS 크레딧을 쓰지 않는다.
 - Kibana 대시보드 "파티픽 데이터 파이프라인" (`infra/kibana/setup_dashboard.py`로 만듦, 다시 돌리면 덮어씀): 윗줄은 대조 실패 칸 수, 원본별 한 시간 줄 수, 단계별 건수 표. 아랫줄은 플랫폼별 시청자, 시청자 많은 게임 5개, 지금 상태 비중, 급상승 게임, 알림, 지금 방송 수, 일 집계. 1분마다 새로 고침. 주소 `http://127.0.0.1:5601/app/dashboards#/view/partypick-pipeline` (B 컴퓨터에서만)
 - Kibana에서 번호 대신 게임 이름을 보려고 `game-stats`, `game-stats-ts-*`, `alerts`, `game-daily`에 `name` (games의 `name`)을 더했다 (계약에 항목 더함). 지난 문서는 `setup_dashboard.py --fill-names`로 채웠다
 - Kibana는 프로필 `kibana`라 필요할 때만 켠다 (`docker compose --profile kibana up -d kibana`, 메모리 약 0.6GB). 사용 통계 보내기와 보안 안내는 껐다 (비밀번호 없음은 알고 씀, 127.0.0.1에만 열림)
-- 아직: "최신 수집 시각" 15분 경고, "가공이 빈 건수" 일별 기록은 대시보드에 없다
+- **가공이 빈 건수 일별 (12/21 ✅)**: Spark 일 배치 (`batch/daily_clean.py`)가 그날 `/raw`를 세어 `/checks/daily_clean`의 `quality`에 남기고, `load_game_daily`가 `pipeline-checks`에 `kind=quality` 문서로 넣는다 (계산은 `batch/quality.py`). `ok`는 null이라 대조 실패 칸 수에 섞이지 않는다
+  - 방송 매핑 상태: 줄마다 `steam` (집계에 들어감), `not_steam`, `not_game`, `unconfirmed` (`is_game=null`), `unknown` (표에 없는 카테고리), `no_category` (방송자가 카테고리를 안 정함). **매핑 확인 전 = unconfirmed + unknown**, 플랫폼별 줄 비율 `unmapped_ratio`와 시청자 비율 `unmapped_viewer_ratio`. 확인 전 카테고리 상위 15개 (시청자 순)는 `/checks`에만 남겨 매핑 표를 고칠 때 쓴다
+  - 원본별 **변환 실패** `parse_fail` (깨진 줄·자료형이 틀린 줄 `_corrupt_record`, 시각 형식이 틀림, 줄 번호가 없음. 정상이면 0)과 **값 없음** `empty_rows` (원본이 원래 null로 준 값. 무료 게임 가격, 스팀이 안 준 동접, 카테고리 없는 방송. 모름이라 0으로 바꾸지 않고 세기만 함)
+  - 12/19·12/20 결과: 변환 실패 0. 매핑 확인 전 시청자 Twitch 0.4%·1.2%, 치지직 0.1%·0.8%, SOOP 0.3%·0.5%. 카테고리 없는 방송 치지직 12,238·22,635줄, Twitch 328·596줄. 가격 없음 2,094·10,474줄, 동접 없음 0·1줄
+  - Kibana 대시보드 맨 아래 표 "가공이 빈 건수 (일별)" (이 표만 지난 14일을 봄)
+- 아직: "최신 수집 시각" 15분 경고는 대시보드에 없다
 
 ### 4.7 서비스 구성도
 
@@ -1251,6 +1256,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/20 | **스팀 새 앱 수집기를 만듦** (박상범) | 확인 목록의 "신작만 다시 임베딩"에 쓸 목록 (3.2 앱 목록 하루) | `new-apps`에 `polled_at`, `in_games` 더함 (더하기만). `/raw/new_apps` |
 | 12/20 | **Tailscale 연결 확정** (12/16 제안을 대신함): B가 PostgreSQL 5432, Elasticsearch 9200, Kafka 9094를 `tailscale serve` (tailnet only)로 열고 A 컴퓨터가 이음 | 12/20 시험에서 세 개 모두 통과, 두 컴퓨터가 직접 연결 (응답 약 11ms) ✅. 인터넷과 공유기에는 열지 않음, Funnel 안 씀 | 실행 환경: A는 `.env` 주소 네 개를 B 컴퓨터 이름으로 바꿈 (A 인수인계 12/20 절) |
 | 12/20 | **배포: A 컴퓨터의 Django·Vue를 터널로 공개** (B-1, 김시원·박상범 결정). 데이터 (수집·Kafka·Flink·ES·PostgreSQL·HDFS)는 B 컴퓨터 그대로 | SSAFY가 서버를 주지 않음. 화면·백엔드를 맡은 A가 고치면 바로 반영되고, B 컴퓨터 메모리를 더 쓰지 않음. 오라클 등 클라우드로 전부 옮기는 것은 발표 (12/24) 전 1~2일과 수집 공백이 들어 하지 않음 | 두 컴퓨터를 발표까지 켜 둠 (전원 연결, 절전·화면 끄기로 대기 모드에 들지 않게). 공개는 웹과 API만, ES·Kafka·DB 포트는 열지 않음. 공개 주소는 누구나 GMS 크레딧을 쓸 수 있어 발표 기간에만 켜 둠 🔸 |
+| 12/21 | **가공이 빈 건수 일별 기록** (박상범): 원본별 '변환 실패'와 '값 없음'을 나누어 센다. 카테고리 없는 방송은 '매핑 확인 전'에 넣지 않는다 | 처음엔 빈 값을 모두 실패로 셌더니 12/20에 3만 줄이 나왔는데, 실제로는 무료 게임 가격·카테고리 없는 방송처럼 원래 null인 값이었음. 형식 오류는 0 | `pipeline-checks`에 `kind=quality` 문서 (항목 더함). Kibana 표 하나 더함 |
 
 ### 6.6 둘이 맞춘 계약 (2026-12-16)
 
