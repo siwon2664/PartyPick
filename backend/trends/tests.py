@@ -42,10 +42,36 @@ class QueryTest(SimpleTestCase):
 
 class RankTest(SimpleTestCase):
     def test_order(self):
-        docs = [doc(1, 100, 1.1), doc(2, 50, 3.0, "stream"), doc(3, 10, 1.6, "hot", pr=1.3),
-                doc(4, 999, None), doc(5, 200, 1.1), doc(6, 0, 9.0, "stream"), doc(7, 5, 2.0, "stale")]
-        self.assertEqual([d["app_id"] for d, _ in S.rank(docs, "all", 10)], [3, 2, 5, 1, 4])
-        self.assertEqual(len(S.rank(docs, "all", 2)), 2)
+        """급상승: 상승 점수가 있는 게임만, hot 먼저, 그다음 기준 대비 점수 순. 1위 채널을 빼고 계산한다."""
+        fresh = "2026-12-19T12:00:00Z"
+        docs = [doc(1, 100, 1.1), doc(2, 300, 3.0, players=5000, pr=1.0), doc(3, 400, 2.0, players=9000, pr=1.5),
+                doc(4, 999, None), doc(5, 1000, 2.0), doc(6, 0, None, players=2000, pr=1.3),
+                doc(7, 5, 2.0, "stale"), doc(8, 0, None, players=2000, pr=1.9)]
+        for d in docs:
+            d["players_at"] = fresh
+        docs[-1]["players_at"] = "2026-12-18T20:00:00Z"                     # 하루 전에 잰 동접: 안 씀
+        tops = {2: {"channels": 1, "max": 300}, 3: {"channels": 6, "max": 100}, 5: {"channels": 4, "max": 200},
+                1: {"channels": 2, "max": 1}}
+        rows = S.rank(docs, "all", 10, "trend", tops, NOW)
+        self.assertEqual([d["app_id"] for d, _ in rows], [3, 6, 5])   # 6: 1.3/1.2 > 5: 1.6/1.5
+        t3, t6, t5 = (t for _, t in rows)
+        self.assertEqual((t3["status"], t3["rise_ratio"], t3["channels_now"], t3["top_channel_share"]), ("hot", 1.5, 6, 0.25))
+        self.assertEqual((t5["status"], t5["rise_ratio"]), ("stream", 1.6))   # 1000명 중 1위 200명을 빼면 평소 500의 1.6배
+        self.assertEqual((t6["status"], t6["rise_ratio"]), ("players", 1.3))  # 방송 없이 동접만 오름
+        self.assertNotIn("score", t3)
+        self.assertEqual(len(S.rank(docs, "all", 2, "trend", tops, NOW)), 2)
+
+    def test_rise_single_streamer(self):
+        """방송 하나가 시청자를 다 가져가면 배율이 높아도 급상승이 아니다."""
+        t = S.trend_of(doc(1, 600, 6.0), "all")
+        r = S.rise_of(t, {"channels": 1, "max": 600}, NOW, None)
+        self.assertEqual((r["status"], r["stream_rise"], r["top_channel_share"]), ("calm", None, 1.0))
+        two = S.trend_of(doc(3, 600, 6.0), "all")                         # 방송 2개: 1위를 빼도 방송 신호를 쓰지 않음
+        self.assertEqual(S.rise_of(two, {"channels": 2, "max": 300}, NOW, None)["status"], "calm")
+        r = S.rise_of(t, None, NOW, None)                                    # 방송 목록을 못 읽으면 빼지 않음
+        self.assertEqual((r["status"], r["rise_ratio"], r["channels_now"]), ("stream", 6.0, None))
+        small = S.trend_of(doc(2, 0, None, players=200, pr=2.0), "all")      # 동접 300명 미만은 안 씀
+        self.assertEqual(S.rise_of(small, None, NOW, NOW)["status"], "calm")
 
     def test_platform_restatus(self):
         d = doc(1, 300, 1.2, per={"twitch": 100, "chzzk": 200, "soop": 0},
@@ -120,6 +146,9 @@ class FakeES:
         if index == views.STATS:
             return {"hits": {"hits": [{"_source": d} for d in self.docs] if size else []},
                     "aggregations": {"last": {"value_as_string": "2026-12-19T12:00:00.000Z"}}}
+        if index == views.LIVE and aggs and "g" in aggs:      # 게임별 방송 수·1위 채널
+            return {"aggregations": {"g": {"buckets": [
+                {"key": 3241660, "doc_count": 3, "max": {"value": 3}}]}}}
         if index == views.LIVE:
             self.live_kw = {**kw, "query": query}
             return {"hits": {"total": {"value": 2}, "hits": [{"_source": s} for s in LIVE_DOCS]},

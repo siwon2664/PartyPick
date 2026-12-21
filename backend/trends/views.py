@@ -3,6 +3,7 @@
 GET /api/v1/trends?window=1h&platform=all&limit=10&sort=trend&on_sale=false&multi=false
   - 순위와 `trend`는 Elasticsearch `game-stats` (Flink 1분 집계)
   - sort: trend (급상승, 기본) · viewers (시청자 많은 순) · players (스팀 동접 많은 순, platform=all만)
+  - 급상승은 상승 점수 (service.rise_of): 1위 채널을 뺀 시청자 배율과 스팀 동접 배율 중 큰 것. 1위 채널은 `live-streams`
   - on_sale=true는 지금 할인 중 (`games.discount_pct` > 0), multi=true는 멀티 게임만. 순위 앞 500개 안에서 거른다
   - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸). 7d·30d는 Spark 일 집계 `game-daily` (끝난 날, 12/20부터)이고,
     아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
@@ -61,10 +62,15 @@ def cached(key, make):
 # ---------- Elasticsearch 읽기 ----------
 
 def current_docs(platform, sort="trend"):
-    """sort=players면 동접이 있는 게임, 아니면 (그 플랫폼) 시청자가 있는 게임. 많은 순으로 5,000개까지."""
+    """sort=players면 동접이 있는 게임, 아니면 (그 플랫폼) 시청자가 있는 게임. 많은 순으로 5,000개까지.
+    급상승 (sort=trend, platform=all)에는 방송이 없어도 동접이 오른 게임을 더한다."""
     field = "players_now" if sort == "players" else "viewers_now" if platform == "all" else f"viewers.{platform}"
-    r = es().search(index=STATS, size=5000, sort=[{field: "desc"}], query={"bool": {
-        "filter": [{"range": {field: {"gt": 0}}}], "must_not": [{"term": {"status": "stale"}}]}},
+    should = [{"range": {field: {"gt": 0}}}]
+    if sort == "trend" and platform == "all":
+        should.append({"bool": {"filter": [{"range": {"players_now": {"gte": S.RISE_MIN_PLAYERS}}},
+                                           {"range": {"player_ratio": {"gt": S.RISE_MIN}}}]}})
+    r = es().search(index=STATS, size=5000, sort=[{field: {"order": "desc", "missing": "_last"}}], query={"bool": {
+        "should": should, "minimum_should_match": 1, "must_not": [{"term": {"status": "stale"}}]}},
         aggs={"last": {"max": {"field": "updated_at"}}})
     docs = [h["_source"] for h in r["hits"]["hits"]]
     last = r["aggregations"]["last"].get("value_as_string")
@@ -148,6 +154,20 @@ def game_daily_points(ids, platform, today, days):
     return out
 
 
+def live_tops(platform):
+    """게임마다 지금 방송 수와 1위 채널 시청자 ({app_id: {"channels", "max"}}). 실패하면 빈 값 (1위 채널을 빼지 않음)."""
+    pick = [{"term": {"platform": platform}}] if platform != "all" else []
+    try:
+        r = es().search(index=LIVE, size=0, query={"bool": {"filter": pick + [{"exists": {"field": "app_id"}}]}},
+                        aggs={"g": {"terms": {"field": "app_id", "size": 5000},
+                                    "aggs": {"max": {"max": {"field": "viewer_count"}}}}})
+        return {b["key"]: {"channels": b["doc_count"], "max": b["max"]["value"]}
+                for b in r["aggregations"]["g"]["buckets"]}
+    except Exception as e:
+        log.warning("방송 1위 채널 조회 실패: %s", type(e).__name__)
+        return {}
+
+
 def ts_index_names():
     return list(es().indices.get(index=TS, expand_wildcards="open", allow_no_indices=True))
 
@@ -158,12 +178,13 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
     now = now_utc()
     docs, last_text = current_docs(platform, sort)
     last = parse_es_date(last_text) or last_update()
+    tops = live_tops(platform)
     if on_sale or multi:
-        pool = S.rank(docs, platform, S.FILTER_POOL, sort)
+        pool = S.rank(docs, platform, S.FILTER_POOL, sort, tops, now)
         info = games([d["app_id"] for d, _ in pool])
         top = [x for x in pool if S.keep(info.get(x[0]["app_id"]), on_sale, multi)][:limit]
     else:
-        top = S.rank(docs, platform, limit, sort)
+        top = S.rank(docs, platform, limit, sort, tops, now)
         info = games([d["app_id"] for d, _ in top])
     ids = [d["app_id"] for d, _ in top]
     if window == "1h":
