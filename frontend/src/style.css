@@ -637,3 +637,15 @@ div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outlin
 .card-live { margin: auto 0 0; font-size: 12px; color: var(--bad); font-weight: 700; }
 .live-total { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
 .live-total b { color: var(--ink); font-weight: 400; font-family: var(--pixel); }
+
+/* 로그인 뒤 오른쪽 위 계정 메뉴 */
+.profile-wrap { position: relative; }
+button.profile { cursor: pointer; font: inherit; }
+.pmenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; display: flex; flex-direction: column;
+  background: var(--panel); color: var(--ink); border: 2px solid var(--edge); }
+.pmenu .pm-who { margin: 0; padding: 10px 12px; border-bottom: 2px dashed var(--line); display: flex; flex-direction: column; gap: 2px; }
+.pmenu .pm-who small { color: var(--muted); font-size: 12px; }
+.pmenu a, .pmenu button { display: block; text-align: left; padding: 9px 12px; font-size: 14px; color: var(--ink); text-decoration: none;
+  background: none; border: 0; box-shadow: none; font-family: var(--body); cursor: pointer; }
+.pmenu a:hover, .pmenu button:hover, .pmenu a:focus-visible, .pmenu button:focus-visible { background: var(--sunk); transform: none; }
+.pmenu button { border-top: 2px solid var(--line); color: var(--bad); }
