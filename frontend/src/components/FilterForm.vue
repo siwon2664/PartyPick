@@ -1,11 +1,37 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { post } from '../api'
 
 const filters = defineModel({ required: true })
 const query = ref('')
 const loading = ref(false)
 const error = ref('')
+
+// 리뷰 500개 이상 게임에서 많이 붙은 태그 중 파티 고르기에 쓸 만한 것 (12/21, games.parquet tags_ko)
+const TAGS = ['협동', '온라인 협동', '멀티플레이어', 'PvP', '생존', '오픈 월드', '샌드박스', '슈팅', '1인칭 슈팅', '전략',
+  'RPG', '액션', '어드벤처', '퍼즐', '공포', '캐주얼', '귀여운', '유머', '릴랙싱', '초고난도', '판타지', '공상과학', '경영', '시뮬레이션']
+const PRICE_MAX = 60000 // 슬라이더 끝 = 제한 없음
+
+const price = computed({
+  get: () => filters.value.max_price ?? PRICE_MAX,
+  set: (v) => (filters.value.max_price = +v >= PRICE_MAX ? null : +v),
+})
+const priceLabel = computed(() =>
+  filters.value.max_price == null ? '제한 없음' : filters.value.max_price === 0 ? '무료만' : `${filters.value.max_price.toLocaleString()}원 이하`)
+
+// 태그 칩: 한 번 누르면 포함, 두 번 누르면 제외, 세 번 누르면 해제. 값은 지금처럼 쉼표 문자열로 둔다
+const split = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
+const stateOf = (t) => (split(filters.value.tags).includes(t) ? 'in' : split(filters.value.exclude_tags).includes(t) ? 'out' : '')
+function cycle(t) {
+  const f = filters.value
+  const was = stateOf(t)
+  const inc = split(f.tags).filter((x) => x !== t)
+  const exc = split(f.exclude_tags).filter((x) => x !== t)
+  if (was === '') inc.push(t)
+  if (was === 'in') exc.push(t)
+  f.tags = inc.join(', ')
+  f.exclude_tags = exc.join(', ')
+}
 
 // 자연어 → 조건 칸 채우기. 사용자가 확인하고 고친 뒤 추천을 누르는 흐름
 async function parse() {
@@ -39,10 +65,28 @@ async function parse() {
     <p class="hint"><span class="tag-llm">AI</span> 말로 쓰면 아래 칸을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div class="field-grid">
-      <label>인원 <input v-model.number="filters.players" type="number" min="1" max="100" placeholder="제한 없음" /></label>
-      <label>최대 가격(원) <input v-model.number="filters.max_price" type="number" min="0" step="1000" placeholder="제한 없음" /></label>
-      <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="협동, 생존" /></label>
-      <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" placeholder="공포" /></label>
+      <label>인원
+        <select v-model="filters.players">
+          <option :value="null">제한 없음</option>
+          <option v-for="n in 7" :key="n" :value="n + 1">{{ n + 1 }}명</option>
+          <!-- AI가 1명이나 9명 이상을 채우면 그 값도 보이게 -->
+          <option v-if="filters.players && (filters.players < 2 || filters.players > 8)" :value="filters.players">{{ filters.players }}명</option>
+        </select>
+      </label>
+      <label>최대 가격 <b class="price-val">{{ priceLabel }}</b>
+        <input v-model="price" type="range" min="0" :max="PRICE_MAX" step="1000" :aria-valuetext="priceLabel" />
+      </label>
+      <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="아래에서 골라도 돼요" /></label>
+      <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" placeholder="두 번 누르면 여기로 와요" /></label>
+    </div>
+    <div class="tag-pick" role="group" aria-label="태그 고르기">
+      <button v-for="t in TAGS" :key="t" type="button" class="tchip" :class="stateOf(t)"
+        :aria-pressed="stateOf(t) === 'in'" @click="cycle(t)">
+        {{ stateOf(t) === 'in' ? '+' : stateOf(t) === 'out' ? '−' : '' }}{{ t }}
+      </button>
+    </div>
+    <p class="hint">한 번 누르면 <b>포함</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제돼요.</p>
+    <div class="field-grid">
       <label class="check"><input v-model="filters.korean" type="checkbox" /> 한국어 지원</label>
       <label class="check"><input v-model="filters.free_only" type="checkbox" /> 무료 게임만</label>
     </div>
