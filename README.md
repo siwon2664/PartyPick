@@ -1088,6 +1088,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 {
   "data": [
     { "rank": 1, "app_id": 3527290, "name": "PEAK", "header_image": "https://.../header.jpg",
+      "tags": ["협동", "등반", "멀티플레이어"],
       "price_krw": 8600, "discount_pct": 0.6,
       "trend": { "status": "hot", "viewers_now": 18400, "players_now": 52100, "viewer_ratio": 1.9, "player_ratio": 1.4,
                  "rise_ratio": 1.6, "rise_basis": "baseline", "stream_rise": 1.6, "players_vs_yesterday": 1.1, "channels_now": 42, "top_channel_share": 0.18 },
@@ -1109,6 +1110,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 | 순서 (`sort`) | `trend` (급상승, 기본): 상승 점수가 있는 게임만 (아래 "급상승 (12/21)"). `hot` 먼저, 그다음 기준 대비 점수 높은 순. `viewers` (전체 랭킹): 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). `players` (전체 랭킹): 지금 스팀 동접 많은 순, 방송이 없는 게임도 들어감 (12/21 더함) |
 | 거르기 | `on_sale=true`: `games.discount_pct` > 0 (지금 할인 중). `multi=true`: 온라인 협동·대전, 같은 화면 멀티 중 하나가 있거나 `max_players` 2 이상. 순위 앞 500개 안에서 거른다 (12/21 더함) |
 | `price_krw`, `discount_pct` | `games` 색인의 가장 최근 가격 (원, 0~1). 모르면 `null` (12/21 더함) |
+| `tags` (12/21) | `games` 색인의 한국어 태그 앞 3개. 없으면 빈 배열. `trend.players_vs_yesterday`는 `platform=all`이면 모든 `sort`에서 채움 (어제 같은 시각 동접이 300명 이상일 때) |
 | 급상승 (12/21) | 두 신호 중 큰 것으로 줄 세움. **방송 신호** `stream_rise` = (지금 시청자 − 1위 채널 시청자) ÷ 평소 시청자. 지금 방송 (`live-streams`)이 3개 이상일 때만. **동접 신호** = `player_ratio` (평소 대비)와 어제 같은 시각 (±10분) 대비 중 큰 것. 동접 300명 이상 (어제 값도)이고 2시간 안에 잰 값만. 평소가 아직 1시간 평균일 때 하루 종일 꾸준히 오른 게임도 잡으려고 어제와 비교한다 (12/21). 둘 중 하나가 1.1배를 넘어야 목록에 들어감 🔸. 스트리머 한 명 때문에 오른 게임은 1위 채널을 빼면 평소 수준이라 빠진다 |
 | `trend.status` (12/21 바뀜) | API가 상승 점수로 다시 매김: `hot` (방송 신호 1.5배 이상 + 동접 신호 1.2배 이상), `stream` (방송 신호가 더 큼, "방송 급상승"), `players` (동접 신호가 더 큼, "동접 급상승", 새로), `calm` (둘 다 1.1배 이하). 플랫폼을 고르면 동접 신호는 쓰지 않음. `game-stats.status` (Flink)는 그대로 |
 | `trend`에 더한 값 (12/21) | `rise_ratio` (상태를 정한 신호의 배율. calm이면 null), `rise_basis` (`baseline` = 평소 대비 → "평소의 N배", `yesterday` = 어제 같은 시각 대비 → "어제 이 시간의 N배". calm이면 null), `players_vs_yesterday`, `stream_rise`, `channels_now` (지금 방송 수), `top_channel_share` (1위 채널 비중 0~1). 방송 목록을 못 읽으면 뒤 둘은 null |
