@@ -1,17 +1,25 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { emptyFilters, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
 
+// 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
-const members = ref(['', ''])
+const members = ref([''])
 const filters = ref(emptyFilters())
 const result = ref(null)
 const loading = ref(false)
 const error = ref('')
+
+const filled = computed(() => members.value.filter((m) => m.trim()).length)
+const solo = computed(() => result.value?.members.length === 1)
+const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
+
+// 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
+const rankLabel = (g) => (g.rank <= 100 ? `내 취향 ${g.rank}위` : `내 취향 상위 ${g.top_pct < 1 ? g.top_pct.toFixed(1) : Math.round(g.top_pct)}%`)
 
 async function submit() {
   const ids = members.value.map((m) => m.trim()).filter(Boolean)
@@ -29,23 +37,26 @@ async function submit() {
 </script>
 
 <template>
-  <PageHead label="파티 추천" title="같이 할 게임을 골라요.">같이 할 사람들의 스팀 계정을 넣으면, 모두의 취향에 맞는 게임을 골라 드려요.</PageHead>
+  <PageHead label="추천" title="같이 할 게임, 혼자 할 게임.">
+    내 스팀 계정만 넣으면 나에게 맞는 게임을, 친구를 더하면 모두의 취향에 맞는 게임을 골라 드려요.
+  </PageHead>
 
   <div class="forge">
   <div class="forge-main">
   <section>
-    <h3>파티원</h3>
+    <h3>누가 하나요?</h3>
     <div v-for="(_, i) in members" :key="i" class="row">
-      <input v-model="members[i]" :placeholder="`파티원 ${i + 1}: 스팀 ID 또는 프로필 주소`" />
-      <button v-if="members.length > 1" class="ghost" @click="members.splice(i, 1)" aria-label="파티원 삭제">✕</button>
+      <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
+      <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
     </div>
-    <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 파티원 추가</button>
+    <button v-if="members.length < MAX_MEMBERS" class="ghost" @click="members.push('')">+ 친구 추가</button>
+    <p class="hint">혼자면 내 계정만 넣으세요. 친구를 더하면 파티 추천으로 바뀌어요.</p>
   </section>
 
   <FilterForm v-model="filters" />
   </div>
 
-  <PartyHud title="파티 상태" :filters="filters" :count="members.filter((m) => m.trim()).length" :max="MAX_MEMBERS">
+  <PartyHud :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
     <button class="primary" :disabled="loading" @click="submit">
       {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 게임 추천 받기' }}
     </button>
@@ -53,18 +64,28 @@ async function submit() {
   </PartyHud>
   </div>
 
-  <section v-if="result">
-    <h3>추천 결과</h3>
-    <ul class="notes">
-      <template v-for="(m, i) in result.members" :key="i">
-        <li v-if="STATUS[m.status]">파티원 {{ i + 1 }} · {{ STATUS[m.status] }}</li>
-      </template>
-    </ul>
-    <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
-    <ol class="cards">
-      <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g">
-        <template #badge>#{{ i + 1 }}</template>
-      </GameCard>
-    </ol>
-  </section>
+  <template v-if="result">
+    <section>
+      <h3>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h3>
+      <ul class="notes">
+        <template v-for="(m, i) in result.members" :key="i">
+          <li v-if="STATUS[m.status]">{{ who(i) }} · {{ STATUS[m.status] }}</li>
+        </template>
+      </ul>
+      <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+      <ol class="cards">
+        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g">
+          <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
+        </GameCard>
+      </ol>
+    </section>
+
+    <section v-if="solo && result.backlog?.length">
+      <h3>사 두고 덜 해 본 게임</h3>
+      <p class="sub">다른 보유자보다 적게 플레이한 게임 중 취향에 가까운 순서예요.</p>
+      <ol class="cards">
+        <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" />
+      </ol>
+    </section>
+  </template>
 </template>

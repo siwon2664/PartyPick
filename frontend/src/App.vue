@@ -14,13 +14,12 @@ function toggleTheme() {
       <RouterLink to="/" class="brand"><i class="mark" />파티픽</RouterLink>
       <nav class="gnav" aria-label="메뉴">
         <RouterLink to="/">홈</RouterLink>
-        <RouterLink to="/party">파티 추천</RouterLink>
-        <RouterLink to="/me">내 추천</RouterLink>
+        <RouterLink to="/party">추천</RouterLink>
         <RouterLink to="/trends">트렌드</RouterLink>
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
-        <RouterLink class="search sm" to="/party">파티 시작</RouterLink>
+        <RouterLink class="search sm" to="/party">게임 찾기</RouterLink>
       </div>
     </div>
   </header>
