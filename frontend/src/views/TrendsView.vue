@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { BASELINE, clock, num, useLive } from '../api'
+import { BASELINE, clock, num, useLive, won } from '../api'
 import LineChart from '../components/LineChart.vue'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
@@ -10,11 +10,18 @@ import TrendBadge from '../components/TrendBadge.vue'
 
 const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
+// 보기: 급상승 / 시청자 많은 순 / 동접 많은 순. 처음엔 전체 랭킹이 먼저 보이게 시청자 순
+const SORTS = { trend: '급상승', viewers: '시청자 많은 순', players: '동접 많은 순' }
 const span = ref('1h')
 const platform = ref('all')
+const sort = ref('viewers')
+const onSale = ref(false)
+const multi = ref(false)
+// 동접 순은 플랫폼별 값이 없다 (API가 platform=all만 받음)
+watch(sort, (s) => s === 'players' && (platform.value = 'all'))
 const open = ref(Number(useRoute().query.game) || null)
 
-const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10`)
+const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10&sort=${sort.value}&on_sale=${onSale.value}&multi=${multi.value}`)
 const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres')
 
 // 처음엔 1위를 펼쳐 둔다. 홈에서 골라 왔으면 그 게임
@@ -24,23 +31,37 @@ const stop = watch(data, (d) => {
   stop()
 })
 const pick = (g, key) => g.series.map((p) => ({ at: p.at, value: p[key] }))
+// 줄마다 오른쪽 큰 숫자: 보기에 따라 배율 · 시청자 · 동접
+const big = (g) => sort.value === 'players' ? [num(g.trend.players_now), '동접']
+  : sort.value === 'viewers' ? [num(g.trend.viewers_now), '시청자']
+  : [g.trend.viewer_ratio == null ? '-' : `${g.trend.viewer_ratio.toFixed(1)}배`, '평소 대비']
 const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
 </script>
 
 <template>
-  <PageHead label="트렌드" tone="coin" title="지금 뜨는 게임을 봐요.">방송 시청자와 스팀 접속자로 지금 뜨는 게임을 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
+  <PageHead label="랭킹" tone="coin" title="지금 많이 보고 많이 하는 게임.">방송 시청자와 스팀 접속자로 게임 순위를 보여 드려요. 1분마다 새로 고쳐요.</PageHead>
 
+  <div class="toolbar">
+    <div class="tabs" role="group" aria-label="보기">
+      <button v-for="(name, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ name }}</button>
+    </div>
+    <div class="tabs" role="group" aria-label="거르기">
+      <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
+      <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
+    </div>
+  </div>
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="기간">
       <button v-for="(name, k) in WINDOWS" :key="k" :aria-pressed="span === k" @click="span = k">{{ name }}</button>
     </div>
     <div class="tabs" role="group" aria-label="방송 플랫폼">
-      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}</button>
+      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" :disabled="sort === 'players' && k !== 'all'"
+        :title="sort === 'players' && k !== 'all' ? '동접 순은 전체만 볼 수 있어요' : null" @click="platform = k">{{ name }}</button>
     </div>
   </div>
 
   <section>
-    <h3><i class="ld" />방송 급상승</h3>
+    <h3><i class="ld" />{{ sort === 'trend' ? '방송 급상승' : SORTS[sort] }}</h3>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
       <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았어요.&nbsp;</template>
@@ -49,17 +70,19 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
     </p>
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
-    <p v-if="data && !data.data.length" class="sub">이 조건에 보여 줄 게임이 없어요.</p>
+    <p v-if="data && !data.data.length" class="sub">조건에 맞는 게임이 없어요.</p>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
         <button class="rank" :aria-expanded="open === g.app_id" @click="open = open === g.app_id ? null : g.app_id">
           <span class="no">{{ g.rank }}</span>
           <span class="rimg"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" /></span>
           <span class="who">
-            <span class="line"><b>{{ g.name || '이름 확인 중' }}</b> <TrendBadge :trend="g.trend" /></span>
+            <span class="line"><b>{{ g.name || '이름 확인 중' }}</b> <TrendBadge :trend="g.trend" />
+              <span v-if="g.discount_pct > 0" class="rsale"><b>-{{ Math.round(g.discount_pct * 100) }}%</b> {{ won(g.price_krw) }}</span></span>
             <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
           </span>
-          <LineChart mini :points="pick(g, 'viewers')" />
+          <span class="big"><b class="num">{{ big(g)[0] }}</b><small>{{ big(g)[1] }}</small></span>
+          <LineChart mini :points="pick(g, sort === 'players' ? 'players' : 'viewers')" />
         </button>
         <div v-if="open === g.app_id" class="detail">
           <div class="plats">
