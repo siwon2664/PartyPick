@@ -1,13 +1,18 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { BASELINE, clock, num, useLive, won } from '../api'
-import LineChart from '../components/LineChart.vue'
 import PageHead from '../components/PageHead.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
 const { data, error, load } = useLive(() => '/api/v1/home')
 const store = (g) => `https://store.steampowered.com/app/${g.app_id}`
-const viewers = (g) => g.series.map((p) => ({ at: p.at, value: p.viewers }))
+
+// 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 이름 칸
+const tries = reactive({})
+const src = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image][tries[g.app_id] || 0]
+const fail = (g) => (tries[g.app_id] = (tries[g.app_id] || 0) + 1)
+const row = ref(null)
+const slide = (dir) => row.value?.scrollBy({ left: dir * row.value.clientWidth * 0.8, behavior: 'smooth' })
 const top = computed(() => data.value?.data.trending[0])
 // 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
 const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
@@ -59,47 +64,51 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.viewer_ratio 
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
     </PageHead>
 
-    <div class="home-grid">
-      <section>
-        <h3><i class="ld" />급상승 순위</h3>
-        <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
-        <div class="tr-list">
-        <RouterLink v-for="(g, i) in data.data.trending" :key="g.app_id" class="tr-row"
-          :to="{ path: '/trends', query: { game: g.app_id } }">
-          <span class="tr-rank">{{ g.rank ?? i + 1 }}</span>
-          <img v-if="g.header_image" :src="g.header_image" alt="" loading="lazy" />
-          <span v-else class="noimg">이미지 없음</span>
-          <span class="tr-main">
-            <b>{{ g.name || '이름 확인 중' }}</b>
-            <TrendBadge :trend="g.trend" />
-            <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
-          </span>
-          <LineChart mini :points="viewers(g)" />
-        </RouterLink>
-        </div>
+    <section class="top10">
+      <h3><i class="ld" />급상승 순위</h3>
+      <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
+      <div class="t10-wrap">
+        <button class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
+        <ol ref="row" class="t10">
+          <li v-for="(g, i) in data.data.trending" :key="g.app_id">
+            <RouterLink class="t10-item" :to="{ path: '/trends', query: { game: g.app_id } }" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
+              <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
+              <span class="t10-poster">
+                <img v-if="src(g)" :src="src(g)" alt="" loading="lazy" @error="fail(g)" />
+                <span v-else class="noimg">{{ g.name || '이미지 없음' }}</span>
+              </span>
+            </RouterLink>
+            <div class="t10-info">
+              <b class="clip">{{ g.name || '이름 확인 중' }}</b>
+              <TrendBadge :trend="g.trend" />
+              <small>시청자 <span class="num">{{ num(g.trend.viewers_now) }}</span> · 동접 <span class="num">{{ num(g.trend.players_now) }}</span></small>
+            </div>
+          </li>
+        </ol>
+        <button class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>
+      </div>
+    </section>
+
+    <div class="side side-row">
+      <section v-if="data.data.picks.length">
+        <h3>파티픽에서 많이 고르는 게임</h3>
+        <ol class="lines">
+          <li v-for="(g, i) in data.data.picks" :key="g.app_id" class="lite-row">
+            <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ i + 1 }}. {{ g.name || '이름 확인 중' }}</a>
+            <small>최근 7일 {{ num(g.final_picks_7d) }}번 선택</small>
+          </li>
+        </ol>
       </section>
 
-      <div class="side">
-        <section v-if="data.data.picks.length">
-          <h3>파티픽에서 많이 고르는 게임</h3>
-          <ol class="lines">
-            <li v-for="(g, i) in data.data.picks" :key="g.app_id" class="lite-row">
-              <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ i + 1 }}. {{ g.name || '이름 확인 중' }}</a>
-              <small>최근 7일 {{ num(g.final_picks_7d) }}번 선택</small>
-            </li>
-          </ol>
-        </section>
-
-        <section v-if="data.data.sales.length">
-          <h3>방금 할인 시작</h3>
-          <ul class="lines">
-            <li v-for="g in data.data.sales" :key="g.app_id" class="lite-row">
-              <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ g.name || '이름 확인 중' }}</a>
-              <span><span class="money off">-{{ Math.round(g.discount_pct * 100) }}%</span><span class="money">{{ won(g.price_krw) }}</span> <small>{{ clock(g.detected_at) }}</small></span>
-            </li>
-          </ul>
-        </section>
-      </div>
+      <section v-if="data.data.sales.length">
+        <h3>방금 할인 시작</h3>
+        <ul class="lines">
+          <li v-for="g in data.data.sales" :key="g.app_id" class="lite-row">
+            <a :href="store(g)" target="_blank" rel="noopener noreferrer">{{ g.name || '이름 확인 중' }}</a>
+            <span><span class="money off">-{{ Math.round(g.discount_pct * 100) }}%</span><span class="money">{{ won(g.price_krw) }}</span> <small>{{ clock(g.detected_at) }}</small></span>
+          </li>
+        </ul>
+      </section>
     </div>
   </template>
 

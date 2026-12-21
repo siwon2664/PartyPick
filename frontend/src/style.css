@@ -434,3 +434,37 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
   .folded .sb-text { display: inline; }
   .folded .sb-bottom .sb-text { display: none; }
 }
+
+/* ── 홈 급상승 순위: 넷플릭스 TOP 10처럼 큰 순위 숫자 + 세로 포스터 가로줄 ── */
+.top10 { padding-bottom: 18px; }
+.t10-wrap { position: relative; }
+.t10 { list-style: none; margin: 0; padding: 4px 4px 8px; display: flex; gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.t10::-webkit-scrollbar { display: none; }
+.t10 > li { flex: none; width: 236px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 8px; }
+.t10-item { display: flex; align-items: flex-end; text-decoration: none; color: inherit; }
+.t10-no { font-family: var(--pixel); font-size: 128px; line-height: .78; letter-spacing: -.06em; color: var(--panel);
+  -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; margin-right: -22px; z-index: 1; flex: none; text-shadow: 4px 4px 0 var(--shadow); }
+.t10-poster { position: relative; flex: none; width: 150px; aspect-ratio: 2 / 3; overflow: hidden; border: 3px solid var(--edge); background: var(--sunk);
+  box-shadow: 5px 5px 0 var(--shadow); transition: transform .08s; }
+.t10-poster img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.t10-poster .noimg { position: absolute; inset: 0; padding: 8px; text-align: center; font-size: 12px; }
+.t10-item:hover .t10-poster { transform: translate(-2px, -2px); }
+.t10-info { padding-left: 64px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.t10-info b { font-size: 13px; }
+.t10-info small { font-size: 11.5px; color: var(--muted); }
+.t10-info .tbadge { font-size: 10.5px; }
+.t10-arrow { position: absolute; top: 40%; transform: translateY(-50%); z-index: 2; width: 36px; height: 64px; padding: 0; font-size: 22px; }
+.t10-arrow.prev { left: -10px; }
+.t10-arrow.next { right: -10px; }
+.t10-arrow:hover { transform: translateY(-50%); }
+@media (hover: none) { .t10-arrow { display: none; } }
+@media (max-width: 600px) { .t10 > li { width: 190px; } .t10-no { font-size: 96px; } .t10-poster { width: 120px; } .t10-info { padding-left: 52px; } }
+.side-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 24px; }
+/* 순위 숫자는 굵은 일반 글꼴이 외곽선이 깔끔하다. 포스터가 숫자 오른쪽을 살짝 덮는다 */
+.t10-no { font-family: "Arial Black", Impact, system-ui, sans-serif; font-weight: 900; font-size: 150px; letter-spacing: -.08em;
+  color: var(--bg); -webkit-text-stroke: 4px var(--muted); text-shadow: none; margin-right: -26px; position: relative; z-index: 0; }
+.t10-poster { z-index: 1; }
+.t10-poster .noimg { display: grid; place-items: center; font-family: var(--pixel); font-size: 13px; color: var(--ink); }
+.t10-wrap .t10-arrow { opacity: 0; transition: opacity .15s; }
+.t10-wrap:hover .t10-arrow, .t10-arrow:focus-visible { opacity: 1; }
+@media (max-width: 600px) { .t10-no { font-size: 110px; } }
