@@ -3,7 +3,10 @@
 Elasticsearch 연결·캐시·추이 계산은 트렌드 앱 (B)의 것을 그대로 불러 써서 트렌드 화면과 값이 같다.
 가격 기록은 Spark 일 집계 `game-daily` (12/20부터), 할인 시작은 Flink `alerts` (12/19부터)라 그 전 기록은 없다.
 """
+import json
 import logging
+import time
+import urllib.request
 from datetime import timedelta
 
 from django.views.decorators.http import require_GET
@@ -16,6 +19,8 @@ INFO = ["app_id", "name", "name_en", "aliases", "description", "tags", "genres",
         "is_free", "korean", "online_coop", "online_pvp", "local_multi", "max_players", "review_count", "positive_ratio",
         "header_image", "price_krw", "discount_pct", "price_updated_at"]
 DAYS = 30
+MEDIA_SEC = 24 * 3600     # 트레일러·스크린샷은 잘 안 바뀐다. 스팀 상점 API는 5분에 200번쯤까지라 하루 캐시
+_media_cache = {}
 
 
 def _live(app_id):
@@ -63,13 +68,33 @@ def _sales(app_id):
             for d in (h["_source"] for h in r["hits"]["hits"])]
 
 
+def _media(app_id):
+    """스팀 상점의 트레일러 (HLS)와 스크린샷. 스팀이 늦거나 막히면 None (상세의 다른 정보는 그대로 보인다)."""
+    hit = _media_cache.get(app_id)
+    if hit and time.monotonic() - hit[0] < MEDIA_SEC:
+        return hit[1]
+    url = f"https://store.steampowered.com/api/appdetails?appids={app_id}&cc=kr&l=korean&filters=movies,screenshots"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:
+            d = (json.load(r).get(str(app_id)) or {}).get("data") or {}
+    except Exception as e:
+        log.warning("스팀 미디어 조회 실패: %s", type(e).__name__)
+        return None
+    value = {"movies": [{"name": m.get("name"), "thumbnail": m.get("thumbnail"), "hls": m.get("hls_h264")}
+                        for m in d.get("movies", []) if m.get("hls_h264")][:8],
+             "screenshots": [{"thumbnail": s.get("path_thumbnail"), "full": s.get("path_full")}
+                             for s in d.get("screenshots", [])][:16]}
+    _media_cache[app_id] = (time.monotonic(), value)
+    return value
+
+
 def build(app_id):
     doc = T.es().options(ignore_status=404).get(index=T.GAMES, id=str(app_id), source=INFO)
     if not doc.get("found"):
         return None
     now = T.now_utc()
     return {"data": {"game": doc["_source"], "live": _live(app_id), "series": _series(app_id, now),
-                     "prices": _prices(app_id, now), "sales": _sales(app_id)}}
+                     "prices": _prices(app_id, now), "sales": _sales(app_id), "media": _media(app_id)}}
 
 
 @require_GET

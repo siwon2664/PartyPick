@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { clock, num, useLive, won } from '../api'
-import GameImg from '../components/GameImg.vue'
+import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
@@ -52,7 +52,7 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
 
     <div class="gv-grid">
       <div class="gv-main">
-        <div class="gv-hero"><GameImg :src="g.header_image" :name="g.name" :id="g.app_id" :lazy="false" /></div>
+        <GameMedia :media="d.media" :game="g" />
 
         <!-- 가격 줄: 참고한 상점 페이지처럼 이름 · 할인율 · 원래 가격(취소선) · 지금 가격 · 상점 버튼 -->
         <div class="gv-buy">
