@@ -393,3 +393,12 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .tchip { font-family: var(--body); font-weight: 600; font-size: 12.5px; padding: 3px 10px; border-width: 2px; box-shadow: 2px 2px 0 var(--shadow); background: var(--sunk); }
 .tchip.in { background: var(--accent); color: var(--accent-ink); }
 .tchip.out { background: var(--bad); color: #FFFFFF; text-decoration: line-through; }
+/* ── 로그인 (껍데기) ── */
+.login { display: grid; place-items: center; padding: 24px 0 8px; }
+.login .win { width: min(100%, 420px); }
+.login .win-body { gap: 14px; padding: 24px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-family: var(--pixel); font-size: 12px; color: var(--muted); }
+.steam-btn { width: 100%; padding: 11px; background: #2A475E; color: #FFFFFF; }
+.login .hint { text-align: center; }
+.btn2.sm { padding: 5px 14px; font-size: 13px; }
+@media (max-width: 640px) { .btn2.sm { padding: 3px 10px; } }
