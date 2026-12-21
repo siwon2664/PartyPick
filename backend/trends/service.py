@@ -13,6 +13,10 @@ MINUTE_STALE = 600                       # 1h 추이: 이보다 오래된 값은
 DELAYED_AFTER = 900                      # 마지막 수집이 15분을 넘으면 delayed
 DEFAULT_LIMIT, MAX_LIMIT = 10, 50
 SORTS = {"trend", "viewers", "players"}
+RISE_MIN = 1.1                           # 급상승 목록에 넣는 최소 배율 (방송·동접 신호 중 하나) 🔸
+RISE_MIN_CHANNELS = 3                    # 방송 신호는 지금 방송이 이만큼은 될 때만 🔸
+RISE_MIN_PLAYERS = 300                   # 동접 신호는 지금 동접이 이만큼은 될 때만 🔸
+PLAYERS_FRESH = 7200                     # 동접 신호는 2시간 안에 잰 값만 (하루 한 번 재는 게임의 옛 값 제외)
 FILTER_POOL = 500                        # 할인·멀티로 거를 때 순위 앞에서부터 이만큼만 게임 정보를 본다
 
 # 스팀 장르 → 화면 이름. 장르가 아닌 것 (앞서 해보기, 무료)과 소프트웨어 분류는 장르 비중에서 뺀다 🔸
@@ -150,17 +154,61 @@ def parse_rank_query(params, platform):
     return sort, flags[0], flags[1]
 
 
-def rank(docs, platform, limit=None, sort="trend"):
-    """sort=trend: `hot` → `stream` → `calm`, 같은 상태면 viewer_ratio 높은 순 (계약 ④). 배율이 같거나 없으면 시청자 많은 순.
+def rise_of(t, top, now, players_at):
+    """상승 점수 (12/21). t: trend_of 결과, top: {"channels": 방송 수, "max": 1위 채널 시청자} 또는 None.
+
+    - 방송 신호 `stream_rise`: 1위 채널 시청자를 빼고도 평소의 몇 배인가. 스트리머 한 명 때문에 오른 것은 여기서 빠진다.
+      지금 방송이 3개보다 적으면 방송 신호를 쓰지 않는다 (방송 목록을 못 읽었으면 (top=None) 그대로 쓴다)
+      평소 (= 지금 / viewer_ratio)는 trend_of가 이미 20명 이상만 남긴다
+    - 동접 신호: player_ratio. 동접 300명 이상이고 2시간 안에 잰 값만 (하루 한 번 재는 게임의 옛 값은 안 씀)
+    상태: 둘 다 기준 (1.5배·1.2배)을 넘으면 hot, 아니면 기준 대비 더 큰 신호로 stream 또는 players.
+    두 신호 모두 RISE_MIN 이하면 calm. `rise_ratio`는 상태를 정한 신호의 배율 (화면의 "평소의 N배")."""
+    viewers, ratio = t["viewers_now"], t["viewer_ratio"]
+    channels = top["channels"] if top else None
+    top_v = min(top["max"] or 0, viewers or 0) if top else 0
+    stream_rise = None
+    if viewers and ratio and (channels is None or channels >= RISE_MIN_CHANNELS):
+        stream_rise = round((viewers - top_v) / (viewers / ratio), 3)
+    player_rise = None
+    pr, players = t["player_ratio"], t["players_now"]
+    if pr is not None and (players or 0) >= RISE_MIN_PLAYERS and players_at is not None \
+            and (now - players_at).total_seconds() <= PLAYERS_FRESH:
+        player_rise = pr
+    signals = [(r / base, name, r) for r, base, name in
+               ((stream_rise, HOT_VIEWER, "stream"), (player_rise, HOT_PLAYER, "players")) if r and r > RISE_MIN]
+    if (stream_rise or 0) >= HOT_VIEWER and (player_rise or 0) >= HOT_PLAYER:
+        score, status, rise = stream_rise / HOT_VIEWER, "hot", stream_rise
+    elif signals:
+        score, status, rise = max(signals)
+    else:
+        score, status, rise = 0, "calm", None
+    return {"status": status, "rise_ratio": rise, "stream_rise": stream_rise, "channels_now": channels,
+            "top_channel_share": round(top_v / viewers, 3) if top and viewers else None, "score": score}
+
+
+def rank(docs, platform, limit=None, sort="trend", tops=None, now=None):
+    """sort=trend (급상승): 상승 점수가 있는 게임만, hot 먼저, 그다음 기준 대비 점수 높은 순 (rise_of).
     sort=viewers: 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). sort=players: 지금 스팀 동접 많은 순.
 
-    trend·viewers는 지금 시청자가 있는 게임만, players는 지금 동접이 있는 게임만. stale은 뺀다. limit이 None이면 다 준다."""
+    tops: {app_id: {"channels", "max"}} 지금 방송 (live-streams). 모든 정렬에서 `trend`의 status를 rise_of로 다시 매긴다.
+    viewers는 시청자가 있는 게임만, players는 동접이 있는 게임만. 플랫폼을 고르면 동접 신호는 쓰지 않는다. stale은 뺀다.
+    limit이 None이면 다 준다."""
+    tops = tops or {}
     rows = []
     for d in docs:
         if d.get("status") == "stale":
             continue
         t = trend_of(d, platform)
-        if not (t["players_now"] if sort == "players" else t["viewers_now"]):
+        if platform != "all":
+            t["player_ratio"] = None
+        players_at = d.get("players_at")
+        t.update(rise_of(t, tops.get(d["app_id"]), now or datetime.now(timezone.utc),
+                         parse_utc(players_at[:19] + "Z") if players_at else None))
+        if sort == "trend" and t["status"] == "calm":
+            continue
+        if sort == "viewers" and not t["viewers_now"]:
+            continue
+        if sort == "players" and not t["players_now"]:
             continue
         rows.append((d, t))
     if sort == "viewers":
@@ -168,9 +216,9 @@ def rank(docs, platform, limit=None, sort="trend"):
     elif sort == "players":
         rows.sort(key=lambda x: (-x[1]["players_now"], x[0]["app_id"]))
     else:
-        rows.sort(key=lambda x: (STATUS_ORDER.get(x[1]["status"], 3),
-                                 -(x[1]["viewer_ratio"] if x[1]["viewer_ratio"] is not None else -1),
-                                 -x[1]["viewers_now"], x[0]["app_id"]))
+        rows.sort(key=lambda x: (x[1]["status"] != "hot", -x[1]["score"], -(x[1]["viewers_now"] or 0), x[0]["app_id"]))
+    for _, t in rows:
+        t.pop("score", None)
     return rows if limit is None else rows[:limit]
 
 
