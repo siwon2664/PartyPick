@@ -2,12 +2,16 @@
 
 한 줄 = 계약 ① `player-counts` 메시지 {app_id, player_count, polled_at} (README 3.3).
     data/live/player_counts/dt=YYYY-MM-DD/hour=HH.jsonl  (한국 날짜·시)
-    data/live/collection_log.jsonl  (source = player_counts/top50 · next500 · rest)
+    data/live/collection_log.jsonl  (source = player_counts/top50 · next500 · next450 · rest)
 
 | 단계    | 게임                    | 주기                     |
 | top50   | 동접 순위 1~50위        | 5분                      |
-| next500 | 51~550위                | 1시간                    |
-| rest    | 나머지 후보 (약 2.4만)  | 매일 05:00 KST (Spark 06:00 전) |
+| next500 | 51~550위                | 20분 (12/21 1시간에서 줄임) |
+| next450 | 551~1000위 (12/21 더함) | 1시간                    |
+| rest    | 나머지 후보 (약 2.3만)  | 매일 05:00 KST (Spark 06:00 전) |
+
+12/21: 급상승 후보 (동접 300명 이상, 약 1,000개)가 51~1000위에 있어 동접이 1시간~하루에 한 번만 바뀌었다.
+하루 호출 약 5만 → 약 8.4만 (top50 1.44만 + next500 3.6만 + next450 1.08만 + rest 2.3만). 스팀 하루 한도 10만 안.
 
 순위는 실제 동접으로 매긴다. Kaggle `peak_ccu`는 신작이 0이라 (PEAK가 5,195위) 처음 켤 때 후보 전체를
 한 번 받아 순위를 만들고 `data/live/player_counts_rank.json`에 둔다. 매일 rest를 받은 뒤 다시 매긴다.
@@ -35,8 +39,9 @@ URL = "https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1
 RAW = "player_counts"
 TIERS = {  # 이름: (순위 시작, 끝, 주기 초, 시각 밀기 초)
     "top50": (0, 50, 300, 0),
-    "next500": (50, 550, 3600, 0),
-    "rest": (550, None, 86400, 72000),  # 20:00 UTC = 05:00 KST
+    "next500": (50, 550, 1200, 0),
+    "next450": (550, 1000, 3600, 0),
+    "rest": (1000, None, 86400, 72000),  # 20:00 UTC = 05:00 KST
 }
 WORKERS = 8
 RANK_FILE = "player_counts_rank.json"
