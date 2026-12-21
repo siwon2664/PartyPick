@@ -31,7 +31,7 @@ const vs = computed(() => {
   </span>
   <span class="rbar track"><i :style="{ width: `${Math.max(0, Math.min(1, bar ?? 0)) * 100}%` }" /></span>
   <span class="big">
-    <template v-if="big"><b class="num">{{ big }}</b><small>{{ bigLabel }}</small></template>
+    <template v-if="big"><b class="num">{{ big }}</b><small v-if="bigLabel">{{ bigLabel }}</small></template>
     <small v-if="vs" class="vs" :class="{ up: vs.up }">{{ vs.text }}</small>
   </span>
 </template>

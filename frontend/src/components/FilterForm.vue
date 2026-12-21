@@ -65,12 +65,14 @@ async function parse() {
 <template>
   <!-- AI로 말해서 조건 채우기는 늘 보이고, 세부 조건 칸만 접어 둔다. 걸린 조건 수는 접어도 보인다 -->
   <section>
-    <h3>조건</h3>
+    <div class="cond-head">
+      <h3>조건</h3>
+      <span class="hint">말로 쓰면 세부 조건을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</span>
+    </div>
     <form class="row" @submit.prevent="parse">
       <input v-model="query" maxlength="300" placeholder="예: 넷이서 할 만원 이하 협동 게임, 공포는 빼고" />
       <button :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
     </form>
-    <p class="hint"><span class="tag-llm">AI</span> 말로 쓰면 아래 세부 조건을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   <details class="cond" :open="open" @toggle="open = $event.target.open">
     <summary><b>세부 조건 <small v-if="active" class="tag">{{ active }}개 걸림</small></b><span class="caret" aria-hidden="true">{{ open ? '▴ 접기' : '▾ 열기' }}</span></summary>

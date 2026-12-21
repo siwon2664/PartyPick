@@ -20,10 +20,14 @@ const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres
     <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     <p v-if="!data && !error" class="sub">불러오는 중…</p>
     <p v-if="data && !data.data.length" class="sub">보여 줄 게임이 없어요.</p>
+    <!-- 단위는 행마다 쓰지 않고 머리줄에 한 번만 -->
+    <div v-if="data?.data.length" class="rank row5 rank-head" aria-hidden="true">
+      <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">1위 대비</span><span class="big">동접</span>
+    </div>
     <ol v-if="data" class="ranks">
       <li v-for="g in data.data" :key="g.app_id">
         <RouterLink class="rank row5" :to="`/games/${g.app_id}`">
-          <RankRow :g="g" :bar="g.trend.players_now / (data.data[0].trend.players_now || 1)" :big="num(g.trend.players_now)" big-label="동접" />
+          <RankRow :g="g" :bar="g.trend.players_now / (data.data[0].trend.players_now || 1)" :big="num(g.trend.players_now)" />
         </RouterLink>
       </li>
     </ol>

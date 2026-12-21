@@ -578,3 +578,12 @@ div.rank[role='button'] { cursor: pointer; }
 div.rank[role='button']:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank .name-link { color: inherit; text-decoration: none; }
 .rank .name-link:hover { text-decoration: underline; }
+/* 방송·동접 순위 머리줄 (단위를 행마다 쓰지 않음), 조건 제목 옆 안내 */
+.rank.rank-head { padding: 0 0 6px; border-bottom: 1px solid var(--line); font-family: var(--pixel); font-size: 10px; color: var(--muted); cursor: default; }
+.rank.rank-head .rimg { display: none; } /* 칸 이름표(grid-area)로 자리가 정해져 빼도 열이 맞는다 */
+.rank.rank-head .rbar { height: auto; }
+.rank.rank-head .big { align-items: flex-end; }
+@media (max-width: 520px) { .rank.rank-head .rbar { display: none; } }
+.cond-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.cond-head h3 { margin: 0; }
+.cond-head .hint { margin: 0; text-align: right; }
