@@ -20,6 +20,7 @@ function toggleTheme() {
       </nav>
       <div class="top-act">
         <button class="theme-btn" :aria-pressed="dark" @click="toggleTheme">{{ dark ? '☀ 밝게' : '☾ 어둡게' }}</button>
+        <RouterLink class="btn2 sm" to="/login">로그인</RouterLink>
         <RouterLink class="search sm" to="/party">파티 시작</RouterLink>
       </div>
     </div>

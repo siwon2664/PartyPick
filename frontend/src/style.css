@@ -380,3 +380,13 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 .key > span:first-child b { display: inline-block; font-family: var(--pixel); font-weight: 400; background: var(--coin); color: #1B1B1B; border: 2px solid var(--edge); padding: 0 6px; }
 .rk { left: 8px; top: 8px; background: #1B1B1B; color: #F3E8C8; border-color: #F3E8C8; font-size: 12px; padding: 2px 8px; }
 .lead { border-top: 2px dashed var(--line); padding-top: 8px; margin-top: auto; }
+
+/* ── 로그인 (껍데기) ── */
+.login { display: grid; place-items: center; padding: 24px 0 8px; }
+.login .win { width: min(100%, 420px); }
+.login .win-body { gap: 14px; padding: 24px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-family: var(--pixel); font-size: 12px; color: var(--muted); }
+.steam-btn { width: 100%; padding: 11px; background: #2A475E; color: #FFFFFF; }
+.login .hint { text-align: center; }
+.btn2.sm { padding: 5px 14px; font-size: 13px; }
+@media (max-width: 640px) { .btn2.sm { padding: 3px 10px; } }
