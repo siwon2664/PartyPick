@@ -230,11 +230,12 @@ section > h2:first-child, .panel > h2:first-child { padding-bottom: 8px; border-
 
 button, .search, .btn2 {
   border: 3px solid var(--edge); border-radius: 0; background: var(--panel);
-  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 3px 3px 0 var(--shadow);
-  transition: transform .05s, box-shadow .05s;
+  box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 5px 5px 0 var(--shadow);
+  transition: transform .06s, box-shadow .06s;
 }
-button:hover, .btn2:hover { border-color: var(--edge); transform: translate(-1px, -1px); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 4px 4px 0 var(--shadow); }
-button:active:not(:disabled), .search:active, .btn2:active { transform: translate(3px, 3px); box-shadow: inset 3px 3px 0 var(--lo), 0 0 0 var(--shadow); }
+/* 블록 버튼: 올리면 튀어나오고 (그림자 7px), 누르면 바닥까지 쑥 들어간다 (그림자 0) */
+button:hover, .search:hover, .btn2:hover { border-color: var(--edge); transform: translate(-2px, -2px); box-shadow: inset 3px 3px 0 var(--hi), inset -3px -3px 0 var(--lo), 7px 7px 0 var(--shadow); }
+button:active:not(:disabled), .search:active, .btn2:active { transform: translate(5px, 5px); box-shadow: inset 3px 3px 0 var(--lo), 0 0 0 var(--shadow); }
 .search, button.primary { border: 3px solid var(--edge); background: var(--accent); color: var(--accent-ink); }
 .btn2 { color: var(--ink); background: var(--coin); }
 .btn2:hover { background: var(--coin); }
@@ -437,7 +438,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .sale { display: flex; flex-direction: column; height: 100%; color: var(--ink); text-decoration: none; background: var(--sunk); border: 3px solid var(--edge);
   box-shadow: 4px 4px 0 var(--shadow); transition: transform .08s, box-shadow .08s; }
 .sale:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--shadow); }
-.sale:hover b { color: var(--accent); }
+.sale:hover .sale-body b { color: var(--accent); }
 .sale-img { position: relative; display: block; aspect-ratio: 460 / 215; overflow: hidden; border-bottom: 3px solid var(--edge); background: var(--line); }
 .sale-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .sale-img .noimg { position: absolute; inset: 0; }
@@ -518,3 +519,15 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .rsale b { font-family: var(--pixel); font-weight: 400; font-size: 12px; padding: 0 5px; background: var(--accent); color: var(--accent-ink); }
 @media (max-width: 520px) { .rank { grid-template-columns: 22px minmax(0, 1fr) 72px; } .rank .spark { display: none; } }
 .detail > .btn2.sm { align-self: flex-start; justify-self: start; width: max-content; }
+
+/* ── 3D 카드 기울이기 (v-tilt): 마우스 따라 기울고, 빛이 따라 움직이고, 살짝 떠오른다 ── */
+.tilt, .tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .2s ease-out, box-shadow .2s; will-change: transform; }
+.tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(-3px, -3px, 0) scale(1.02); }
+.tilt::after { content: ''; position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .2s;
+  background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, .38), rgba(255, 255, 255, 0) 55%);
+  mix-blend-mode: overlay; }
+.tilt:hover::after { opacity: 1; }
+.card.tilt, .sale.tilt { position: relative; }
+.card.tilt:hover, .sale.tilt:hover { box-shadow: 10px 10px 0 var(--shadow); }
+/* 포스터는 링크(.t10-item)에 마우스가 올라가도 기울어 있어야 한다: 예전 2D 이동 규칙보다 우선 */
+.t10-item:hover .t10-poster.tilt, .t10-poster.tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(-3px, -3px, 0) scale(1.03); box-shadow: 8px 8px 0 var(--shadow); }
