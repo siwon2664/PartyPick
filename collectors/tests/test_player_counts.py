@@ -30,7 +30,7 @@ class RankingTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "rank.json"
-        self.cands = list(range(1, 601))  # 처음 순위: 1, 2, 3, ...
+        self.cands = list(range(1, 1101))  # 처음 순위: 1, 2, 3, ...
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -40,7 +40,8 @@ class RankingTest(unittest.TestCase):
         self.assertFalse(r.ready)
         self.assertEqual(r.tier("top50"), list(range(1, 51)))
         self.assertEqual(len(r.tier("next500")), 500)
-        self.assertEqual(r.tier("rest"), list(range(551, 601)))
+        self.assertEqual(r.tier("next450"), list(range(551, 1001)))
+        self.assertEqual(r.tier("rest"), list(range(1001, 1101)))
 
     def test_rerank_by_counts_unknown_last(self):
         r = pc.Ranking([1, 2, 3, 4], self.path)
