@@ -1,6 +1,7 @@
 <script setup>
 import { reactive } from 'vue'
 import { num, useLive } from '../api'
+import RollText from './RollText.vue'
 
 // 지금 방송 채널 카드 격자 (서버가 시청자 많은 순으로 주고, 성인 방송은 뺀다)
 const props = defineProps({ platform: { type: String, default: 'all' }, appId: Number, limit: { type: Number, default: 6 } })
@@ -22,7 +23,7 @@ const since = (iso) => {
   <p v-else-if="!data" class="sub">방송을 불러오는 중…</p>
   <p v-else-if="!data.data.length" class="sub">지금 켜진 방송이 없어요.</p>
   <ul v-else class="streams">
-    <li v-for="s in data.data" :key="key(s)">
+    <li v-for="(s, i) in data.data" :key="key(s)" :style="{ '--i': i, '--step': '.05s' }">
       <!-- 방송 주소가 없으면 누를 수 없는 칸 -->
       <component :is="s.url ? 'a' : 'div'" :href="s.url || undefined" :target="s.url ? '_blank' : undefined"
         :rel="s.url ? 'noopener noreferrer' : undefined" :class="{ off: !s.url }">
@@ -30,7 +31,7 @@ const since = (iso) => {
           <img v-if="s.thumbnail_url && !broken.has(key(s))" :src="s.thumbnail_url" alt="" loading="lazy" @error="broken.add(key(s))" />
           <span v-else class="st-none">{{ NAMES[s.platform] || s.platform }}</span>
           <i class="st-plat" :class="s.platform">{{ NAMES[s.platform] || s.platform }}</i>
-          <i class="st-view">● {{ num(s.viewer_count) }}</i>
+          <i class="st-view">● <RollText :text="num(s.viewer_count)" /></i>
           <i v-if="since(s.started_at)" class="st-since">{{ since(s.started_at) }}</i>
         </span>
         <b class="clip">{{ s.title || '제목 없음' }}</b>

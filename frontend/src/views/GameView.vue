@@ -5,6 +5,7 @@ import { CHAT_LEVELS, chatLevel, clock, get, maxPlayers, num, useLive, won } fro
 import GameImg from '../components/GameImg.vue'
 import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
@@ -91,8 +92,8 @@ const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 �
             <template v-else>
               <p class="gv-line"><TrendBadge :trend="d.live.trend" /> <small class="sub">{{ clock(d.live.updated_at) }} 갱신</small></p>
               <div class="boxes">
-                <div><b class="num">{{ num(d.live.trend.viewers_now) }}</b><small>시청자</small></div>
-                <div><b class="num">{{ num(d.live.trend.players_now) }}</b><small>동접</small></div>
+                <div><b class="num"><RollText :text="num(d.live.trend.viewers_now)" /></b><small>시청자</small></div>
+                <div style="--i: 1"><b class="num"><RollText :text="num(d.live.trend.players_now)" /></b><small>동접</small></div>
                 <div><b class="num">{{ d.live.recent_positive_ratio == null ? '-' : pct(d.live.recent_positive_ratio) }}</b><small>최근 30일 평가</small></div>
                 <div :title="chatLv ? `분당 채팅 ${num(d.live.chat_per_min)}개 (Twitch 방송 일부 기준). ${CHAT_LEVELS.map((l) => `${l.label} ${l.range}`).reverse().join(' · ')}` : '채팅을 세는 방송이 없어요'">
                   <b v-if="chatLv"><span class="lv" :class="chatLv.cls">{{ chatLv.label }}</span></b><b v-else class="num">-</b>
@@ -100,7 +101,7 @@ const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 �
                 </div>
               </div>
               <p v-if="d.live.platforms.some((p) => p.viewers_now)" class="gv-plats sub">
-                <span v-for="p in d.live.platforms.filter((p) => p.viewers_now)" :key="p.platform">{{ { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }[p.platform] }} {{ num(p.viewers_now) }}</span>
+                <span v-for="p in d.live.platforms.filter((p) => p.viewers_now)" :key="p.platform">{{ { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }[p.platform] }} <RollText :text="num(p.viewers_now)" /></span>
               </p>
             </template>
           </div>

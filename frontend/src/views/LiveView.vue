@@ -4,6 +4,7 @@ import { clock, num, useLive } from '../api'
 import ChatLegend from '../components/ChatLegend.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 
 // 방송 탭: 플랫폼 하나를 고르면 위 (시청자 많은 게임)와 아래 (지금 방송 채널)가 같이 바뀐다.
@@ -56,13 +57,13 @@ function unpick() {
       <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">1위 대비</span><span class="big">시청자</span><span class="big chatcol">분당 채팅</span>
     </div>
     <ol v-if="data" class="ranks">
-      <li v-for="g in data.data" :key="g.app_id">
+      <li v-for="(g, i) in data.data" :key="g.app_id" :style="{ '--i': i }">
         <!-- 안에 게임 이름 링크가 있어 button 대신 role=button (button 안에는 링크를 둘 수 없다) -->
         <div class="rank row5 with-chat" role="button" tabindex="0" :aria-pressed="picked?.app_id === g.app_id"
           @click="pick(g)" @keydown.enter.self.prevent="pick(g)" @keydown.space.self.prevent="pick(g)">
           <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="viewers(g) / (viewers(data.data[0]) || 1)" :big="num(viewers(g))" chat>
             <span v-if="platform === 'all'" class="plats">
-              <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip">{{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b></span>
+              <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip">{{ PLATFORMS[p.platform] }} <b><RollText :text="num(p.viewers_now)" /></b></span>
             </span>
           </RankRow>
         </div>

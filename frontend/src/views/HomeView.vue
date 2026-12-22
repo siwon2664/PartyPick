@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
+import RollText from '../components/RollText.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
 const { data, error, load } = useLive(() => '/api/v1/home')
@@ -37,8 +38,8 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     <div class="hero-text">
       <h1>오늘 같이 할<br /><span>게임</span>을<br />한 번에.</h1>
       <p class="hero-sub">혼자 또는 친구 2~8명, 오늘 뭐 하지? 스팀 플레이 기록으로 취향을 읽고, 모두에게 맞는 게임을 골라 드려요.</p>
-      <p v-if="totals?.meta.players_total" class="live-total">지금 스팀에서 <b class="num">{{ num(totals.meta.players_total) }}</b>명이 게임 중,
-        방송은 <b class="num">{{ num(totals.meta.viewers_total) }}</b>명이 보고 있어요.</p>
+      <p v-if="totals?.meta.players_total" class="live-total">지금 스팀에서 <b class="num"><RollText :text="num(totals.meta.players_total)" /></b>명이 게임 중,
+        방송은 <b class="num" style="--i: 1"><RollText :text="num(totals.meta.viewers_total)" /></b>명이 보고 있어요.</p>
       <div class="row">
         <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
       </div>
@@ -57,8 +58,8 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
           <p class="mrow"><span>{{ top.trend.rise_basis === 'yesterday' ? '어제 이 시간 대비' : '평소 대비' }} {{ top.trend.status === 'players' ? '동접' : '시청자' }}</span><b class="num">{{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배</b></p>
           <span class="meter coin"><i v-for="n in 12" :key="n" :class="{ on: n <= cells }" /></span>
           <div class="boxes">
-            <div><b class="num">{{ num(top.trend.viewers_now) }}</b><small>시청자</small></div>
-            <div><b class="num">{{ num(top.trend.players_now) }}</b><small>동접</small></div>
+            <div><b class="num"><RollText :text="num(top.trend.viewers_now)" /></b><small>시청자</small></div>
+            <div style="--i: 1"><b class="num"><RollText :text="num(top.trend.players_now)" /></b><small>동접</small></div>
             <div><b class="num">{{ clock(data.meta.updated_at) }}</b><small>갱신</small></div>
           </div>
         </template>
@@ -79,7 +80,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
       <div class="t10-wrap">
         <button v-show="!atStart" class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
         <ol ref="row" class="t10" @scroll.passive="edges">
-          <li v-for="(g, i) in data.data.trending" :key="g.app_id">
+          <li v-for="(g, i) in data.data.trending" :key="g.app_id" :style="{ '--i': i }">
             <RouterLink class="t10-item" :to="`/games/${g.app_id}`" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
               <span v-tilt class="t10-poster">
@@ -90,7 +91,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
               <b class="clip">{{ g.name || '이름 확인 중' }}</b>
               <span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span>
               <TrendBadge :trend="g.trend" />
-              <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
+              <small v-if="trendLine(g.trend)"><RollText :text="trendLine(g.trend)" /></small>
             </div>
           </li>
         </ol>

@@ -5,6 +5,7 @@ import { BASELINE, clock, num, trendLine, useLive } from '../api'
 import LineChart from '../components/LineChart.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
@@ -53,21 +54,21 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
       <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">상승 폭 (1위 대비)</span><span class="big">어제 대비 동접</span>
     </div>
     <ol v-if="data" class="ranks">
-      <li v-for="g in data.data" :key="g.app_id">
+      <li v-for="(g, i) in data.data" :key="g.app_id" :style="{ '--i': i }">
         <!-- 안에 게임 이름 링크가 있어 button 대신 role=button (방송 탭과 같음) -->
         <div class="rank row5" role="button" tabindex="0" :aria-expanded="open === g.app_id"
           @click="toggle(g)" @keydown.enter.self.prevent="toggle(g)" @keydown.space.self.prevent="toggle(g)">
           <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="g.trend.rise_ratio / (data.data[0].trend.rise_ratio || 1)">
             <template #badge><TrendBadge :trend="g.trend" /></template>
             <!-- 12/22 시험: 시청자·방송 줄 오른쪽에 1위 방송 쏠림 (시청자 중 1위 방송 하나가 차지하는 몫. 크면 스트리머 한 명 덕분) -->
-            <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}<template v-if="showViewers(g) && g.trend.top_channel_share != null"> ·
+            <small v-if="trendLine(g.trend)"><RollText :text="trendLine(g.trend)" /><template v-if="showViewers(g) && g.trend.top_channel_share != null"> ·
               <span class="share" :class="{ hi: g.trend.top_channel_share >= 0.5 }">1위 방송 쏠림 {{ Math.round(g.trend.top_channel_share * 100) }}%{{ g.trend.top_channel_share >= 0.5 ? ' (한 방송이 대부분)' : '' }}</span></template></small>
           </RankRow>
         </div>
         <div v-if="open === g.app_id" class="detail">
           <div v-if="showViewers(g)" class="plats">
             <span v-for="p in g.platforms" :key="p.platform" class="chip">
-              {{ PLATFORMS[p.platform] }} <b>{{ num(p.viewers_now) }}</b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
+              {{ PLATFORMS[p.platform] }} <b><RollText :text="num(p.viewers_now)" /></b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
             </span>
           </div>
           <!-- 둘 다 뜨는 중이면 그래프 둘을 한 줄에, 방송은 아래. 하나만 뜨면 그 그래프와 방송을 한 줄에 반반 -->

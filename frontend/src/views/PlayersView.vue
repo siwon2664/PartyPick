@@ -4,6 +4,7 @@ import { clock, num, useLive } from '../api'
 import ChatLegend from '../components/ChatLegend.vue'
 import RankRow from '../components/RankRow.vue'
 import PageHead from '../components/PageHead.vue'
+import RollText from '../components/RollText.vue'
 
 // 동접 탭: 선택지 없이 지금 스팀 동접 많은 순 30개. 줄을 누르면 게임 상세
 const onSale = ref(false)   // 12/22 시험: 할인 중만
@@ -36,7 +37,7 @@ const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres
       <span class="no">#</span><span class="rimg" /><span class="who">게임</span><span class="rbar">1위 대비</span><span class="big">동접</span><span class="big chatcol">분당 채팅</span>
     </div>
     <ol v-if="data" class="ranks">
-      <li v-for="g in data.data" :key="g.app_id">
+      <li v-for="(g, i) in data.data" :key="g.app_id" :style="{ '--i': i, '--step': '.05s' }">
         <RouterLink class="rank row5 with-chat" :to="`/games/${g.app_id}`">
           <RankRow :g="g" :bar="g.trend.players_now / (data.data[0].trend.players_now || 1)" :big="num(g.trend.players_now)" chat />
         </RouterLink>
@@ -49,10 +50,10 @@ const { data: genres, error: genreError } = useLive(() => '/api/v1/trends/genres
     <p class="recent">게임 하나가 여러 장르에 들어가서 비율을 더하면 100%를 넘어요.</p>
     <p v-if="genreError && !genres" class="error" role="alert">{{ genreError }}</p>
     <ul v-if="genres" class="bars">
-      <li v-for="g in genres.data" :key="g.genre">
+      <li v-for="(g, i) in genres.data" :key="g.genre" :style="{ '--i': i }">
         <span>{{ g.genre }}</span>
         <span class="track"><i :style="{ width: `${(g.players_now / genres.data[0].players_now) * 100}%` }" /></span>
-        <span class="val">{{ num(g.players_now) }}명 · {{ Math.round(g.share * 100) }}%</span>
+        <span class="val"><RollText :text="`${num(g.players_now)}명 · ${Math.round(g.share * 100)}%`" /></span>
       </li>
     </ul>
   </section>

@@ -766,8 +766,10 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .rs-top b { color: var(--ink); text-align: center; font-family: var(--mono); }
 /* 10초마다 옛 이름은 위로 나가고 새 이름이 아래에서 올라온다. 줄마다 0.12초씩 늦게 시작해 물결처럼 보인다 */
 .rs-roll { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
-.rs-roll > * { grid-area: 1 / 1; }
-.roll-enter-active, .roll-leave-active { transition: transform .45s cubic-bezier(.3, .7, .3, 1), opacity .45s; transition-delay: calc(var(--i) * .12s); }
+.rs-roll > *, .roll > * { grid-area: 1 / 1; }
+/* 동접·시청자 숫자 (RollText): 값이 바뀔 때만 같은 효과로 넘어간다. 줄이 많은 목록은 --step으로 더 촘촘하게 */
+.roll { display: inline-grid; overflow: hidden; vertical-align: bottom; }
+.roll-enter-active, .roll-leave-active { transition: transform .45s cubic-bezier(.3, .7, .3, 1), opacity .45s; transition-delay: calc(var(--i, 0) * var(--step, .12s)); }
 .roll-enter-from { transform: translateY(100%); opacity: 0; }
 .roll-leave-to { transform: translateY(-100%); opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .roll-enter-active, .roll-leave-active { transition: none; } }
