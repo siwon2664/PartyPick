@@ -364,8 +364,8 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 :root[data-theme='dark'] .cta { border-color: var(--coin); }
 :root[data-theme='dark'] .topbar { border-bottom-color: var(--line); }
 
-/* 넓은 화면을 다 쓰기: 최대 폭 1680px, 급상승 순위는 폭이 되면 두 줄로 */
-.wrap, .topbar-in, .foot { max-width: 1680px; }
+/* 본문 최대 폭 1360px (12/22: 1680px은 넓은 모니터에서 줄이 너무 길었음). 급상승 순위는 폭이 되면 두 줄로 */
+.wrap, .topbar-in, .foot { max-width: 1360px; }
 .wrap { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 .topbar-in, .foot { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 .home-grid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px; }
@@ -425,10 +425,12 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 .t10-info b { font-size: 13px; }
 .t10-info small { font-size: 11.5px; color: var(--muted); }
 .t10-info .tbadge { font-size: 10.5px; }
-.t10-arrow { position: absolute; top: 40%; transform: translateY(-50%); z-index: 2; width: 36px; height: 64px; padding: 0; font-size: 22px; }
+.t10-arrow { position: absolute; top: 40%; margin-top: -32px; z-index: 2; width: 36px; height: 64px; padding: 0; font-size: 22px; }
 .t10-arrow.prev { left: -10px; }
 .t10-arrow.next { right: -10px; }
-.t10-arrow:hover { transform: translateY(-50%); }
+/* 누를 때 버튼 공통 효과(transform)가 세로 위치를 덮어써 아래로 툭 떨어지던 것: 위치는 margin으로, 눌림은 살짝 작아지기만 */
+.t10-arrow:hover { transform: none; }
+.t10-arrow:active:not(:disabled) { transform: scale(.94); }
 @media (hover: none) { .t10-arrow { display: none; } }
 @media (max-width: 600px) { .t10 > li { width: 190px; } .t10-no { font-size: 96px; } .t10-poster { width: 120px; } .t10-info { padding-left: 52px; } }
 .side-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 24px; }
@@ -442,7 +444,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 @media (max-width: 600px) { .t10-no { font-size: 110px; } }
 
 /* ── 홈 방금 할인 시작: 이미지 카드 격자 ── */
-.sale-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.sale-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 16px; }
 .sale { display: flex; flex-direction: column; height: 100%; color: var(--ink); text-decoration: none; background: var(--sunk); border: 1px solid var(--edge);
   transition: transform .08s, box-shadow .08s; }
 .sale:hover { transform: translate(-2px, -2px); }
@@ -727,3 +729,58 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .st-plat, .st-view, .st-since { border-radius: 4px; }
 .gm-thumbs button { border-radius: var(--r); }
 .t10-no { -webkit-text-stroke: 3px var(--muted); }
+
+/* 홈: '지금 뜨는 게임'은 넓은 화면에서 한 화면에 딱 5개, 아래 '방금 할인 시작' 5칸과 같은 간격·같은 끝 (12/22) */
+@media (min-width: 861px) {
+  .t10 { gap: 16px; padding-left: 0; padding-right: 0; }
+  .t10 > li { width: calc((100% - 64px) / 5); }
+}
+/* 홈 '지금 뜨는 게임' 배지: 칸이 좁아도 잘리지 않게 줄바꿈 */
+.t10-info { min-width: 0; }
+.t10-info .tbadge { white-space: normal; max-width: 100%; line-height: 1.35; }
+/* 12/22 자연스럽게: 픽셀 테마에서 남은 '왼쪽 위로 툭' 들뜨는 움직임을 '위로 살짝'으로 통일 */
+.card:hover, .sale:hover { transform: translateY(-2px); }
+.t10-item:hover .t10-poster { transform: translateY(-3px); }
+.tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) scale(1.02); }
+.t10-poster, .card, .sale { transition: transform .18s ease-out, box-shadow .18s; }
+
+/* ── 오른쪽 '실시간 소식' 칸 (12/22 시험, 나무위키 '최근 변경'처럼) ──
+   본문 폭 (1360px)은 그대로 두고, 자리가 남는 화면 (1760px 이상)에서만 본문을 왼쪽으로 밀고 오른쪽에 붙인다.
+   상단 바·바닥글도 같은 폭으로 넓혀 왼쪽 끝을 맞춘다 */
+.page { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.rside { display: none; }
+@media (min-width: 1760px) {
+  .wrap.with-side { max-width: 1664px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+  .topbar-in, .foot { max-width: 1664px; }
+  .rside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; }
+}
+.rs-box { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.rs-head { margin: 0; padding-bottom: 10px; font-size: 15px; display: flex; align-items: center; gap: 7px; }
+/* 머리말 선 위아래 간격을 같게: 목록 첫 줄은 위 여백을 줄인다 */
+.rs-top li:first-child a, .rs-feed li:first-child a { padding-top: 2px; }
+.rs-more { margin-left: auto; font-size: 20px; line-height: 1; color: var(--muted); text-decoration: none; padding: 0 4px; }
+.rs-more:hover { color: var(--accent); }
+.rs-top, .rs-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rs-top a { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 5px 2px; font-size: 14px; color: var(--accent); text-decoration: none; }
+.rs-top a:hover .clip { text-decoration: underline; text-underline-offset: 3px; }
+.rs-top b { color: var(--ink); text-align: center; font-family: var(--mono); }
+.rs-feed a { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 2px; color: var(--ink); text-decoration: none;
+  border-top: 1px solid var(--line); }
+.rs-feed li:first-child a { border-top: 0; }
+.rs-feed a:hover .clip { color: var(--accent); }
+.rs-feed i { font-style: normal; font-size: 11px; font-weight: 800; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
+.rs-feed .sale_start i { background: var(--sale-bg); color: var(--sale-ink); }
+.rs-feed .surge i { background: rgba(240, 106, 94, .18); color: var(--bad); }
+.rs-feed .pick i { background: rgba(247, 192, 74, .2); color: #E0A21A; }
+.rs-txt { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; line-height: 1.35; }
+.rs-txt small { font-size: 12px; color: var(--muted); }
+.rs-feed time { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.rs-none { margin: 0; font-size: 13px; color: var(--muted); }
+/* 추천 탭 아래 '추천 받는 순서' 세 단계 (12/22) */
+.how3 { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.how3 li { list-style: none; display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev); }
+.how3 .step { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 14px; }
+.how3-t { margin: 0; display: flex; align-items: center; gap: 10px; }
+.how3 b { font-size: 16px; }
+.how3 small { color: var(--muted); font-size: 13.5px; line-height: 1.6; text-wrap: pretty; word-break: keep-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 760px) { .how3 { grid-template-columns: minmax(0, 1fr); } }

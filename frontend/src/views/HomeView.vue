@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
@@ -12,7 +12,21 @@ const { data: totals } = useLive(() => '/api/v1/trends/genres')
 // 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 대체 표지
 const poster = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image]
 const row = ref(null)
-const slide = (dir) => row.value?.scrollBy({ left: dir * row.value.clientWidth * 0.8, behavior: 'smooth' })
+// 화살표는 한 화면 (5칸 + 간격)씩 넘긴다. 처음·끝에서는 그쪽 화살표를 숨긴다
+const slide = (dir) => row.value?.scrollBy({ left: dir * (row.value.clientWidth + 16), behavior: 'smooth' })
+const atStart = ref(true)
+const atEnd = ref(true)
+const edges = () => {
+  const r = row.value
+  if (!r) return
+  atStart.value = r.scrollLeft < 8
+  atEnd.value = r.scrollLeft + r.clientWidth > r.scrollWidth - 8
+}
+// 뒤로 가기로 돌아오면 저장해 둔 응답이 바로 그려져서 개수가 바뀌지 않는다: 줄이 생길 때와 크기가 바뀔 때도 다시 잰다
+watch([row, () => data.value?.data.trending.length], edges, { immediate: true, flush: 'post' })
+let ro
+onMounted(() => { ro = new ResizeObserver(edges); watch(row, (r, old) => { if (old) ro.unobserve(old); if (r) ro.observe(r) }, { immediate: true }) })
+onBeforeUnmount(() => ro?.disconnect())
 const top = computed(() => data.value?.data.trending[0])
 // 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
 const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ?? top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
@@ -63,8 +77,8 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     <section class="top10">
       <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
       <div class="t10-wrap">
-        <button class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
-        <ol ref="row" class="t10">
+        <button v-show="!atStart" class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
+        <ol ref="row" class="t10" @scroll.passive="edges">
           <li v-for="(g, i) in data.data.trending" :key="g.app_id">
             <RouterLink class="t10-item" :to="`/games/${g.app_id}`" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
@@ -80,7 +94,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
             </div>
           </li>
         </ol>
-        <button class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>
+        <button v-show="!atEnd" class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>
       </div>
     </section>
 
@@ -98,7 +112,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
       <section v-if="data.data.sales.length">
         <h3>방금 할인 시작</h3>
         <ul class="sale-grid">
-          <li v-for="g in data.data.sales" :key="g.app_id">
+          <li v-for="g in data.data.sales.slice(0, 5)" :key="g.app_id"><!-- 한 줄에 5개 -->
             <RouterLink v-tilt class="sale" :to="`/games/${g.app_id}`">
               <span class="sale-img">
                 <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
