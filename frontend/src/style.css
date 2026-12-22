@@ -364,8 +364,8 @@ section > h3:first-child { font-family: var(--pixel); font-weight: 400; padding-
 :root[data-theme='dark'] .cta { border-color: var(--coin); }
 :root[data-theme='dark'] .topbar { border-bottom-color: var(--line); }
 
-/* 넓은 화면을 다 쓰기: 최대 폭 1680px, 급상승 순위는 폭이 되면 두 줄로 */
-.wrap, .topbar-in, .foot { max-width: 1680px; }
+/* 본문 최대 폭 1360px (12/22: 1680px은 넓은 모니터에서 줄이 너무 길었음). 급상승 순위는 폭이 되면 두 줄로 */
+.wrap, .topbar-in, .foot { max-width: 1360px; }
 .wrap { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 .topbar-in, .foot { padding-left: clamp(16px, 3vw, 48px); padding-right: clamp(16px, 3vw, 48px); }
 .home-grid { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px; }
@@ -442,7 +442,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 22px; border-radius
 @media (max-width: 600px) { .t10-no { font-size: 110px; } }
 
 /* ── 홈 방금 할인 시작: 이미지 카드 격자 ── */
-.sale-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 16px; }
+.sale-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 16px; }
 .sale { display: flex; flex-direction: column; height: 100%; color: var(--ink); text-decoration: none; background: var(--sunk); border: 1px solid var(--edge);
   transition: transform .08s, box-shadow .08s; }
 .sale:hover { transform: translate(-2px, -2px); }
@@ -727,3 +727,12 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .st-plat, .st-view, .st-since { border-radius: 4px; }
 .gm-thumbs button { border-radius: var(--r); }
 .t10-no { -webkit-text-stroke: 3px var(--muted); }
+
+/* 홈: '지금 뜨는 게임'은 넓은 화면에서 한 화면에 딱 5개, 아래 '방금 할인 시작' 5칸과 같은 간격·같은 끝 (12/22) */
+@media (min-width: 861px) {
+  .t10 { gap: 16px; padding-left: 0; padding-right: 0; }
+  .t10 > li { width: calc((100% - 64px) / 5); }
+}
+/* 홈 '지금 뜨는 게임' 배지: 칸이 좁아도 잘리지 않게 줄바꿈 */
+.t10-info { min-width: 0; }
+.t10-info .tbadge { white-space: normal; max-width: 100%; line-height: 1.35; }

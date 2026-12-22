@@ -98,7 +98,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
       <section v-if="data.data.sales.length">
         <h3>방금 할인 시작</h3>
         <ul class="sale-grid">
-          <li v-for="g in data.data.sales" :key="g.app_id">
+          <li v-for="g in data.data.sales.slice(0, 5)" :key="g.app_id"><!-- 한 줄에 5개 -->
             <RouterLink v-tilt class="sale" :to="`/games/${g.app_id}`">
               <span class="sale-img">
                 <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
