@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLive } from '../api'
-import { parties } from '../parties'
+import { invited, parties } from '../parties'
 import MyParties from './MyParties.vue'
 
 // 12/22 시험: 모든 화면 오른쪽 칸 (나무위키 '최근 변경'처럼). 좁은 화면에서는 CSS로 숨긴다.
@@ -37,8 +37,8 @@ const measure = () => {
   const first = page && [...page.children].find((e) => !e.matches('.phead, .toolbar') && e.offsetHeight > 0)
   offset.value = first ? Math.max(0, Math.round(first.getBoundingClientRect().top - page.getBoundingClientRect().top)) : 0
 }
-// 추천 화면에서는 '내 파티' 칸 높이 (머리말·안내 약 140px + 파티마다 90px, 세 개부터는 안에서 스크롤)만큼 더 줄인다
-const mine = computed(() => (route.path === '/party' ? 140 + Math.min(parties.value.length, 3) * 90 : 0))
+// 추천 화면에서는 '내 파티' 칸 높이 (머리말·안내 약 140px + 파티마다 50px, 다섯 개부터는 안에서 스크롤)만큼 더 줄인다
+const mine = computed(() => (route.path === '/party' ? 140 + Math.min(parties.value.length, 5) * 50 + (invited.value.length ? 45 + Math.min(invited.value.length, 5) * 50 : 0) : 0))
 const shown = computed(() => (news.value?.data || []).slice(0, Math.max(mine.value ? 3 : 6, 12 - Math.round((offset.value + mine.value) / 49))))
 let ro
 onMounted(() => {

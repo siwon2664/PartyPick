@@ -209,6 +209,39 @@ class SavedPartyTest(TestCase):
         self.assertEqual(rename(a, " 토요일 ").json()["data"], {**got[1], "name": "토요일"})
         self.assertEqual((b.delete(one).status_code, a.delete(one).status_code, a.delete(one).status_code), (404, 200, 404))
 
+    def test_invite(self):
+        """파티원에게도 보이기: 등록한 스팀 프로필이 파티원과 같은 계정에만 보인다"""
+        from accounts.models import Profile
+        A, B, C = "76561198000000001", "76561198000000002", "76561198000000003"
+        users = {}
+        for n, sid in (("a1", A), ("b1", "https://steamcommunity.com/id/b"), ("c1", C), ("d1", "")):
+            u = get_user_model().objects.create_user(n)
+            Profile.objects.create(user=u, steam_profile=sid)
+            users[n] = self.client_class()
+            users[n].force_login(u)
+        a, b = users["a1"], users["b1"]
+        invited = lambda c: [p["name"] for p in c.get(self.URL).json()["invited"]]
+        patch_ = lambda c, body: c.patch(one, json.dumps(body), content_type="application/json")
+        party = {"result": {"members": [{"steam_id": A}, {"steam_id": B}, {"steam_id": None}], "games": []}}
+        with patch("recommend.steam.resolve", side_effect=lambda t: B if t.endswith("/b") else t):
+            one = f"{self.URL}/{self.save(a, **party).json()['data']['id']}"
+            self.assertEqual([invited(c) for c in users.values()], [[], [], [], []])                  # 기본은 안 보인다
+            self.assertTrue(patch_(a, {"shared": True}).json()["data"]["shared"])
+            self.assertEqual([invited(c) for c in users.values()], [[], ["금요일"], [], []])          # 파티원만. 만든 사람은 내 파티에
+            self.assertTrue(patch_(a, {"name": "토요일"}).json()["data"]["shared"])                   # 이름만 바꾸면 그대로 보인다
+            off = patch_(a, {"shared": False}).json()["data"]["shared"]
+            self.assertEqual((off, invited(b), b.delete(one).status_code), (False, [], 404))         # 끄면 다시 안 보인다
+            patch_(a, {"shared": True})
+            self.assertEqual((patch_(b, {"name": "x"}).status_code, users["c1"].delete(one).status_code), (404, 404))
+            self.assertEqual(patch_(a, {"shared": "yes"}).status_code, 400)
+            self.assertEqual(b.delete(one).status_code, 200)                                         # 받은 사람은 숨기기만
+            self.assertEqual((invited(b), len(a.get(self.URL).json()["data"])), ([], 1))
+            self.assertTrue(self.save(a, name="둘째", shared=True, **party).json()["data"]["shared"])
+            self.assertEqual(invited(b), ["둘째"])
+        with patch("recommend.steam.resolve", side_effect=steam.SteamError("연결")):                  # 스팀이 안 돼도 내 파티는 나온다
+            cache.clear()
+            self.assertEqual((b.get(self.URL).status_code, invited(b)), (200, []))
+
     def test_limits(self):
         self.client.force_login(get_user_model().objects.create_user("a1"))
         for bad in ({"name": ""}, {"name": "가" * 41}, {"members": []}, {"members": [{"profile": "a"}] * 9}, {"members": ["a"]},

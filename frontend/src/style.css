@@ -795,7 +795,6 @@ input.named { font-weight: 700; }
 .party, .party:hover, .party:active:not(:disabled) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; text-align: left;
   background: none; border: 0; box-shadow: none; transform: none; color: var(--ink); }
 .party:hover b { color: var(--accent); }
-.party small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
 .parties .ghost { padding: 10px 12px; flex: none; }
 .party-name { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .party-name input { flex: 1; min-width: 0; }
@@ -804,3 +803,5 @@ input.named { font-weight: 700; }
 .rside .parties { grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
 .rside .rs-box { flex: none; }
 @media (min-width: 1760px) { .my-parties.below { display: none; } }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13.5px; }
+.party-name input:read-only { opacity: .7; }

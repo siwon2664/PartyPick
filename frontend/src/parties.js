@@ -8,6 +8,7 @@ const KEY = 'partypick.parties'
 const API = '/api/v1/saved-parties'
 export const MAX_PARTIES = 20
 export const parties = ref([])
+export const invited = ref([]) // 다른 사람이 나를 파티원으로 넣고 보이게 한 파티 (회원만)
 export const partyError = ref('')
 // 목록은 추천 화면 아래와 오른쪽 칸 두 곳에 있다. 누른 파티를 wanted에 두면 추천 화면이 열고, 연 파티의 id를 openedId에 둔다
 export const wanted = ref(null)
@@ -23,8 +24,7 @@ const setLocal = (v) => localStorage.setItem(KEY, JSON.stringify(v))
 
 async function load() {
   partyError.value = ''
-  if (!account.value) return (parties.value = local())
-  parties.value = []
+  if (!account.value) return ([parties.value, invited.value] = [local(), []])
   try {
     for (const p of local().reverse()) { // 오래된 것부터 옮겨야 순서가 그대로다
       try {
@@ -32,15 +32,18 @@ async function load() {
         setLocal(local().filter((x) => x.id !== p.id))
       } catch (e) { partyError.value = `이 브라우저의 파티를 다 옮기지 못했어요. ${e.message}` }
     }
-    parties.value = (await get(API)).data
-  } catch (e) { partyError.value = e.message }
+    const d = await get(API)
+    ;[parties.value, invited.value] = [d.data, d.invited]
+  } catch (e) { [parties.value, invited.value, partyError.value] = [[], [], e.message] }
 }
 
 // 한 번에 하나씩만 불러온다 (겹치면 같은 파티를 두 번 옮긴다)
 let running = Promise.resolve()
-watch(() => (account.value === undefined ? undefined : account.value?.username ?? null), (who) => {
+export const refreshParties = () => (running = running.then(load))
+// 스팀 프로필을 등록하면 초대받은 파티가 생길 수 있어서 그때도 다시 부른다
+watch(() => (account.value === undefined ? undefined : account.value && `${account.value.username} ${account.value.steam_profile}`), (who) => {
   if (who === undefined) loadAccount()
-  else running = running.then(load)
+  else refreshParties()
 }, { immediate: true })
 
 export async function saveParty(p) {
@@ -56,15 +59,18 @@ export async function saveParty(p) {
   return parties.value[0]
 }
 
-export async function renameParty(id, name) {
-  if (account.value) await patch(`${API}/${id}`, { name })
-  else setLocal(local().map((x) => (x.id === id ? { ...x, name } : x)))
-  parties.value = parties.value.map((x) => (x.id === id ? { ...x, name } : x))
+// change: { name } 또는 { shared } (파티원에게도 보이기, 회원만)
+export async function changeParty(id, change) {
+  if (account.value) await patch(`${API}/${id}`, change)
+  else setLocal(local().map((x) => (x.id === id ? { ...x, ...change } : x)))
+  parties.value = parties.value.map((x) => (x.id === id ? { ...x, ...change } : x))
 }
 
+// 내 파티는 지우고, 초대받은 파티는 내 목록에서만 숨긴다 (서버가 구분한다)
 export async function removeParty(p) {
   if (account.value) await del(`${API}/${p.id}`)
   else setLocal(local().filter((x) => x.id !== p.id))
   parties.value = parties.value.filter((x) => x.id !== p.id)
+  invited.value = invited.value.filter((x) => x.id !== p.id)
   if (openedId.value === p.id) openedId.value = null
 }

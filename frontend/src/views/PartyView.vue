@@ -7,7 +7,7 @@ import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
 import MyParties from '../components/MyParties.vue'
-import { openedId, renameParty, saveParty, wanted } from '../parties'
+import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -52,7 +52,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(async () => { await measure(); restore(); wide.addEventListener('change', measure) })
+onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
@@ -119,6 +119,7 @@ async function addLive(r) {
 const asked = ref(null) // { members: [넣은 글], filters }
 const opened = ref(null) // 저장한 파티를 열어 보는 중이면 그 파티
 const partyName = ref('') // 비우면 닉네임을 이어 붙인 이름
+const share = ref(false) // 파티원에게도 보이기 (회원만). 저장한 파티를 보는 중이면 바로 바꾼다
 const saving = ref('') // '' | 'busy' | 'done'
 const saveError = ref('')
 const askedMembers = computed(() => (asked.value?.members || []).map((profile) => ({ profile, nickname: names.value[profile] ?? null })))
@@ -130,7 +131,8 @@ async function save() {
   saveError.value = ''
   try {
     const p = await saveParty({ name: partyName.value.trim() || nameOf(asked.value.members), members: askedMembers.value, filters: asked.value.filters,
-      result: result.value, at: new Date().toISOString() })
+      result: result.value, at: new Date().toISOString(),
+      shared: !!account.value && share.value })
     ;[opened.value, openedId.value, partyName.value, saving.value] = [p, p.id, p.name, 'done']
   } catch (e) {
     saveError.value = e.message
@@ -141,12 +143,24 @@ async function save() {
 // 저장한 파티를 보는 중에 이름을 고치면 저장한 이름도 바꾼다
 async function rename() {
   const name = partyName.value.trim() || nameOf(asked.value?.members || members.value)
-  if (!opened.value || name === opened.value.name) return
+  if (!opened.value || opened.value.invited || name === opened.value.name) return
   saveError.value = ''
   try {
-    await renameParty(opened.value.id, name)
+    await changeParty(opened.value.id, { name })
     ;[opened.value, partyName.value] = [{ ...opened.value, name }, name]
   } catch (e) { saveError.value = e.message }
+}
+
+async function toggleShare() {
+  if (!opened.value) return
+  saveError.value = ''
+  try {
+    await changeParty(opened.value.id, { shared: share.value })
+    opened.value = { ...opened.value, shared: share.value }
+  } catch (e) {
+    share.value = !share.value
+    saveError.value = e.message
+  }
 }
 
 const results = ref(null)
@@ -157,7 +171,7 @@ async function open(p) {
   filters.value = { ...emptyFilters(), ...p.filters }
   asked.value = { members: [...members.value], filters: { ...filters.value } }
   ;[result.value, opened.value, error.value, runId.value, chosen.value] = [p.result, p, '', uuid(), null]
-  ;[partyName.value, openedId.value, saving.value, saveError.value] = [p.name, p.id, '', '']
+  ;[partyName.value, openedId.value, saving.value, saveError.value, share.value] = [p.name, p.id, '', '', !!p.shared]
   addLive(result.value)
   await nextTick()
   results.value?.scrollIntoView({ behavior: 'smooth' })
@@ -177,6 +191,7 @@ async function submit() {
     const used = { ...filters.value }
     result.value = await recommend(ids, used)
     asked.value = { members: ids, filters: used }
+    if (opened.value) share.value = false // 저장한 파티에서 다시 받은 새 추천은 고르기 전까지 안 보인다
     ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
     addLive(result.value)
@@ -221,7 +236,7 @@ async function submit() {
   <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
     <template v-if="filled || opened" #top>
       <label class="party-name"><span>파티명</span>
-        <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" @change="rename" @keydown.enter="$event.target.blur()" /></label>
+        <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
     </template>
     <button class="primary" :disabled="loading" @click="submit">
       {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 게임 추천 받기' }}
@@ -241,10 +256,13 @@ async function submit() {
     <section ref="results" class="results">
       <div class="cond-head">
         <h3>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h3>
-        <span v-if="opened" class="hint" role="status">{{ saving === 'done' ? '✓ 저장했어요' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
+        <span v-if="opened" class="hint" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
           <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
         <button v-else-if="result.games.length" :disabled="saving === 'busy'" @click="save">파티 저장</button>
       </div>
+      <label v-if="account && result.members.length > 1 && !opened?.invited" class="check share">
+        <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
+        <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <ul class="notes">
         <template v-for="(m, i) in result.members" :key="i">
