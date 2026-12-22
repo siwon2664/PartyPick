@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
@@ -22,7 +22,11 @@ const edges = () => {
   atStart.value = r.scrollLeft < 8
   atEnd.value = r.scrollLeft + r.clientWidth > r.scrollWidth - 8
 }
-watch(() => data.value?.data.trending.length, () => nextTick(edges))
+// 뒤로 가기로 돌아오면 저장해 둔 응답이 바로 그려져서 개수가 바뀌지 않는다: 줄이 생길 때와 크기가 바뀔 때도 다시 잰다
+watch([row, () => data.value?.data.trending.length], edges, { immediate: true, flush: 'post' })
+let ro
+onMounted(() => { ro = new ResizeObserver(edges); watch(row, (r, old) => { if (old) ro.unobserve(old); if (r) ro.observe(r) }, { immediate: true }) })
+onBeforeUnmount(() => ro?.disconnect())
 const top = computed(() => data.value?.data.trending[0])
 // 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
 const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ?? top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
@@ -88,9 +92,6 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
               <TrendBadge :trend="g.trend" />
               <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
             </div>
-          </li>
-          <li v-if="data.data.trending.length > 5" class="t10-more-li">
-            <RouterLink class="t10-more" to="/trends"><b>급상승</b><span>전체 보기 →</span></RouterLink>
           </li>
         </ol>
         <button v-show="!atEnd" class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>

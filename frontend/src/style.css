@@ -738,15 +738,3 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 /* 홈 '지금 뜨는 게임' 배지: 칸이 좁아도 잘리지 않게 줄바꿈 */
 .t10-info { min-width: 0; }
 .t10-info .tbadge { white-space: normal; max-width: 100%; line-height: 1.35; }
-/* 홈 '지금 뜨는 게임' 끝 칸: 급상승 전체 보기 */
-.t10-more-li { justify-content: flex-start; }
-.t10-more { margin-left: 64px; width: 150px; aspect-ratio: 2 / 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
-  border: 1px dashed var(--line); border-radius: var(--r); color: var(--muted); text-decoration: none; font-size: 13px; transition: border-color .12s, color .12s; }
-.t10-more b { font-size: 16px; color: var(--ink); }
-.t10-more:hover { border-color: var(--accent); color: var(--accent); }
-@media (max-width: 600px) { .t10-more { margin-left: 52px; width: 120px; } }
-/* 12/22 자연스럽게: 픽셀 테마에서 남은 '왼쪽 위로 툭' 들뜨는 움직임을 '위로 살짝'으로 통일 */
-.card:hover, .sale:hover { transform: translateY(-2px); }
-.t10-item:hover .t10-poster { transform: translateY(-3px); }
-.tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) scale(1.02); }
-.t10-poster, .card, .sale { transition: transform .18s ease-out, box-shadow .18s; }

@@ -25,13 +25,6 @@ const router = createRouter({
     { path: '/account', component: () => import('./views/AccountView.vue') },
     { path: '/me', redirect: '/party' }, // 예전 '내 추천' 주소. 추천 화면이 하나로 합쳐졌다
   ],
-  // 다른 화면으로 가면 맨 위에서 시작한다 (아래쪽 게임을 눌러도 상세가 중간부터 보이지 않게).
-  // 뒤로 가기는 보던 자리로, 같은 화면에서 주소 뒤 값(?…)만 바뀌면 그대로 둔다
-  scrollBehavior(to, from, saved) {
-    if (saved) return saved
-    if (to.path === from.path) return false
-    return { top: 0 }
-  },
 })
 
 // 새로 빌드하면 예전 화면 조각 파일이 지워진다. 열어 둔 창이 없는 조각을 부르면 그 주소로 새로고침해서 새 화면을 받는다.
