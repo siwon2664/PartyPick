@@ -52,7 +52,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); wide.addEventListener('change', measure) })
+onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); openWanted(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
@@ -178,7 +178,11 @@ async function open(p) {
 }
 
 // 목록 (오른쪽 칸이나 맨 아래)에서 누른 파티를 연다. 지우면 보던 추천은 저장 안 한 상태로 돌아간다
-watch(wanted, (p) => { if (p) { wanted.value = null; open(p) } })
+function openWanted() {
+  const p = wanted.value
+  if (p) { wanted.value = null; open(p) }
+}
+watch(wanted, openWanted)
 watch(openedId, (id) => { if (!id) opened.value = null })
 onBeforeUnmount(() => (openedId.value = null))
 

@@ -37,8 +37,9 @@ const measure = () => {
   const first = page && [...page.children].find((e) => !e.matches('.phead, .toolbar') && e.offsetHeight > 0)
   offset.value = first ? Math.max(0, Math.round(first.getBoundingClientRect().top - page.getBoundingClientRect().top)) : 0
 }
-// 추천 화면에서는 '내 파티' 칸 높이 (머리말·안내 약 140px + 파티마다 50px, 다섯 개부터는 안에서 스크롤)만큼 더 줄인다
-const mine = computed(() => (route.path === '/party' ? 140 + Math.min(parties.value.length, 5) * 50 + (invited.value.length ? 45 + Math.min(invited.value.length, 5) * 50 : 0) : 0))
+const hasParties = computed(() => ['/', '/party'].includes(route.path))
+// 홈과 추천 화면에서는 '내 파티' 칸 높이 (머리말·안내 약 140px + 파티마다 50px, 다섯 개부터는 안에서 스크롤)만큼 더 줄인다
+const mine = computed(() => (hasParties.value ? 140 + Math.min(parties.value.length, 5) * 50 + (invited.value.length ? 45 + Math.min(invited.value.length, 5) * 50 : 0) : 0))
 const shown = computed(() => (news.value?.data || []).slice(0, Math.max(mine.value ? 3 : 6, 12 - Math.round((offset.value + mine.value) / 49))))
 let ro
 onMounted(() => {
@@ -53,7 +54,7 @@ onBeforeUnmount(() => ro?.disconnect())
 
 <template>
   <aside class="rside" aria-label="실시간 소식" :style="offset ? { marginTop: `${offset}px` } : null">
-    <MyParties v-if="route.path === '/party'" class="rs-box" />
+    <MyParties v-if="hasParties" class="rs-box" />
     <section class="rs-box">
       <h3 class="rs-head">지금 뜨는 게임</h3>
       <ol class="rs-top">
