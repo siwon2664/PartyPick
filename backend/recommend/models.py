@@ -15,9 +15,11 @@ class SavedParty(models.Model):
 
 
 class Vote(models.Model):
-    """추천 결과로 만든 투표. 주소 (token)를 아는 사람은 누구나 보고 투표한다. 스팀 ID는 저장하지 않는다."""
+    """추천 결과로 만든 투표. 주소 (token)를 아는 사람은 누구나 보고 투표한다."""
     token = models.CharField(max_length=32, unique=True)
     owner = models.CharField(max_length=32)     # 만든 사람만 아는 값. 게임을 정할 때 확인하고 응답에는 넣지 않는다
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE, related_name='+')    # 비회원이면 null
+    members = models.CharField(max_length=160, blank=True, default='')  # 파티원 steamid64 (SavedParty.shared_with와 같은 모양). 응답에 넣지 않는다
     title = models.CharField(max_length=40)
     app_ids = models.JSONField()                # 추천 순서
     picked = models.IntegerField(null=True)     # 정해진 게임

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { account } from '../account'
 import { maxPlayers, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
@@ -49,6 +50,12 @@ function send() {
     }
   })
 }
+// 가입하지 않은 친구는 이 주소로 들어온다
+const link = location.origin + location.pathname
+const invite = ref('')
+async function copyLink() {
+  invite.value = await navigator.clipboard.writeText(link).then(() => '✓ 주소를 복사했어요', () => link)
+}
 async function decide(id) {
   try {
     data.value = { data: await pickGame(token, id, vote.value.picked) }
@@ -67,6 +74,11 @@ async function decide(id) {
         <p class="vt-btns"><a class="search sm" :href="`https://store.steampowered.com/app/${picked.app_id}`" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
           <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p></div>
     </section>
+
+    <div class="vt-invite">
+      <span class="hint">{{ owner ? (account ? '스팀 프로필을 등록한 파티원에게는 사이트 위쪽에 이 투표가 떠요.' : '로그인하고 시작하면 파티원 계정에도 투표가 떠요.') : '함께 할 친구를 더 부를 수 있어요.' }} 가입하지 않은 친구는 주소로 부르세요.</span>
+      <button class="ghost" @click="copyLink">친구 초대 주소 복사</button><small v-if="invite" role="status">{{ invite }}</small>
+    </div>
 
     <section class="vt-top">
       <div>

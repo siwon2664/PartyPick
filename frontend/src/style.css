@@ -815,7 +815,7 @@ input.named { font-weight: 700; }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13.5px; }
 .party-name input:read-only { opacity: .7; }
 /* 추천 화면 안내 (12/22): 프로필 사진, 못 찾은 ID, 못 담은 조건, 이유 쓰는 중 */
-.avatar { width: 34px; height: 34px; border-radius: 6px; flex: none; }
+.steam-pic { width: 34px; height: 34px; border-radius: 6px; flex: none; }
 .row-error { margin: 0; font-size: 13px; }
 div.notes { padding-left: 10px; }
 .notes p { margin: 0; }
@@ -872,7 +872,12 @@ div.notes { padding-left: 10px; }
   .gv-side > .win { order: 1; }
 }
 /* 파티 투표 (12/22 시험) */
-.vote-link a { color: var(--accent); word-break: break-all; }
+.vote-bars { padding-top: 14px; padding-bottom: 0; display: grid; gap: 8px; }
+.vote-bar { margin: 0; display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 16px; background: var(--panel); border: 1px solid var(--accent); border-radius: var(--r-lg); }
+.vote-bar > span { flex: 1; min-width: 0; }
+.vote-bar a, .vote-bar button { flex: none; }
+.vt-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.vt-invite small { word-break: break-all; }
 .vt-picked { display: flex; gap: 20px; align-items: center; border: 2px solid var(--accent); }
 .vt-picked .vt-img { width: 260px; }
 .vt-picked h3 { font-size: 24px; margin: 4px 0 12px; }

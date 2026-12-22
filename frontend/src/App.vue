@@ -1,5 +1,6 @@
 <script setup>
 import RecentSide from './components/RecentSide.vue'
+import VoteBar from './components/VoteBar.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { get } from './api'
@@ -67,6 +68,7 @@ async function signOut() {
       </div>
     </div>
   </header>
+  <VoteBar />
   <main class="wrap with-side">
     <div class="page"><RouterView /></div>
     <RecentSide />

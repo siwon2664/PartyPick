@@ -7,8 +7,8 @@ import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
-import { useRoute } from 'vue-router'
-import { createVote } from '../votes'
+import { useRoute, useRouter } from 'vue-router'
+import { createVote, kept } from '../votes'
 import MyParties from '../components/MyParties.vue'
 import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
 
@@ -63,7 +63,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); fromGame(); openWanted(); wide.addEventListener('change', measure) })
+onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); fromGame(); reopen(); openWanted(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
@@ -170,16 +170,28 @@ const rest = computed(() => {
   return list
 })
 
-// 투표 링크: 지금 결과로 투표를 만들고 주소를 복사한다. 결과가 바뀌면 새로 만든다
-const voteLink = ref('')
-const voteSay = ref('')
-watch(result, () => ([voteLink.value, voteSay.value] = ['', '']))
-async function openVote() {
+// 투표 시작: 지금 결과로 투표를 만들고 그 화면으로 간다. 돌아오면 보던 추천을 되살리고, 같은 결과로는 다시 만들지 않는다
+const router = useRouter()
+const voteError = ref('')
+let voteToken = ''
+watch(result, () => ([voteToken, voteError.value] = ['', '']))
+async function startVote() {
+  voteError.value = ''
   try {
     const title = partyName.value.trim() || nameOf(asked.value.members)
-    voteLink.value ||= await createVote(title, result.value.games.map((g) => g.app_id))
-    voteSay.value = await navigator.clipboard.writeText(voteLink.value).then(() => '✓ 주소를 복사했어요. 친구에게 보내 주세요.', () => '아래 주소를 친구에게 보내 주세요.')
-  } catch (e) { voteSay.value = e.message }
+    const token = voteToken || await createVote(title, result.value.games.map((g) => g.app_id), result.value.members.map((m) => m.steam_id))
+    kept.value = { result: result.value, asked: asked.value, runId: runId.value, chosen: chosen.value, opened: opened.value, token }
+    router.push(`/vote/${token}`)
+  } catch (e) { voteError.value = e.message }
+}
+async function reopen() {
+  const k = kept.value
+  kept.value = null
+  if (!k || wanted.value || route.query.tags) return
+  ;[result.value, asked.value, runId.value, chosen.value, folded.value] = [k.result, k.asked, k.runId, k.chosen, true]
+  if (k.opened) [opened.value, openedId.value, partyName.value, share.value] = [k.opened, k.opened.id, k.opened.name, !!k.opened.shared]
+  await nextTick()
+  voteToken = k.token
 }
 
 // 결과 복사: 단톡방에 붙여 넣을 글
@@ -315,7 +327,7 @@ async function submit() {
     </div>
     <template v-for="(_, i) in members" :key="i">
     <div class="row">
-      <img v-if="shown(i) && avatars[members[i].trim()]" class="avatar" :src="avatars[members[i].trim()]" alt="" />
+      <img v-if="shown(i) && avatars[members[i].trim()]" class="steam-pic" :src="avatars[members[i].trim()]" alt="" />
       <input :value="shown(i) ?? members[i]" :class="{ named: shown(i) }" :title="shown(i) ? members[i] : null"
         :aria-label="`${who(i)}: 스팀 ID 또는 프로필 주소`" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`"
         @focus="editing = i" @blur="editing = null" @input="members[i] = $event.target.value" @keydown.enter="$event.target.blur()" />
@@ -360,11 +372,11 @@ async function submit() {
           <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
         <span class="res-btns">
           <button v-if="result.games.length" class="ghost" @click="copy">{{ copied || '결과 복사' }}</button>
-          <button v-if="result.games.length && !solo" class="search sm" @click="openVote">투표 링크 만들기</button>
+          <button v-if="result.games.length && !solo" class="search sm" @click="startVote">투표 시작</button>
           <button v-if="!opened && result.games.length" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
         </span>
       </div>
-      <p v-if="voteSay" class="notes vote-link" role="status">{{ voteSay }} <RouterLink v-if="voteLink" :to="voteLink.replace(/^.*\/vote/, '/vote')">{{ voteLink }}</RouterLink></p>
+      <p v-if="voteError" class="error" role="alert">{{ voteError }}</p>
       <p v-if="folded && loading" class="hint writing" role="status"><i aria-hidden="true" />스팀 기록 읽고 게임 고르는 중이에요.</p>
       <p v-if="folded && error" class="error" role="alert">{{ error }}</p>
       <label v-if="account && result.members.length > 1 && !opened?.invited" class="check share">

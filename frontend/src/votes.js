@@ -11,11 +11,23 @@ export const me = () => { const v = read(); return { name: v.name || '' } }
 export const mine = (token) => read()[token] || {}
 const keep = (token, change) => { const v = read(); write({ ...v, [token]: { ...v[token], ...change } }) }
 
-export async function createVote(title, app_ids) {
-  const { data } = await post('/api/v1/votes', { title, app_ids })
-  keep(data.token, { owner: data.owner, run: newId() })
-  return `${location.origin}/vote/${data.token}`
+const KEEP = 7 * 86400_000 // 서버도 7일 뒤 닫는다
+
+// 투표를 시작한다 → token. 로그인했으면 members (steamid64)의 계정에도 보인다
+export async function createVote(title, app_ids, members) {
+  const { data } = await post('/api/v1/votes', { title, app_ids, members })
+  keep(data.token, { owner: data.owner, run: newId(), title, at: Date.now() })
+  return data.token
 }
+
+// 다른 기기에서 시작한 내 투표도 여기서 정할 수 있게 주인 값을 받아 둔다
+export const keepOwner = (token, owner) => mine(token).owner || keep(token, { owner, run: newId() })
+export const hideVote = (token) => keep(token, { hidden: true })
+// 이 브라우저에서 시작한 투표 (비회원도 다시 찾을 수 있게)
+export const localVotes = () => Object.entries(read()).filter(([, v]) => v?.at > Date.now() - KEEP).map(([token, v]) => ({ token, title: v.title, mine: true }))
+
+// 투표 화면에 갔다가 돌아오면 보던 추천을 그대로 보여 준다 (새로고침하면 사라짐)
+export const kept = { value: null }
 
 export async function castVote(token, name, choices) {
   const v = read()

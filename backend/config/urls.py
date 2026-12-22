@@ -30,7 +30,7 @@ urlpatterns = [
     path('api/v1/home', home.home),
     path('api/v1/saved-parties', parties.saved_parties),
     path('api/v1/saved-parties/<int:party_id>', parties.saved_party),
-    path('api/v1/votes', votes.create),
+    path('api/v1/votes', votes.votes),
     path('api/v1/votes/<str:token>', votes.vote),
     path('api/v1/votes/<str:token>/ballot', votes.ballot),
     path('api/v1/votes/<str:token>/pick', votes.pick),

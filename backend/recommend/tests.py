@@ -340,6 +340,25 @@ class VoteTest(TestCase):
         with patch("recommend.votes.MAX_VOTERS", 2):
             self.assertEqual((vote("c").status_code, vote("b").status_code), (409, 200))
 
+    def test_members_see_it(self):
+        from accounts.models import Profile
+        A, B, C = "76561198000000001", "76561198000000002", "76561198000000003"
+        c = {}
+        for n, sid in (("a1", A), ("b1", B), ("c1", C)):
+            u = get_user_model().objects.create_user(n)
+            Profile.objects.create(user=u, steam_profile=sid)
+            c[n] = self.client_class()
+            c[n].force_login(u)
+        make = lambda who, title: who.post(self.URL, json.dumps({"title": title, "app_ids": self.IDS, "members": [A, B, None, "x"]}), content_type="application/json")
+        seen = lambda who: [(v["title"], v["mine"], "owner" in v) for v in who.get(self.URL).json()["data"]]
+        self.assertEqual(make(c["a1"], "금요일").status_code, 201)
+        self.assertEqual([seen(x) for x in (c["a1"], c["b1"], c["c1"], self.client)], [[("금요일", True, True)], [("금요일", False, False)], [], []])
+        make(self.client, "비회원")                                               # 로그인하지 않으면 남의 화면에 띄우지 못한다
+        self.assertEqual(len(seen(c["b1"])), 1)
+        self.assertNotIn(A, c["b1"].get(self.URL).content.decode())
+        strict = self.client_class(enforce_csrf_checks=True)
+        self.assertEqual(make(strict, "x").status_code, 403)
+
     def test_limits_and_expiry(self):
         from datetime import timedelta
         from django.utils import timezone
