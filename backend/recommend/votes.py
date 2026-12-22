@@ -7,7 +7,7 @@ GET  /api/v1/votes                  → {"data": [{"token", "title", "voters", "
 POST /api/v1/votes                  {"title", "app_ids": [1~10개], "members": [steamid64]} → {"data": {"token", "owner"}}
                                     members는 로그인했을 때만 쓴다 (모르는 사람이 남의 화면에 투표를 띄우지 못하게)
 GET  /api/v1/votes/<token>          → {"data": {"title", "games", "ballots": [{"name", "choices"}], "picked", "closes_at"}}
-POST /api/v1/votes/<token>/ballot   {"voter", "name", "choices": {"730": "like" | "nope" | "played"}} (다시 보내면 바뀐다)
+POST /api/v1/votes/<token>/ballot   {"voter", "name", "choices": {"730": "like" | "nope"}} (다시 보내면 바뀐다)
 POST /api/v1/votes/<token>/pick     {"owner", "app_id" 또는 null}  만든 사람만. 정해지면 투표가 닫히고 null이면 다시 열린다
 
 주소를 아는 사람은 누구나 볼 수 있어서 게임 정보는 서버 것만 쓰고, 이름과 표만 보여 준다. 7일 뒤 닫힌다.
@@ -32,7 +32,7 @@ from .views import _games, recommender
 KEEP = timedelta(days=7)
 MAX_VOTERS = 20
 VOTES_A_DAY = 500
-CHOICES = {"like", "nope", "played"}
+CHOICES = {"like", "nope"}
 
 
 def _body(request):

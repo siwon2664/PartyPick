@@ -17,7 +17,7 @@ const choices = ref(mine(token).choices || {})
 const owner = !!mine(token).owner
 const say = ref('')
 const nameBox = ref(null)
-const KINDS = { like: '👍 좋아요', nope: '👎 별로', played: '✔ 이미 해봄' }
+const KINDS = { like: '👍 좋아요', nope: '👎 별로' }
 
 const count = (id, kind) => vote.value.ballots.filter((b) => b.choices[id] === kind).length
 const names = (id, kind) => vote.value.ballots.filter((b) => b.choices[id] === kind).map((b) => b.name).join(', ')

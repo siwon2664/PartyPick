@@ -323,14 +323,14 @@ class VoteTest(TestCase):
         t = "/" + made["token"]
         vote = lambda who, **c: self.send(t + "/ballot", voter=who, name=who.upper(), choices=c)
         self.assertEqual(vote("a", **{"548430": "like"}).status_code, 200)
-        vote("b", **{"548430": "nope", "892970": "played"})
+        vote("b", **{"548430": "nope", "892970": "like"})
         vote("a", **{"892970": "like"})                                          # 다시 보내면 바뀐다
         r = self.client.get(self.URL + t)
         d = r.json()["data"]
         self.assertEqual((d["title"], [g["app_id"] for g in d["games"]], d["picked"]), ("금요일", self.IDS, None))
-        self.assertEqual(d["ballots"], [{"name": "A", "choices": {"892970": "like"}}, {"name": "B", "choices": {"548430": "nope", "892970": "played"}}])
+        self.assertEqual(d["ballots"], [{"name": "A", "choices": {"892970": "like"}}, {"name": "B", "choices": {"548430": "nope", "892970": "like"}}])
         self.assertNotIn(made["owner"], r.content.decode())
-        for bad in ({"1": "like"}, {"548430": "best"}, {"548430": []}):
+        for bad in ({"1": "like"}, {"548430": "played"}, {"548430": []}):
             self.assertEqual(vote("c", **bad).status_code, 400)
         self.assertEqual(self.send(t + "/ballot", voter="c", name=" ", choices={}).status_code, 400)
         pick = lambda owner, a: self.send(t + "/pick", owner=owner, app_id=a).status_code

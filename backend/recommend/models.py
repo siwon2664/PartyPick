@@ -30,7 +30,7 @@ class Ballot(models.Model):
     vote = models.ForeignKey(Vote, on_delete=models.CASCADE, related_name='ballots')
     voter = models.CharField(max_length=64)     # 브라우저마다 만든 임의 값. 응답에 넣지 않는다
     name = models.CharField(max_length=20)
-    choices = models.JSONField()                # {"730": "like" | "nope" | "played"}
+    choices = models.JSONField()                # {"730": "like" | "nope"}
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['vote', 'voter'], name='one_ballot_per_voter')]
