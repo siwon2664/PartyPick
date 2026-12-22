@@ -244,8 +244,7 @@ const streamLimit = ref(4)
         <div class="gsh"><h2>가격 · 할인 기록</h2></div>
         <div v-if="!priceChanged && !d.sales.length" class="gsales gflat">
           <p v-if="lowest" class="lo">{{ firstDay }}부터 {{ days }}일 동안 <b>{{ lowest.price_krw ? won(lowest.price_krw) : '무료' }}</b> 그대로예요.</p>
-          <p class="sub">{{ g.discount_pct ? `지금 -${pct(g.discount_pct)} 할인 중이에요. 모으기 전에 시작한 할인이라 시작한 날은 몰라요.` : '이 기간에는 할인을 시작하지 않았어요.' }}
-            <a :href="store" target="_blank" rel="noopener noreferrer">스팀에서 지난 할인 보기</a></p>
+          <p v-if="g.discount_pct" class="sub">지금 -{{ pct(g.discount_pct) }} 할인은 {{ firstDay }} 전에 시작했어요.</p>
         </div>
         <div v-else class="gcharts">
           <LineChart :points="pricePoints" label="날마다 최저가" unit="원" tone="gold" />
@@ -362,8 +361,6 @@ const streamLimit = ref(4)
 .gsales .lo { font-size: 14px; color: var(--soft); }
 .gflat { display: flex; flex-direction: column; gap: 6px; }
 .gflat .lo b { font-size: 20px; }
-.gflat a { color: var(--violet-ink); font-weight: 500; margin-left: 6px; white-space: nowrap; }
-.gflat a:hover { text-decoration: underline; }
 .gsales .lo b { font: 700 24px var(--font); color: var(--gold); margin: 0 6px; }
 .gsales li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 12px; }
 .gsales li > span:last-child { display: flex; gap: 8px; align-items: center; }

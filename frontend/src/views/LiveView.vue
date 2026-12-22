@@ -118,7 +118,7 @@ const LEGEND = [...CHAT_LEVELS]
 .badge.round { border-radius: 20px; padding: 3px 11px; margin-left: 4px; }
 .live .toolbar { margin-top: 6px; }
 .live .sec { padding-top: 56px; }
-.jump { scroll-margin-top: 24px; }
+.jump { scroll-margin-top: 0; }   /* 12/23: 위 바가 따라오지 않아서 0. 24px이면 위 칸 마지막 줄이 걸쳐 보였음 */
 .jump.below { min-height: calc(100vh - 60px); } /* 방송을 새로 불러오는 동안 짧아져 끝까지 못 내려가는 일을 막는다 */
 .live .shead { align-items: center; margin-bottom: 18px; }
 .live .chat-rule { gap: 6px 14px; }
