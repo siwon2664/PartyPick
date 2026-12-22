@@ -28,18 +28,21 @@ const pick = (key) => series.value.map((p) => ({ at: p.at, value: p[key] }))
 const pricePoints = computed(() => (d.value?.prices || []).map((p) => ({ at: p.at, value: p.price_krw })))
 
 const pct = (v) => `${Math.round(v * 100)}%`
-// 12/22 시험: 지금 할인 중이면 가장 최근 할인 시작 기록의 끝나는 날로 남은 기간 (D-3, 오늘 끝)
+// 지금 할인 중이면 끝나는 날까지 남은 기간 (D-3, 오늘 끝). 게임 정보의 discount_end_at (12/22부터 가격 수집 때 채움),
+// 없으면 가장 최근 할인 시작 기록의 끝나는 날
 const saleEnd = computed(() => {
-  const end = g.value?.discount_pct && d.value?.sales?.[0]?.discount_end_at
+  const end = g.value?.discount_pct && (g.value.discount_end_at || d.value?.sales?.[0]?.discount_end_at)
   if (!end) return null
   const days = Math.ceil((new Date(end) - Date.now()) / 86400000)
   if (days < 0) return null
   return { text: days === 0 ? '오늘 끝' : `D-${days}`, until: end }
 })
-// 할인 전 가격: 정확한 값이 없어서 할인가와 할인율로 거꾸로 구한다 (100원 단위)
+// 할인 전 가격: 스팀 값 (initial_krw, 12/22부터)이 있으면 그것, 없으면 할인가와 할인율로 거꾸로 구한다 (100원 단위)
 const initial = computed(() => {
   const x = g.value
-  return x?.discount_pct && x.price_krw ? Math.round(x.price_krw / (1 - x.discount_pct) / 100) * 100 : null
+  if (!x?.discount_pct) return null
+  if (x.initial_krw) return x.initial_krw
+  return x.price_krw ? Math.round(x.price_krw / (1 - x.discount_pct) / 100) * 100 : null
 })
 const date = (iso) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)}` : '-')
 const lowest = computed(() => {

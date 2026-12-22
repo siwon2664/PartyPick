@@ -17,7 +17,8 @@ from trends import views as T
 log = logging.getLogger(__name__)
 INFO = ["app_id", "name", "name_en", "aliases", "description", "tags", "genres", "platforms", "languages", "release_date",
         "is_free", "korean", "online_coop", "online_pvp", "local_multi", "max_players", "review_count", "positive_ratio",
-        "header_image", "price_krw", "discount_pct", "price_updated_at"]
+        "header_image", "price_krw", "discount_pct", "price_updated_at",
+        "initial_krw", "discount_end_at"]   # 12/22 더함 (B 가격 흐름이 채움)
 DAYS = 30
 MEDIA_SEC = 24 * 3600     # 트레일러·스크린샷은 잘 안 바뀐다. 스팀 상점 API는 5분에 200번쯤까지라 하루 캐시
 _media_cache = {}
