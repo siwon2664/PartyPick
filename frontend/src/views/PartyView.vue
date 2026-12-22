@@ -1,12 +1,13 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { account, loadAccount } from '../account'
-import { crewNote, emptyFilters, get, post, recommend, STATUS } from '../api'
+import { crewNote, emptyFilters, filterChips, get, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
+import { useRoute } from 'vue-router'
 import MyParties from '../components/MyParties.vue'
 import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
 
@@ -42,6 +43,12 @@ function forget() {
   formKey.value++
 }
 
+// 게임 상세의 "이런 게임으로 파티 추천": /party?tags=협동,생존
+const route = useRoute()
+function fromGame() {
+  if (typeof route.query.tags === 'string') filters.value = { ...emptyFilters(), tags: route.query.tags }
+}
+
 // 오른쪽 '혼자 찾기' 칸은 기본 화면 (혼자, 조건 없음·접힘)의 왼쪽 높이에 맞춰 둔다.
 // 기억해 둔 친구·조건은 잰 뒤에 채우고, 왼쪽이 늘어나도 따라 늘지 않는다. 두 칸이 위아래로 쌓이는 좁은 화면에서는 높이를 정하지 않는다
 const left = ref(null)
@@ -55,7 +62,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); openWanted(); wide.addEventListener('change', measure) })
+onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); fromGame(); openWanted(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
@@ -137,6 +144,42 @@ async function addReasons(r) {
 const personOf = (i) => names.value[asked.value?.members[i]] || (i < (result.value?.members.length ?? 0) ? who(i) : null)
 const named = (g) => (g.reason && !solo.value ? { ...g, reason: withNames(g.reason, personOf) } : g)
 
+// 결과가 나오면 입력 칸을 한 줄로 접는다. "조건 수정"으로 다시 편다
+const folded = ref(false)
+const summary = computed(() => [nameOf(asked.value?.members || []), ...filterChips(asked.value?.filters || emptyFilters())])
+const crew = computed(() => (solo.value ? 1 : Math.max(result.value?.members.length || 1, asked.value?.filters.players || 0)))
+function edit() {
+  folded.value = false
+  nextTick(() => scrollTo({ top: 0, behavior: 'smooth' }))
+}
+
+// 관심 없음: 눌러 둔 게임을 빼고 다시 추천받는다. 다시 받아도 뺀 게임은 계속 빠져 있다
+const skip = ref([])
+const pending = computed(() => (result.value?.games || []).filter((g) => skip.value.includes(g.app_id)).length)
+const toggleSkip = (id) => (skip.value = skip.value.includes(id) ? skip.value.filter((x) => x !== id) : [...skip.value, id])
+
+// 1순위는 크게, 나머지는 고른 순서로. 등수 (#2…)는 추천 순서 그대로 둔다
+const sort = ref('rank')
+const SORTS = { rank: '추천순', price: '가격 낮은순', rating: '평가 높은순' }
+const rest = computed(() => {
+  const list = (result.value?.games || []).map((g, i) => ({ g, i })).slice(1)
+  const price = (g) => (g.is_free ? 0 : g.price_krw ?? Infinity)
+  if (sort.value === 'price') list.sort((a, b) => (price(a.g) === price(b.g) ? a.i - b.i : price(a.g) - price(b.g)))
+  if (sort.value === 'rating') list.sort((a, b) => (b.g.positive_pct ?? -1) - (a.g.positive_pct ?? -1) || a.i - b.i)
+  return list
+})
+
+// 결과 복사: 단톡방에 붙여 넣을 글
+const copied = ref('')
+async function copy() {
+  const lines = result.value.games.map((g, i) => `${i + 1}. ${g.name} https://store.steampowered.com/app/${g.app_id}`)
+  try {
+    await navigator.clipboard.writeText([`파티픽 추천 (${summary.value.slice(1).join(', ') || '조건 없음'})`, ...lines].join('\n'))
+    copied.value = '✓ 복사했어요'
+  } catch { copied.value = '복사하지 못했어요' }
+  setTimeout(() => (copied.value = ''), 2000)
+}
+
 // 파티 저장: 지금 보이는 결과를 받을 때 쓴 파티원·조건과 함께 둔다 (그 뒤에 입력칸을 고쳐도 섞이지 않게)
 const asked = ref(null) // { members: [넣은 글], filters }
 const opened = ref(null) // 저장한 파티를 열어 보는 중이면 그 파티
@@ -196,6 +239,7 @@ async function open(p) {
   ;[partyName.value, openedId.value, saving.value, saveError.value, share.value] = [p.name, p.id, '', '', !!p.shared]
   formKey.value++
   writing.value = false
+  ;[folded.value, skip.value, sort.value] = [true, [], 'rank']
   addLive(result.value)
   showResults()
 }
@@ -220,13 +264,14 @@ async function submit() {
   error.value = ''
   try {
     const used = { ...filters.value }
-    result.value = await recommend(ids, used)
+    result.value = await recommend(ids, used, skip.value.slice(-200))
     asked.value = { members: ids, filters: used }
     if (opened.value) share.value = false // 저장한 파티에서 다시 받은 새 추천은 고르기 전까지 안 보인다
     ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
     addLive(result.value)
     addReasons(result.value)
+    folded.value = true
     showResults()
   } catch (e) {
     error.value = e.message
@@ -241,7 +286,11 @@ async function submit() {
     내 스팀 계정만 넣으면 나에게 맞는 게임을, 친구를 더하면 모두의 취향에 맞는 게임을 골라 드려요.
   </PageHead>
 
-  <div class="forge">
+  <div v-if="result && folded" ref="results" class="folded">
+    <p><b class="clip">{{ summary[0] }}</b><span v-for="c in summary.slice(1)" :key="c" class="tag">{{ c }}</span><span v-if="summary.length === 1" class="hint">조건 없음</span></p>
+    <button :disabled="loading" @click="edit">조건 수정</button>
+  </div>
+  <div v-show="!result || !folded" class="forge">
   <div ref="left" class="forge-main">
   <section>
     <!-- 안내는 제목 오른쪽 한 줄 (칸이 길어지지 않게) -->
@@ -270,7 +319,8 @@ async function submit() {
   <FilterForm :key="formKey" v-model="filters" />
   </div>
 
-  <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
+  <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS"
+    @add="members.length < MAX_MEMBERS && members.push('')" @fit="filters.players = filled">
     <template v-if="filled || opened" #top>
       <label class="party-name"><span>파티명</span>
         <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
@@ -290,13 +340,18 @@ async function submit() {
   </ol>
 
   <template v-if="result">
-    <section ref="results" class="results">
+    <section class="results">
       <div class="cond-head">
         <h3>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h3>
         <span v-if="opened" class="hint" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
           <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
-        <button v-else-if="result.games.length" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
+        <span class="res-btns">
+          <button v-if="result.games.length" class="ghost" @click="copy">{{ copied || '결과 복사' }}</button>
+          <button v-if="!opened && result.games.length" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
+        </span>
       </div>
+      <p v-if="folded && loading" class="hint writing" role="status"><i aria-hidden="true" />스팀 기록 읽고 게임 고르는 중이에요.</p>
+      <p v-if="folded && error" class="error" role="alert">{{ error }}</p>
       <label v-if="account && result.members.length > 1 && !opened?.invited" class="check share">
         <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
         <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
@@ -315,13 +370,53 @@ async function submit() {
       </div>
       <p v-else class="hint" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "파티픽에서 많이 고르는 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요.' }}</p>
       <p v-if="writing" class="hint writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
+      <div v-if="result.games.length" class="top-pick">
+        <ol class="cards one">
+        <GameCard v-for="g in result.games.slice(0, 1)" :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :crew="crew" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
+          <template #badge>{{ solo ? rankLabel(g) : '1순위' }}</template>
+          <template #action>
+            <div class="card-btns">
+              <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
+                {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
+              </button>
+              <button class="ghost" :aria-pressed="skip.includes(g.app_id)" @click="toggleSkip(g.app_id)">{{ skip.includes(g.app_id) ? '빼기 취소' : '관심 없음' }}</button>
+            </div>
+          </template>
+        </GameCard>
+        </ol>
+        <aside v-if="result.taste" class="taste">
+          <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
+          <template v-if="result.taste.tags.length">
+            <small>{{ solo ? '많이 즐긴 장르' : '모두 즐기는 장르' }}</small>
+            <p class="tags"><span v-for="t in result.taste.tags" :key="t" class="tag">{{ t }}</span></p>
+          </template>
+          <p v-else class="hint">{{ result.members.every((m) => m.status === 'private') ? '플레이 기록이 공개되면 취향을 보여 드려요.' : '겹치는 장르를 찾지 못했어요.' }}</p>
+          <template v-if="!solo">
+            <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
+            <ul v-if="result.taste.together.length">
+              <li v-for="t in result.taste.together" :key="t.app_id"><RouterLink class="clip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></li>
+            </ul>
+            <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요. 총비용은 {{ crew }}명이 모두 살 때예요.</p>
+          </template>
+        </aside>
+      </div>
+      <div v-if="rest.length || skip.length" class="rest-bar">
+        <label v-if="rest.length">정렬 <select v-model="sort"><option v-for="(n, k) in SORTS" :key="k" :value="k">{{ n }}</option></select></label>
+        <span v-if="skip.length">
+          <button v-if="pending" class="search sm" :disabled="loading" @click="submit">{{ pending }}개 빼고 다시 추천</button>
+          <button class="ghost" @click="skip = []">뺀 게임 {{ skip.length }}개 모두 되돌리기</button>
+        </span>
+      </div>
       <ol class="cards">
-        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :class="{ chosen: chosen === g.app_id }">
+        <GameCard v-for="{ g, i } in rest" :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :crew="crew" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
           <template #action>
-            <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
-              {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
-            </button>
+            <div class="card-btns">
+              <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
+                {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
+              </button>
+              <button class="ghost" :aria-pressed="skip.includes(g.app_id)" @click="toggleSkip(g.app_id)">{{ skip.includes(g.app_id) ? '빼기 취소' : '관심 없음' }}</button>
+            </div>
           </template>
         </GameCard>
       </ol>

@@ -795,7 +795,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 input.named { font-weight: 700; }
 
 /* 추천 탭: 파티 저장과 '내 파티' 목록 */
-.results { scroll-margin-top: 80px; }
+.folded { scroll-margin-top: 80px; }
 .parties { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .parties li { display: flex; align-items: center; min-width: 0; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r); }
 .parties li.on { border-color: var(--accent); }
@@ -820,3 +820,52 @@ div.notes { padding-left: 10px; }
 .notes p + p { margin-top: 6px; }
 .writing { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
 .writing i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: ldp 1.2s ease-in-out infinite; }
+/* 추천 결과 배치 (12/22): 조건 한 줄, 1순위 크게 + 취향 요약, 정렬과 빼고 다시 추천 */
+.folded { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.folded p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.folded b { max-width: 100%; margin-right: 6px; }
+.folded button, .res-btns button { flex: none; }
+.res-btns { display: flex; gap: 8px; margin-left: auto; }
+.top-pick { display: grid; gap: 20px; }
+.top-pick:has(.taste) { grid-template-columns: minmax(0, 1fr) 300px; }
+.cards.one { grid-template-columns: minmax(0, 1fr); }
+.taste { background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 16px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.taste h4, .taste p { margin: 0; }
+.taste h4 { font-size: 16px; margin-bottom: 4px; }
+.taste small { color: var(--muted); font-size: 13px; }
+.taste ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.taste a { display: block; font-size: 14px; color: var(--accent); text-decoration: none; }
+.taste .hint { margin-top: auto; }
+@media (min-width: 761px) {
+  .cards.one .card { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+  .cards.one .cover { aspect-ratio: auto; min-height: 260px; border-bottom: 0; }
+  .cards.one .cname { font-size: 22px; }
+  .cards.one .lead { font-size: 15px; }
+}
+@media (max-width: 1100px) { .top-pick:has(.taste) { grid-template-columns: minmax(0, 1fr); } }
+.rest-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 4px 0; font-size: 14px; }
+.rest-bar select { margin-left: 6px; }
+.rest-bar > span { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.card-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.card .pick { margin-top: 0; background: var(--accent); color: var(--accent-ink); border-color: transparent; font-size: 14px; padding: 8px 14px; }
+.card .pick.on { background: transparent; color: var(--accent); border-color: var(--accent); }
+.card .key a { color: var(--accent); text-decoration: none; }
+.card.skipped { opacity: .5; }
+.note-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* 게임 상세: 가격 카드가 오른쪽 맨 위에서 따라온다. 칸이 화면보다 길면 안에서 스크롤 */
+.gv-side { display: flex; flex-direction: column; gap: 16px; max-height: calc(100vh - 100px); overflow-y: auto; scrollbar-width: thin; }
+.gv-side > * { flex: none; }
+.gv-side .gv-buy { position: sticky; top: 0; z-index: 1; flex-direction: column; align-items: stretch; gap: 10px; padding: 16px; text-align: center; }
+.gv-now { margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.gv-now .gv-price { margin-left: auto; }
+.gv-side .gv-price b { font-size: 22px; }
+.gv-similar { list-style: none; margin: 0; padding: 10px 14px; display: grid; gap: 10px; }
+.gv-similar a { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; align-items: center; color: var(--ink); text-decoration: none; font-size: 14px; }
+.gv-similar a > span:last-child { display: grid; min-width: 0; }
+.gv-similar small { color: var(--muted); font-size: 12.5px; }
+.gv-similar .cover { border: 0; border-radius: 4px; }
+@media (max-width: 900px) {
+  .gv-side, .gv-main { display: contents; }
+  .gv-side .gv-buy { position: static; order: -1; }
+  .gv-side > .win { order: 1; }
+}

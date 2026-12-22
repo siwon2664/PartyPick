@@ -33,7 +33,8 @@ class Recommender:
     def __init__(self, data: Path = DATA):
         games = pd.read_parquet(data / "01_games/games.parquet", columns=[
             "app_id", "is_candidate", "review_count", "name", "header_image", "tags_ko",
-            "max_players", "max_online_coop", "max_offline_coop", "is_coop", "korean", "is_free", "price_krw"])
+            "max_players", "max_online_coop", "max_offline_coop", "is_coop", "korean", "is_free", "price_krw",
+            "percent_positive"])
         cand = games[games.is_candidate].reset_index(drop=True)
         self.meta = cand                                 # 응답·필터용 게임 정보 (행 순서 = cand_ids)
         self.cand_ids = cand.app_id.to_numpy()
@@ -194,6 +195,27 @@ class Recommender:
         if delta and svd is not None:
             s = s + min(delta, np.count_nonzero(weights) / DELTA_PER) * svd
         return s
+
+    def similar(self, app_id: int, k: int = 6) -> np.ndarray:
+        """이 게임 하나만 좋아하는 사람의 점수로 고른 비슷한 게임. 인기는 약하게 본다."""
+        s = self.user_score([app_id], [1.0], alpha=0.5)
+        return self.cand_ids[np.argsort(-np.where(self._not_owned([app_id]), s, -np.inf), kind="stable")[:k]]
+
+    def taste(self, members, k: int = 5) -> list[str]:
+        """모두가 좋아하는 태그 k개. 사람마다 해 본 게임의 태그 비중을 구하고 가장 낮은 사람의 값이 높은 순."""
+        rows = []
+        for apps, w in members:
+            own = dict(zip(np.asarray(apps).tolist(), w))
+            t = {}
+            for a, tags in self.meta.loc[self.meta.app_id.isin(own), ["app_id", "tags_ko"]].itertuples(index=False):
+                for tag in list(tags)[:10] if tags is not None else []:
+                    t[tag] = t.get(tag, 0) + own[a]
+            if total := sum(t.values()):               # 비공개인 사람은 빼고 본다
+                rows.append({tag: v / total for tag, v in t.items()})
+        if not rows:
+            return []
+        common = set.intersection(*map(set, rows)) - {"싱글 플레이어", "멀티플레이어", "무료 플레이", "액션", "인디"}
+        return sorted(common, key=lambda t: (-min(r[t] for r in rows), t))[:k]
 
     def solo_extras(self, apps, weights, ids, allowed=None, alpha=ALPHA, k=5, beta=BETA, gamma=GAMMA,
                     delta=DELTA):

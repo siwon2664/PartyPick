@@ -11,6 +11,11 @@ POST /api/recommend/party/
 filters.players를 넣으면 최대 인원을 모르는 게임은 뒤로 간다. 맞는 게임이 없으면 blockers에
 "이 조건 하나만 빼면 몇 개"를 준다: [{"condition": "태그 '축구'", "count": 12}]
 
+exclude_apps: [app_id, ...]를 넣으면 그 게임을 빼고 고른다 ("빼고 다시 추천", 최대 200개).
+taste: {"tags": 모두가 좋아하는 태그, "together": 둘 이상이 가진 게임, "together_count"}
+
+GET /api/recommend/tags/ → {"tags": [...]} (자동완성), GET /api/recommend/similar/{app_id}/ → {"games": [...]}
+
 POST /api/recommend/reasons/ {"id": reasons_id}  → {"reasons": {"730": "..."}} (한 번만, 10분 안에)
 
 members가 1명이면(개인 추천) 게임마다 top_pct·rank(조건 필터 전 전체 후보 중 상위 몇 %·몇 위)와
@@ -33,7 +38,7 @@ import pandas as pd
 from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from reco.llm import Reranker, parse_query, tag_names
 from reco.methods import Recommender
@@ -86,8 +91,30 @@ def _games(rec: Recommender, ids, reasons=None) -> list[dict]:
         "price_krw": None if pd.isna(g.price_krw) else int(g.price_krw),
         "is_free": not pd.isna(g.is_free) and bool(g.is_free),
         "korean": not pd.isna(g.korean) and bool(g.korean),
+        "positive_pct": None if pd.isna(g.percent_positive) or not g.review_count else int(g.percent_positive),
         "reason": (reasons or {}).get(a, ""),
     } for a, g in meta.iterrows()]
+
+
+def _taste(rec: Recommender, inputs) -> dict:
+    owners = pd.Series([a for apps, _ in inputs for a in set(apps.tolist())]).value_counts()
+    both = rec.meta[rec.meta.app_id.isin(owners[owners > 1].index)]
+    both = both.assign(n=both.app_id.map(owners)).sort_values(["n", "review_count"], ascending=False)
+    return {"tags": rec.taste(inputs), "together_count": len(both),
+            "together": [{"app_id": int(a), "name": n} for a, n in zip(both.app_id[:5], both["name"][:5])]}
+
+
+@require_GET
+def tags(request):
+    return JsonResponse({"tags": list(tag_names())}, json_dumps_params={"ensure_ascii": False})
+
+
+@require_GET
+def similar(request, app_id):
+    rec = recommender()
+    if app_id not in rec.row.index:
+        return JsonResponse({"games": []})
+    return JsonResponse({"games": _games(rec, rec.similar(app_id))}, json_dumps_params={"ensure_ascii": False})
 
 
 def _blockers(rec: Recommender, cond: dict, owned) -> list[dict]:
@@ -119,6 +146,8 @@ def party(request):
         players = max(len(members), int(f.get("players") or 0))
         tags, exclude_tags = list(f.get("tags") or []), list(f.get("exclude_tags") or [])
         assert all(isinstance(t, str) for t in tags + exclude_tags)
+        skip = [int(a) for a in body.get("exclude_apps") or []]
+        assert len(skip) <= 200
     except (ValueError, KeyError, TypeError, AssertionError):
         return bad(f"요청 형식을 확인해 주세요: members는 1~{MAX_MEMBERS}명, k는 1~20")
 
@@ -136,7 +165,7 @@ def party(request):
 
     cond = {"players": players, "korean": bool(f.get("korean")), "max_price": max_price,
             "free_only": bool(f.get("free_only")), "tags": tags, "exclude_tags": exclude_tags}
-    allowed = rec.allowed(**cond)
+    allowed = rec.allowed(**cond) & rec._not_owned(skip)
     # 인원을 직접 고른 때만 인원을 모르는 게임을 뒤로 보낸다
     later = rec.meta.max_players.isna().to_numpy() if f.get("players") and players > 1 else None
     ids = list(rec.party(inputs, k=k, allowed=allowed, later=later))
@@ -151,7 +180,7 @@ def party(request):
             log.exception("LLM 추천 이유 생성 실패")
 
     games = _games(rec, ids, reasons)
-    out = {"members": info, "games": games}
+    out = {"members": info, "games": games, "taste": _taste(rec, inputs)}
     if why == "later":                         # 추천을 먼저 보여 주고 이유는 reasons에서 따로 쓴다
         out["reasons_id"] = uuid.uuid4().hex
         cache.set("why:" + out["reasons_id"], (inputs, ids), 600)

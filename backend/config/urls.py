@@ -24,6 +24,8 @@ urlpatterns = [
     path('api/recommend/party/', views.party),
     path('api/recommend/reasons/', views.reasons),
     path('api/recommend/parse/', views.parse),
+    path('api/recommend/tags/', views.tags),
+    path('api/recommend/similar/<int:app_id>/', views.similar),
     path('api/recommend/profile/', views.profile),
     path('api/v1/home', home.home),
     path('api/v1/saved-parties', parties.saved_parties),

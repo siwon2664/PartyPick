@@ -65,6 +65,22 @@ class PartyTest(SimpleTestCase):
         narrow = [g["max_players"] is None for g in games({"players": 4, "tags": ["협동", "축구"]})]
         self.assertTrue(any(narrow) and narrow == sorted(narrow))
 
+    def test_taste_and_skip(self):
+        g = lambda *ids: {"owned": [{"app_id": a, "playtime_forever": 3000} for a in ids]}
+        ask = lambda **kw: post(self.client, {"members": [g(105600, 413150), g(105600, 892970), {"owned": []}], "reasons": False, **kw})
+        d = ask().json()
+        self.assertEqual((d["taste"]["together_count"], d["taste"]["together"][0]["app_id"]), (1, 105600))
+        self.assertIn("크래프팅", d["taste"]["tags"])
+        gone = [x["app_id"] for x in d["games"][:3]]
+        self.assertFalse(set(gone) & {x["app_id"] for x in ask(exclude_apps=gone).json()["games"]})
+        self.assertEqual(ask(exclude_apps=["x"]).status_code, 400)
+
+    def test_similar_and_tags(self):
+        ids = [x["app_id"] for x in self.client.get("/api/recommend/similar/892970/").json()["games"]]
+        self.assertEqual((len(ids), 892970 in ids), (6, False))
+        self.assertEqual(self.client.get("/api/recommend/similar/1/").json(), {"games": []})
+        self.assertIn("협동", self.client.get("/api/recommend/tags/").json()["tags"])
+
     def test_blockers(self):
         d = post(self.client, {"members": [{"owned": []}], "filters": {"tags": ["협동", "없는태그"]}}).json()
         self.assertEqual((d["games"], [b["condition"] for b in d["blockers"]]), ([], ["태그 '없는태그' (스팀에 없는 태그)"]))

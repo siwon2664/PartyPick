@@ -79,7 +79,7 @@ export function crewNote(players, count) {
 export const maxPlayers = (n, unit = '명') => (n === 99 || n >= 1000 ? '여럿이' : `최대 ${n}${unit}`)
 
 // 화면 입력값(빈칸 = '') → API 형식
-export function recommend(members, f) {
+export function recommend(members, f, skip = []) {
   return post('/api/recommend/party/', {
     members,
     filters: {
@@ -90,6 +90,7 @@ export function recommend(members, f) {
       tags: splitTags(f.tags),
       exclude_tags: splitTags(f.exclude_tags),
     },
+    exclude_apps: skip, // "빼고 다시 추천"에서 뺀 게임
     reasons: 'later', // 추천을 먼저 받고 이유는 /reasons/에서 따로 받는다
   })
 }

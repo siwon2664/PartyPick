@@ -1,13 +1,14 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CHAT_LEVELS, chatLevel, clock, maxPlayers, num, useLive, won } from '../api'
+import { CHAT_LEVELS, chatLevel, clock, get, maxPlayers, num, useLive, won } from '../api'
+import GameImg from '../components/GameImg.vue'
 import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
-// 게임 상세: 위에 제목, 왼쪽 넓은 칸에 이미지·가격·실시간·그래프·할인 기록·설명, 오른쪽 좁은 칸에 요약 정보
+// 게임 상세: 위에 제목, 왼쪽 넓은 칸에 이미지·설명·실시간·그래프·할인 기록·방송, 오른쪽 좁은 칸에 가격·요약 정보·비슷한 게임
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
 const { data, error, load } = useLive(() => `/api/v1/games/${id.value}`)
@@ -52,6 +53,16 @@ const lowest = computed(() => {
 const players = (x) => (x.max_players ? maxPlayers(x.max_players) : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
 const modes = (x) => [x.online_coop && '온라인 협동', x.online_pvp && '온라인 PvP', x.local_multi && '로컬 멀티'].filter(Boolean).join(' · ') || '-'
 const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
+// 비슷한 게임: 추천 점수 재료로 고른다 (GET /api/recommend/similar). 실패하면 칸을 숨긴다
+const similar = ref([])
+watch(id, async (now) => {
+  similar.value = []
+  if (!now) return
+  const { games } = await get(`/api/recommend/similar/${now}/`).catch(() => ({ games: [] }))
+  if (id.value === now) similar.value = games
+}, { immediate: true })
+// "이런 게임으로 파티 추천": 이 게임의 대표 태그 두 개를 조건으로 넣고 추천 화면을 연다
+const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 플레이', '싱글 플레이어', '멀티플레이어'].includes(t)).slice(0, 2).join(', '))
 </script>
 
 <template>
@@ -68,14 +79,10 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
       <div class="gv-main">
         <GameMedia :media="d.media" :game="g" />
 
-        <!-- 가격 줄: 참고한 상점 페이지처럼 이름 · 할인율 · 원래 가격(취소선) · 지금 가격 · 상점 버튼 -->
-        <div class="gv-buy">
-          <b class="clip">{{ g.name }}</b>
-          <span v-if="saleEnd" class="gv-dday" :title="`할인이 ${date(saleEnd.until)}에 끝나요`">할인 {{ saleEnd.text }} <small>({{ date(saleEnd.until) }}까지)</small></span>
-          <span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
-          <span class="gv-price"><s v-if="initial">{{ won(initial) }}</s><b>{{ won(g.price_krw) }}</b></span>
-          <a class="search sm" :href="store" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
-        </div>
+        <section v-if="g.description">
+          <h3>게임 설명</h3>
+          <p class="gv-desc">{{ g.description }}</p>
+        </section>
 
         <section class="win">
           <div class="win-bar"><span>지금 // 실시간</span></div>
@@ -131,11 +138,6 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
           </div>
         </section>
 
-        <section v-if="g.description">
-          <h3>게임 설명</h3>
-          <p class="gv-desc">{{ g.description }}</p>
-        </section>
-
         <section>
           <h3><i class="ld" />지금 방송</h3>
           <StreamList :app-id="g.app_id" />
@@ -143,6 +145,14 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
       </div>
 
       <aside class="gv-side">
+        <!-- 가격과 버튼은 늘 보이게 오른쪽 맨 위 -->
+        <div class="gv-buy">
+          <span v-if="saleEnd" class="gv-dday" :title="`할인이 ${date(saleEnd.until)}에 끝나요`">할인 {{ saleEnd.text }} <small>({{ date(saleEnd.until) }}까지)</small></span>
+          <p class="gv-now"><span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
+            <span class="gv-price"><s v-if="initial">{{ won(initial) }}</s><b>{{ won(g.price_krw) }}</b></span></p>
+          <a class="search sm" :href="store" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
+          <RouterLink v-if="partyTags" class="btn2 sm" :to="{ path: '/party', query: { tags: partyTags } }">이런 게임으로 파티 추천</RouterLink>
+        </div>
         <div class="win">
           <div class="win-body">
             <dl class="gv-info">
@@ -157,6 +167,15 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
               <span v-for="t in g.tags.slice(0, 16)" :key="t" class="chip">{{ t }}</span>
             </div>
           </div>
+        </div>
+        <div v-if="similar.length" class="win">
+          <div class="win-bar"><span>비슷한 게임</span></div>
+          <ul class="gv-similar">
+            <li v-for="x in similar" :key="x.app_id"><RouterLink :to="`/games/${x.app_id}`">
+              <span class="cover"><GameImg :src="x.header_image" :name="x.name" :id="x.app_id" /></span>
+              <span><b class="clip">{{ x.name }}</b><small>{{ x.is_free ? '무료' : won(x.price_krw) }}<template v-if="x.positive_pct != null"> · 평가 {{ x.positive_pct }}%</template></small></span>
+            </RouterLink></li>
+          </ul>
         </div>
       </aside>
     </div>

@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { filterChips, post } from '../api'
+import { computed, ref, watch } from 'vue'
+import { filterChips, get, post } from '../api'
 
 const filters = defineModel({ required: true })
 const query = ref('')
@@ -10,9 +10,17 @@ const error = ref('')
 // 리뷰 500개 이상 게임에서 많이 붙은 태그 중 파티 고르기에 쓸 만한 것 (12/21, games.parquet tags_ko)
 const TAGS = ['협동', '온라인 협동', '멀티플레이어', 'PvP', '생존', '오픈 월드', '샌드박스', '슈팅', '1인칭 슈팅', '전략',
   'RPG', '액션', '어드벤처', '퍼즐', '공포', '캐주얼', '귀여운', '유머', '릴랙싱', '초고난도', '판타지', '공상과학', '경영', '시뮬레이션']
+// 태그 자동완성: 세부 조건을 처음 열 때 한 번 받는다. 쉼표로 이어 쓰므로 마지막 낱말만 바꾼 값을 후보로 준다
+const allTags = ref([])
+const suggest = (s) => {
+  const head = s.includes(',') ? s.slice(0, s.lastIndexOf(',') + 1) + ' ' : ''
+  return allTags.value.map((t) => head + t)
+}
+const unknown = computed(() => (allTags.value.length ? [...split(filters.value.tags), ...split(filters.value.exclude_tags)].filter((t) => !allTags.value.includes(t)) : []))
 const PRICE_MAX = 60000 // 슬라이더 끝 = 제한 없음
 
 const open = ref(false)
+watch(open, (v) => { if (v && !allTags.value.length) get('/api/recommend/tags/').then((d) => (allTags.value = d.tags)).catch(() => {}) })
 const active = computed(() => {
   const f = filters.value
   return [f.players, f.max_price != null, f.free_only, f.korean].filter(Boolean).length + split(f.tags).length + split(f.exclude_tags).length
@@ -41,6 +49,16 @@ function cycle(t) {
 
 // 문장에서 조건으로 못 담은 말 (ignored)과 문장으로 바뀌면서 빠진 전 조건 (removed)
 const note = ref(null)
+// 전 조건도 함께: 새 문장에 없는 값만 전 것으로 채우고 태그는 합친다
+function combine() {
+  const f = filters.value
+  const b = note.value.before
+  const out = [...new Set([...split(b.exclude_tags), ...split(f.exclude_tags)])]
+  const inc = [...new Set([...split(b.tags), ...split(f.tags)])].filter((t) => !split(f.exclude_tags).includes(t))
+  Object.assign(f, { players: f.players ?? b.players, korean: f.korean || b.korean, free_only: f.free_only || b.free_only,
+    max_price: f.max_price ?? b.max_price, tags: inc.join(', '), exclude_tags: out.filter((t) => !inc.includes(t)).join(', ') })
+  note.value = { ...note.value, applied: filterChips(f), removed: [] }
+}
 function undo() {
   Object.assign(filters.value, note.value.before)
   note.value = null
@@ -64,7 +82,7 @@ async function parse() {
     })
     const now = filterChips(filters.value)
     const removed = filterChips(before).filter((c) => !now.includes(c))
-    note.value = ignored.length || removed.length ? { ignored, removed, before } : null
+    note.value = { applied: now, ignored, removed, before }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -86,8 +104,11 @@ async function parse() {
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <div v-if="note" class="notes" role="status">
+      <p v-if="note.applied.length">반영했어요: <b>{{ note.applied.join(', ') }}</b></p>
+      <p v-else>조건으로 바꿀 말을 찾지 못했어요.</p>
       <p v-if="note.ignored.length">반영하지 못했어요: <b>{{ note.ignored.join(', ') }}</b>. 이런 조건은 아직 없어요.</p>
       <p v-if="note.removed.length">전에 걸린 조건이 빠졌어요: <b>{{ note.removed.join(', ') }}</b>
+        <button type="button" class="ghost" @click="combine">전 조건도 함께 쓰기</button>
         <button type="button" class="ghost" @click="undo">되돌리기</button></p>
     </div>
   <details class="cond" :open="open" @toggle="open = $event.target.open">
@@ -105,9 +126,12 @@ async function parse() {
         <input v-model="price" type="range" min="0" :max="PRICE_MAX" step="1000" :aria-valuetext="priceLabel" />
         <b class="price-val">{{ priceLabel }}</b>
       </label>
-      <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="아래에서 골라도 돼요" /></label>
-      <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" placeholder="두 번 누르면 여기로 와요" /></label>
+      <label>꼭 있어야 할 태그 <input v-model="filters.tags" list="tags-in" placeholder="아래에서 골라도 돼요" /></label>
+      <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" list="tags-out" placeholder="두 번 누르면 여기로 와요" /></label>
     </div>
+    <datalist id="tags-in"><option v-for="t in suggest(filters.tags)" :key="t" :value="t" /></datalist>
+    <datalist id="tags-out"><option v-for="t in suggest(filters.exclude_tags)" :key="t" :value="t" /></datalist>
+    <p v-if="unknown.length" class="error row-error">스팀에 없는 태그예요: {{ unknown.join(', ') }}</p>
     <div class="tag-pick" role="group" aria-label="태그 고르기">
       <button v-for="t in TAGS" :key="t" type="button" class="tchip" :class="stateOf(t)"
         :aria-pressed="stateOf(t) === 'in'" @click="cycle(t)">
