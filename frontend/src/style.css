@@ -743,3 +743,36 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .t10-item:hover .t10-poster { transform: translateY(-3px); }
 .tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) scale(1.02); }
 .t10-poster, .card, .sale { transition: transform .18s ease-out, box-shadow .18s; }
+
+/* ── 오른쪽 '실시간 소식' 칸 (12/22 시험, 나무위키 '최근 변경'처럼): 1280px 이상에서 본문 오른쪽에 붙는다 ── */
+.page { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
+.rside { display: none; }
+@media (min-width: 1280px) {
+  .wrap.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+  .rside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; }
+  /* 홈 두 줄은 본문이 좁아진 만큼 한 화면 4칸씩, 끝 맞춤 그대로 */
+  .t10 > li { width: calc((100% - 48px) / 4); }
+  .sale-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sale-grid > li:nth-child(n + 5) { display: none; }
+}
+.rs-box { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.rs-head { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 7px; }
+.rs-head .ld { margin: 0; vertical-align: 0; }
+.rs-more { margin-left: auto; font-size: 20px; line-height: 1; color: var(--muted); text-decoration: none; padding: 0 4px; }
+.rs-more:hover { color: var(--accent); }
+.rs-top, .rs-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rs-top a { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 5px 2px; font-size: 14px; color: var(--accent); text-decoration: none; }
+.rs-top a:hover .clip { text-decoration: underline; text-underline-offset: 3px; }
+.rs-top b { color: var(--ink); text-align: center; font-family: var(--mono); }
+.rs-feed a { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 2px; color: var(--ink); text-decoration: none;
+  border-top: 1px solid var(--line); }
+.rs-feed li:first-child a { border-top: 0; }
+.rs-feed a:hover .clip { color: var(--accent); }
+.rs-feed i { font-style: normal; font-size: 11px; font-weight: 800; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; }
+.rs-feed .sale_start i { background: var(--sale-bg); color: var(--sale-ink); }
+.rs-feed .surge i { background: rgba(240, 106, 94, .18); color: var(--bad); }
+.rs-feed .pick i { background: rgba(247, 192, 74, .2); color: #E0A21A; }
+.rs-txt { display: flex; flex-direction: column; min-width: 0; font-size: 13.5px; line-height: 1.35; }
+.rs-txt small { font-size: 12px; color: var(--muted); }
+.rs-feed time { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.rs-none { margin: 0; font-size: 13px; color: var(--muted); }

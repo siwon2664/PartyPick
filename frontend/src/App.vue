@@ -1,4 +1,5 @@
 <script setup>
+import RecentSide from './components/RecentSide.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { get } from './api'
@@ -66,8 +67,9 @@ async function signOut() {
       </div>
     </div>
   </header>
-  <main class="wrap">
-    <RouterView />
+  <main class="wrap with-side">
+    <div class="page"><RouterView /></div>
+    <RecentSide />
   </main>
   <footer class="foot">
     <span>■ 파티픽 · SSAFY 관통 프로젝트</span>

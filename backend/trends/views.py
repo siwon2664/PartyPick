@@ -374,3 +374,60 @@ def games_live(request):
         out.append({"app_id": i, "discount_pct": info.get(i, {}).get("discount_pct"), "price_krw": info.get(i, {}).get("price_krw"),
                     "viewers_now": s.get("viewers_now") if fresh else None, "players_now": s.get("players_now") if fresh else None})
     return reply({"data": out})
+
+
+# ---------- 12/22 시험: 화면 오른쪽 '최근 소식' (할인 시작·방송 급상승·다른 사람이 고른 게임) ----------
+
+def _recent_picks(now, days=7):
+    """최근 7일 '이 게임으로 할게요' (final_pick) 중 나중에 취소하지 않은 것. 누가 골랐는지는 내보내지 않는다."""
+    from events.models import UserEvent
+    rows = list(UserEvent.objects.filter(created_at__gte=now - timedelta(days=days), type__in=("final_pick", "final_pick_cancel"))
+                .order_by("created_at").values("type", "run_id", "app_id", "created_at"))
+    live = {}
+    for e in rows:   # 시간 순으로 보며 같은 추천 결과·같은 게임의 취소가 오면 지운다
+        key = (e["run_id"], e["app_id"])
+        if e["type"] == "final_pick":
+            live[key] = e["created_at"]
+        else:
+            live.pop(key, None)
+    return [{"kind": "pick", "app_id": app_id, "value": None, "at": at} for (_, app_id), at in live.items()]
+
+
+@require_GET
+def recent(request):
+    """GET /api/v1/recent?limit=15 (최대 30) → 최근 일어난 일, 최근 순.
+
+    [{kind: sale_start | surge | pick, app_id, name, value, at (+09:00)}]. value는 할인율 (0~1), 방송 시청자 배율, pick은 null.
+    할인·급상승은 최근 하루 `alerts` (같은 게임·같은 종류는 최근 것만), pick은 최근 7일 고른 게임 (취소한 것 빼고)."""
+    try:
+        limit = min(max(int(request.GET.get("limit", 15)), 1), 30)
+    except ValueError:
+        return error("INVALID_LIMIT", "limit은 1~30 숫자예요.", 400)
+
+    def build():
+        now = now_utc()
+        iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        r = es().search(index="alerts", size=limit * 3, ignore_unavailable=True,
+                        query={"bool": {"filter": [{"terms": {"type": ["sale_start", "surge"]}},
+                                                   {"range": {"detected_at": {"gte": f"{iso}||-1d"}}}]}},
+                        sort=[{"detected_at": "desc"}, {"app_id": "asc"}])
+        items, seen = [], set()
+        for d in (h["_source"] for h in r["hits"]["hits"]):
+            if (d.get("app_id"), d.get("type")) in seen:
+                continue
+            seen.add((d.get("app_id"), d.get("type")))
+            items.append({"kind": d["type"], "app_id": d["app_id"], "value": d.get("value"), "at": parse_es_date(d["detected_at"]),
+                          "name": d.get("name")})
+        items += _recent_picks(now)
+        items.sort(key=lambda x: x["at"], reverse=True)
+        items = items[:limit]
+        info = games([x["app_id"] for x in items]) if items else {}
+        out = [{"kind": x["kind"], "app_id": x["app_id"], "name": info.get(x["app_id"], {}).get("name") or x.get("name"),
+                "value": x["value"], "at": S.kst_iso(x["at"])} for x in items]
+        return {"data": out}
+
+    try:
+        return reply(cached(("recent", limit), build))
+    except Exception as e:
+        log.warning("최근 소식 조회 실패: %s", type(e).__name__)
+        return error("SEARCH_UNAVAILABLE", "최근 소식을 불러오지 못했어요.", 503)
