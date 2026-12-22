@@ -8,6 +8,7 @@ import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
 import { useRoute } from 'vue-router'
+import { createVote } from '../votes'
 import MyParties from '../components/MyParties.vue'
 import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
 
@@ -168,6 +169,18 @@ const rest = computed(() => {
   if (sort.value === 'rating') list.sort((a, b) => (b.g.positive_pct ?? -1) - (a.g.positive_pct ?? -1) || a.i - b.i)
   return list
 })
+
+// 투표 링크: 지금 결과로 투표를 만들고 주소를 복사한다. 결과가 바뀌면 새로 만든다
+const voteLink = ref('')
+const voteSay = ref('')
+watch(result, () => ([voteLink.value, voteSay.value] = ['', '']))
+async function openVote() {
+  try {
+    const title = partyName.value.trim() || nameOf(asked.value.members)
+    voteLink.value ||= await createVote(title, result.value.games.map((g) => g.app_id))
+    voteSay.value = await navigator.clipboard.writeText(voteLink.value).then(() => '✓ 주소를 복사했어요. 친구에게 보내 주세요.', () => '아래 주소를 친구에게 보내 주세요.')
+  } catch (e) { voteSay.value = e.message }
+}
 
 // 결과 복사: 단톡방에 붙여 넣을 글
 const copied = ref('')
@@ -347,9 +360,11 @@ async function submit() {
           <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
         <span class="res-btns">
           <button v-if="result.games.length" class="ghost" @click="copy">{{ copied || '결과 복사' }}</button>
+          <button v-if="result.games.length && !solo" class="search sm" @click="openVote">투표 링크 만들기</button>
           <button v-if="!opened && result.games.length" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
         </span>
       </div>
+      <p v-if="voteSay" class="notes vote-link" role="status">{{ voteSay }} <RouterLink v-if="voteLink" :to="voteLink.replace(/^.*\/vote/, '/vote')">{{ voteLink }}</RouterLink></p>
       <p v-if="folded && loading" class="hint writing" role="status"><i aria-hidden="true" />스팀 기록 읽고 게임 고르는 중이에요.</p>
       <p v-if="folded && error" class="error" role="alert">{{ error }}</p>
       <label v-if="account && result.members.length > 1 && !opened?.invited" class="check share">

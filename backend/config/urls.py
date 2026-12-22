@@ -18,7 +18,7 @@ from django.conf import settings
 from django.contrib import admin
 from django.urls import include, path
 
-from recommend import game, home, parties, spa, views
+from recommend import game, home, parties, spa, views, votes
 
 urlpatterns = [
     path('api/recommend/party/', views.party),
@@ -30,6 +30,10 @@ urlpatterns = [
     path('api/v1/home', home.home),
     path('api/v1/saved-parties', parties.saved_parties),
     path('api/v1/saved-parties/<int:party_id>', parties.saved_party),
+    path('api/v1/votes', votes.create),
+    path('api/v1/votes/<str:token>', votes.vote),
+    path('api/v1/votes/<str:token>/ballot', votes.ballot),
+    path('api/v1/votes/<str:token>/pick', votes.pick),
     path('api/v1/games/<int:app_id>', game.game),
     path('', include('trends.urls')),
     path('', include('accounts.urls')),

@@ -307,6 +307,54 @@ class SavedPartyTest(TestCase):
         self.assertEqual((self.save(c).status_code, c.delete(self.URL + "/1").status_code, c.patch(self.URL + "/1").status_code), (403, 403, 403))
 
 
+class VoteTest(TestCase):
+    URL = "/api/v1/votes"
+    IDS = [548430, 892970, 1966720]
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def send(self, path="", **body):
+        return self.client.post(self.URL + path, json.dumps(body), content_type="application/json")
+
+    def test_vote(self):
+        made = self.send(title=" 금요일 ", app_ids=self.IDS).json()["data"]
+        t = "/" + made["token"]
+        vote = lambda who, **c: self.send(t + "/ballot", voter=who, name=who.upper(), choices=c)
+        self.assertEqual(vote("a", **{"548430": "like"}).status_code, 200)
+        vote("b", **{"548430": "nope", "892970": "played"})
+        vote("a", **{"892970": "like"})                                          # 다시 보내면 바뀐다
+        r = self.client.get(self.URL + t)
+        d = r.json()["data"]
+        self.assertEqual((d["title"], [g["app_id"] for g in d["games"]], d["picked"]), ("금요일", self.IDS, None))
+        self.assertEqual(d["ballots"], [{"name": "A", "choices": {"892970": "like"}}, {"name": "B", "choices": {"548430": "nope", "892970": "played"}}])
+        self.assertNotIn(made["owner"], r.content.decode())
+        for bad in ({"1": "like"}, {"548430": "best"}, {"548430": []}):
+            self.assertEqual(vote("c", **bad).status_code, 400)
+        self.assertEqual(self.send(t + "/ballot", voter="c", name=" ", choices={}).status_code, 400)
+        pick = lambda owner, a: self.send(t + "/pick", owner=owner, app_id=a).status_code
+        self.assertEqual([pick("x", 548430), pick(made["owner"], 1), pick(made["owner"], 548430)], [403, 400, 200])
+        self.assertEqual(vote("a", **{"548430": "like"}).status_code, 409)       # 정해지면 닫힌다
+        self.assertEqual((pick(made["owner"], None), vote("a", **{"548430": "like"}).status_code), (200, 200))
+        with patch("recommend.votes.MAX_VOTERS", 2):
+            self.assertEqual((vote("c").status_code, vote("b").status_code), (409, 200))
+
+    def test_limits_and_expiry(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import Vote
+        for bad in ({"title": ""}, {"app_ids": []}, {"app_ids": [1]}, {"app_ids": ["548430"]}, {"app_ids": self.IDS * 2}):
+            self.assertEqual(self.send(**{"title": "a", "app_ids": self.IDS, **bad}).status_code, 400, str(bad))
+        t = self.send(title="a", app_ids=self.IDS).json()["data"]["token"]
+        Vote.objects.update(created_at=timezone.now() - timedelta(days=8))
+        self.assertEqual([self.client.get(f"{self.URL}/{x}").status_code for x in (t, "no")], [404, 404])
+        self.send(title="b", app_ids=self.IDS)
+        self.assertEqual(Vote.objects.count(), 1)                                # 지난 투표는 새로 만들 때 지운다
+        with patch("recommend.votes.VOTES_A_DAY", 1):
+            self.assertEqual(self.send(title="a", app_ids=self.IDS).status_code, 429)
+
+
 class SpaTest(SimpleTestCase):
     def test_spa(self):
         with tempfile.TemporaryDirectory() as d:

@@ -27,7 +27,7 @@ export const del = (url) => request(url, { method: 'DELETE', headers: { 'X-CSRFT
 const last = new Map()
 
 // 주소를 1분마다 다시 불러온다 (서버 값이 1분마다 바뀜). 주소가 바뀌면 바로 부르고, 늦게 온 옛 응답은 버린다
-export function useLive(url) {
+export function useLive(url, every = 60_000) {
   const data = ref(null)
   const error = ref('')
   let seq = 0
@@ -43,7 +43,7 @@ export function useLive(url) {
     }
   }
   watch(url, (u) => { data.value = last.get(u) ?? null; load() }, { immediate: true })
-  const timer = setInterval(() => document.hidden || load(), 60_000)
+  const timer = setInterval(() => document.hidden || load(), every)
   onUnmounted(() => { seq++; clearInterval(timer) })
   return { data, error, load }
 }

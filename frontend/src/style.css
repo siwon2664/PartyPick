@@ -871,3 +871,32 @@ div.notes { padding-left: 10px; }
   .gv-side .gv-buy { position: static; order: -1; }
   .gv-side > .win { order: 1; }
 }
+/* 파티 투표 (12/22 시험) */
+.vote-link a { color: var(--accent); word-break: break-all; }
+.vt-picked { display: flex; gap: 20px; align-items: center; border: 2px solid var(--accent); }
+.vt-picked .vt-img { width: 260px; }
+.vt-picked h3 { font-size: 24px; margin: 4px 0 12px; }
+.vt-img { position: relative; display: block; flex: none; width: 184px; aspect-ratio: 460 / 215; border-radius: 6px; overflow: hidden; }
+.vt-img img, .vt-img .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
+.vt-top { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; }
+.vt-board { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vt-board li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; font-size: 16px; }
+.vt-board li:first-child { font-size: 20px; font-weight: 700; }
+.vt-me { display: grid; gap: 6px; align-content: start; }
+.vt-me small, .vt-info small { color: var(--muted); font-size: 13px; }
+.vt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.vt-list li { display: flex; align-items: center; gap: 16px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.vt-list li.on { border-color: var(--accent); }
+.vt-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.vt-info a { color: inherit; text-decoration: none; font-size: 16px; }
+.vt-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.vt-pick { min-height: 40px; }
+.vt-pick[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+@media (max-width: 860px) {
+  .vt-top { grid-template-columns: minmax(0, 1fr); }
+  .vt-list li, .vt-picked { flex-wrap: wrap; }
+  .vt-list .vt-img { width: 120px; }
+  .vt-list .vt-btns { width: 100%; }
+  .vt-list .vt-pick { flex: 1; padding: 8px 6px; white-space: nowrap; }
+  .vt-picked .vt-img { width: 100%; }
+}

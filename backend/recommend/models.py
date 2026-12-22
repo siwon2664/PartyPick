@@ -12,3 +12,23 @@ class SavedParty(models.Model):
     shared_with = models.CharField(max_length=160, blank=True, default='')
     hidden_by = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name='+')   # 초대받고 숨긴 사람
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Vote(models.Model):
+    """추천 결과로 만든 투표. 주소 (token)를 아는 사람은 누구나 보고 투표한다. 스팀 ID는 저장하지 않는다."""
+    token = models.CharField(max_length=32, unique=True)
+    owner = models.CharField(max_length=32)     # 만든 사람만 아는 값. 게임을 정할 때 확인하고 응답에는 넣지 않는다
+    title = models.CharField(max_length=40)
+    app_ids = models.JSONField()                # 추천 순서
+    picked = models.IntegerField(null=True)     # 정해진 게임
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Ballot(models.Model):
+    vote = models.ForeignKey(Vote, on_delete=models.CASCADE, related_name='ballots')
+    voter = models.CharField(max_length=64)     # 브라우저마다 만든 임의 값. 응답에 넣지 않는다
+    name = models.CharField(max_length=20)
+    choices = models.JSONField()                # {"730": "like" | "nope" | "played"}
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['vote', 'voter'], name='one_ballot_per_voter')]

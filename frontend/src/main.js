@@ -21,6 +21,7 @@ const router = createRouter({
     { path: '/players', component: () => import('./views/PlayersView.vue') },
     { path: '/ranking', redirect: '/players' }, // 잠깐 있던 랭킹 주소
     { path: '/games/:id(\\d+)', component: () => import('./views/GameView.vue') },
+    { path: '/vote/:token', component: () => import('./views/VoteView.vue') },
     { path: '/login', component: LoginView },
     { path: '/account', component: () => import('./views/AccountView.vue') },
     { path: '/:rest(.*)*', component: () => import('./views/NotFoundView.vue') },
