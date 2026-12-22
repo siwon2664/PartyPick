@@ -132,10 +132,6 @@ const streamLimit = ref(4)
         <img v-else-if="d.media?.screenshots?.length" :src="d.media.screenshots[0].full" alt="" />
         <GameImg v-else :src="heroImg(g)" :name="g.name" :id="g.app_id" :lazy="false" />
       </div>
-      <div v-if="wantVideo" class="vctl">
-        <button class="vb" :aria-pressed="!muted" @click="toggleSound">{{ muted ? '🔇 소리 켜기' : '🔊 소리 끄기' }}</button>
-        <button class="vb" :aria-label="playing ? '트레일러 멈추기' : '트레일러 다시 틀기'" @click="toggle">{{ playing ? '❚❚' : '▶' }}</button>
-      </div>
       <span v-if="wantVideo" class="prog" aria-hidden="true"><s :style="{ width: `${progress * 100}%` }" /></span>
 
       <div class="phero-in in gv-in">
@@ -155,6 +151,11 @@ const streamLimit = ref(4)
           <p class="hbtns">
             <button v-if="wantVideo" class="btn white" @click="bigTrailer">▶ 트레일러 크게 보기</button>
             <button class="btn ghost" @click="toStreams">지금 방송 보기</button>
+            <!-- 12/23: 소리·멈춤도 트레일러 버튼 옆으로 모음 (예전엔 오른쪽 위에 따로 떠 있었음) -->
+            <template v-if="wantVideo">
+              <button class="vb" :aria-pressed="!muted" :aria-label="muted ? '트레일러 소리 켜기' : '트레일러 소리 끄기'" :title="muted ? '소리 켜기' : '소리 끄기'" @click="toggleSound">{{ muted ? '🔇' : '🔊' }}</button>
+              <button class="vb" :aria-label="playing ? '트레일러 멈추기' : '트레일러 다시 틀기'" :title="playing ? '멈추기' : '다시 틀기'" @click="toggle">{{ playing ? '❚❚' : '▶' }}</button>
+            </template>
           </p>
         </div>
         <div class="buy">
@@ -276,8 +277,7 @@ const streamLimit = ref(4)
 .gv-hero::after { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .95) 26%, rgb(var(--bg-rgb) / .7) 48%, transparent 72%), linear-gradient(0deg, var(--bg) 4%, transparent 45%),
   linear-gradient(180deg, rgb(var(--bg-rgb) / .94) 4%, rgb(var(--bg-rgb) / .5) 16%, transparent 32%); }
 .gv-in { height: 100%; padding-top: 124px; padding-bottom: 0; }
-.vctl { position: absolute; z-index: 3; right: max(24px, calc((100% - 1200px) / 2)); top: 118px; display: flex; gap: 8px; align-items: center; color: #fff; }
-.vb { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 1px solid #ffffff59; border-radius: 30px; background: #0B0A0E66; backdrop-filter: blur(6px); font-size: 14px; font-weight: 500; color: #fff; }
+.vb { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 1px solid #ffffff59; border-radius: 50%; background: #0B0A0E66; backdrop-filter: blur(6px); font-size: 17px; font-weight: 500; color: #fff; }
 .vb:hover { background: #0B0A0Ecc; }
 .prog { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 3px; background: #ffffff26; }
 .prog s { display: block; height: 100%; background: var(--violet2); text-decoration: none; transition: width .25s linear; }
@@ -379,7 +379,6 @@ const streamLimit = ref(4)
 }
 @media (max-width: 720px) {
   .tt { font-size: 40px; }
-  .vctl { top: auto; bottom: 14px; }
   .stats { grid-template-columns: minmax(0, 1fr); }
   .buy { width: 100%; }
 }
