@@ -435,7 +435,7 @@ async function submit() {
         </span>
       </div>
       <ol class="cards">
-        <GameCard v-for="{ g, i } in rest" :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :crew="crew" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
+        <GameCard v-for="{ g, i } in rest" v-tilt :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :crew="crew" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
           <template #action>
             <div class="card-btns">
@@ -453,7 +453,7 @@ async function submit() {
       <h3>사 두고 덜 해 본 게임</h3>
       <p class="sub">다른 보유자보다 적게 플레이한 게임 중 취향에 가까운 순서예요.</p>
       <ol class="cards">
-        <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" :live="live[g.app_id]" />
+        <GameCard v-for="g in result.backlog" v-tilt :key="g.app_id" :game="g" :live="live[g.app_id]" />
       </ol>
     </section>
   </template>

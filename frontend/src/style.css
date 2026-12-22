@@ -847,8 +847,8 @@ div.notes { padding-left: 10px; }
 @media (max-width: 1100px) { .top-pick:has(.taste) { grid-template-columns: minmax(0, 1fr); } }
 .rest-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin: 4px 0; font-size: 14px; }
 .rest-bar label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
-/* 추천 카드는 마우스를 올려도 움직이지 않는다 (12/22, 어지러워서) */
-.card, .card:hover { transform: none; }
+/* 큰 1순위 카드는 마우스를 올려도 움직이지 않는다 (12/22, 어지러워서). 작은 카드는 기울어진다 (v-tilt) */
+.cards.one .card, .cards.one .card:hover { transform: none; }
 .rest-bar > span { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .card-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .card .pick { margin-top: 0; background: var(--accent); color: var(--accent-ink); border-color: transparent; font-size: 14px; padding: 8px 14px; }
