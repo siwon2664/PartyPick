@@ -12,7 +12,7 @@ const total = computed(() => (crew > 1 && !g.is_free && g.price_krw ? `${crew}ык
 </script>
 
 <template>
-  <li v-tilt class="card">
+  <li class="card">
     <RouterLink class="cover" :to="`/games/${g.app_id}`">
       <GameImg :src="g.header_image" :name="g.name" :id="g.app_id" />
       <span v-if="$slots.badge" class="rk"><slot name="badge" /></span>
