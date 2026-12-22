@@ -8,6 +8,9 @@ import MyParties from './MyParties.vue'
 // 12/22 시험: 모든 화면 오른쪽 칸 (나무위키 '최근 변경'처럼). 좁은 화면에서는 CSS로 숨긴다.
 // 위: 지금 뜨는 게임 1~5위 (급상승 1시간). 아래: 최근 일어난 일 (할인 시작·방송 급상승·다른 사람이 고른 게임)
 const { data: top } = useLive(() => '/api/v1/trends?window=1h&limit=5')
+// 1분마다 새 순위를 받으면 1위부터 차례로 이름이 위로 넘어간다 (실시간 검색어처럼). 순위가 그대로여도 넘어간다
+const tick = ref(0)
+watch(top, () => tick.value++)
 const { data: news } = useLive(() => '/api/v1/recent?limit=12')
 
 // '○분 전'은 30초마다 다시 센다
@@ -58,8 +61,10 @@ onBeforeUnmount(() => ro?.disconnect())
     <section class="rs-box">
       <h3 class="rs-head">지금 뜨는 게임</h3>
       <ol class="rs-top">
-        <li v-for="g in top?.data || []" :key="g.app_id">
-          <RouterLink :to="`/games/${g.app_id}`"><b>{{ g.rank }}</b><span class="clip">{{ g.name || '이름 확인 중' }}</span></RouterLink>
+        <li v-for="(g, i) in top?.data || []" :key="i" :style="{ '--i': i }">
+          <RouterLink :to="`/games/${g.app_id}`"><b>{{ g.rank }}</b><span class="rs-roll">
+            <Transition name="roll" appear><span :key="`${g.app_id}-${tick}`" class="clip">{{ g.name || '이름 확인 중' }}</span></Transition>
+          </span></RouterLink>
         </li>
       </ol>
     </section>
