@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { get } from './api'
 import { account, loadAccount, logout } from './account'
 
 const dark = ref(document.documentElement.dataset.theme === 'dark')
@@ -17,6 +18,9 @@ const menu = ref(null)
 const route = useRoute()
 const router = useRouter()
 watch(() => route.fullPath, () => (menuOpen.value = false))
+// 12/22 시험: 메뉴를 열 때마다 최근 고른 게임 (로그인한 채로 '이 게임으로 할게요'를 누른 것)
+const picks = ref(null)
+watch(menuOpen, (open) => { if (open) get('/api/v1/account/picks').then((r) => (picks.value = r.data)).catch(() => (picks.value = [])) })
 const closeOutside = (e) => { if (menuOpen.value && !menu.value?.contains(e.target)) menuOpen.value = false }
 const closeOnEsc = (e) => { if (e.key === 'Escape') menuOpen.value = false }
 onMounted(() => { document.addEventListener('click', closeOutside); document.addEventListener('keydown', closeOnEsc) })
@@ -47,6 +51,11 @@ async function signOut() {
           </button>
           <div v-if="menuOpen" class="pmenu" role="menu">
             <p class="pm-who"><b>{{ user }}</b><small>{{ account.steam_profile ? '스팀 프로필 등록됨' : '스팀 프로필 미등록' }}</small></p>
+            <div class="pm-picks">
+              <small>최근 고른 게임</small>
+              <p v-if="picks && !picks.length" class="pm-none">아직 없어요. 추천에서 "이 게임으로 할게요"를 눌러 보세요.</p>
+              <RouterLink v-for="p in picks || []" :key="p.app_id" role="menuitem" :to="`/games/${p.app_id}`" class="pm-pick">{{ p.name || `게임 ${p.app_id}` }}</RouterLink>
+            </div>
             <RouterLink role="menuitem" to="/account">{{ account.steam_profile ? '스팀 프로필 바꾸기' : '스팀 프로필 등록' }}</RouterLink>
             <RouterLink role="menuitem" to="/party">내 계정으로 추천 받기</RouterLink>
             <button type="button" role="menuitem" @click="signOut">로그아웃</button>

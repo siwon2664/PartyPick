@@ -15,6 +15,8 @@ const platform = ref('all')
 // 처음엔 모두 접어 둔다. 홈에서 게임을 골라 왔을 때만 그 게임을 펼친다 (12/21)
 const open = ref(Number(useRoute().query.game) || null)
 
+// 12/22 시험: 최근 하루 안에 할인을 시작한 게임 (홈과 같은 값)
+const { data: home } = useLive(() => '/api/v1/home')
 const { data, error, load } = useLive(() => `/api/v1/trends?window=${span.value}&platform=${platform.value}&limit=10${span.value === '1h' ? '' : '&step=fine'}`)
 
 // 펼친 그래프: 방송 급상승은 시청자만, 동접 급상승은 동접만, 둘 다 뜨는 중이거나 그 밖은 둘 다
@@ -37,6 +39,11 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
       <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}</button>
     </div>
   </div>
+
+  <p v-if="home?.data.sales.length" class="sale-strip">
+    <b>방금 할인 시작</b>
+    <RouterLink v-for="s in home.data.sales.slice(0, 5)" :key="s.app_id" :to="`/games/${s.app_id}`">{{ s.name || '이름 확인 중' }} <span class="sale-tag">-{{ Math.round(s.discount_pct * 100) }}%</span></RouterLink>
+  </p>
 
   <section>
     <p v-if="data" class="recent">

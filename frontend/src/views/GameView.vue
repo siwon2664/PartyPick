@@ -28,6 +28,14 @@ const pick = (key) => series.value.map((p) => ({ at: p.at, value: p[key] }))
 const pricePoints = computed(() => (d.value?.prices || []).map((p) => ({ at: p.at, value: p.price_krw })))
 
 const pct = (v) => `${Math.round(v * 100)}%`
+// 12/22 시험: 지금 할인 중이면 가장 최근 할인 시작 기록의 끝나는 날로 남은 기간 (D-3, 오늘 끝)
+const saleEnd = computed(() => {
+  const end = g.value?.discount_pct && d.value?.sales?.[0]?.discount_end_at
+  if (!end) return null
+  const days = Math.ceil((new Date(end) - Date.now()) / 86400000)
+  if (days < 0) return null
+  return { text: days === 0 ? '오늘 끝' : `D-${days}`, until: end }
+})
 // 할인 전 가격: 정확한 값이 없어서 할인가와 할인율로 거꾸로 구한다 (100원 단위)
 const initial = computed(() => {
   const x = g.value
@@ -61,6 +69,7 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
         <div class="gv-buy">
           <b class="clip">{{ g.name }}</b>
           <span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
+          <span v-if="saleEnd" class="gv-dday" :title="`할인이 ${date(saleEnd.until)}에 끝나요`">할인 {{ saleEnd.text }} <small>({{ date(saleEnd.until) }}까지)</small></span>
           <span class="gv-price"><s v-if="initial">{{ won(initial) }}</s><b>{{ won(g.price_krw) }}</b></span>
           <a class="search sm" :href="store" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
         </div>

@@ -38,7 +38,8 @@ def events(request):
     except (ValueError, KeyError, TypeError, AssertionError):
         return bad("type은 final_pick 또는 final_pick_cancel, run_id는 UUID, app_id는 숫자예요")
     e = UserEvent.objects.create(session_id=session_id(request), type=kind, run_id=run_id, app_id=app_id,
-                                 created_at=timezone.now().replace(microsecond=0))
+                                 created_at=timezone.now().replace(microsecond=0),
+                                 user=request.user if request.user.is_authenticated else None)
     e.sent = kafka.send(e.message())
     if e.sent:
         e.save(update_fields=["sent"])
