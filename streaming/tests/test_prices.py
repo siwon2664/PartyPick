@@ -39,7 +39,8 @@ class LoaderTest(unittest.TestCase):
                "discount_end_at": None, "price_updated_at": "2026-12-19T15:10:00Z", "sale_started": True}
         up, alert = GL.price_actions(doc)
         self.assertEqual((up["_op_type"], up["_index"], up["_id"]), ("update", "games", "1966720"))
-        self.assertEqual(up["doc"], {"price_krw": 7700, "discount_pct": 0.3, "price_updated_at": "2026-12-19T15:10:00Z"})
+        self.assertEqual(up["doc"], {"price_krw": 7700, "discount_pct": 0.3, "price_updated_at": "2026-12-19T15:10:00Z",
+                                     "initial_krw": 11000, "discount_end_at": None})
         self.assertNotIn("doc_as_upsert", up)                         # games에 없는 게임은 새로 만들지 않음
         self.assertEqual(alert["_id"], "1966720-sale_start-20261220")  # 한국 날짜
         self.assertEqual(alert["_source"]["value"], 0.3)
