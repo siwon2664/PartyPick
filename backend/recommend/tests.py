@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 from django.core.cache import cache
 from django.test import SimpleTestCase
 
@@ -46,6 +47,15 @@ class PartyTest(SimpleTestCase):
         self.assertEqual({g["app_id"] for g in d["backlog"]}, {570, 892970})  # 많이 한 730은 빠진다
         two = post(self.client, {"members": [me, me], "reasons": False}).json()
         self.assertNotIn("backlog", two)
+
+    def test_svd_weight_grows_with_games(self):
+        """해 본 게임이 적으면 SVD를 약하게, 많으면 최대값까지 (reco/methods.py DELTA_PER)"""
+        from reco.methods import DELTA, Recommender
+        rec = Recommender.__new__(Recommender)
+        rec.pop = np.zeros(1)
+        parts = (np.zeros(1), None, None, np.ones(1))
+        score = lambda n: rec.user_score([], np.ones(n), 0, parts=parts)[0]
+        self.assertEqual([score(0), score(5), score(1000)], [0, 1, DELTA])
 
     def test_bad_request(self):
         self.assertEqual(post(self.client, {"members": []}).status_code, 400)
