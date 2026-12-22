@@ -71,8 +71,8 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
         <!-- 가격 줄: 참고한 상점 페이지처럼 이름 · 할인율 · 원래 가격(취소선) · 지금 가격 · 상점 버튼 -->
         <div class="gv-buy">
           <b class="clip">{{ g.name }}</b>
-          <span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
           <span v-if="saleEnd" class="gv-dday" :title="`할인이 ${date(saleEnd.until)}에 끝나요`">할인 {{ saleEnd.text }} <small>({{ date(saleEnd.until) }}까지)</small></span>
+          <span v-if="g.discount_pct" class="gv-off">-{{ pct(g.discount_pct) }}</span>
           <span class="gv-price"><s v-if="initial">{{ won(initial) }}</s><b>{{ won(g.price_krw) }}</b></span>
           <a class="search sm" :href="store" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
         </div>
