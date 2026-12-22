@@ -764,7 +764,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .rs-top a { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 6px; padding: 5px 2px; font-size: 14px; color: var(--accent); text-decoration: none; }
 .rs-top a:hover .clip { text-decoration: underline; text-underline-offset: 3px; }
 .rs-top b { color: var(--ink); text-align: center; font-family: var(--mono); }
-/* 새 순위를 받으면 옛 이름은 위로 나가고 새 이름이 아래에서 올라온다. 줄마다 0.12초씩 늦게 시작해 물결처럼 보인다 */
+/* 10초마다 옛 이름은 위로 나가고 새 이름이 아래에서 올라온다. 줄마다 0.12초씩 늦게 시작해 물결처럼 보인다 */
 .rs-roll { display: grid; grid-template-columns: minmax(0, 1fr); overflow: hidden; }
 .rs-roll > * { grid-area: 1 / 1; }
 .roll-enter-active, .roll-leave-active { transition: transform .45s cubic-bezier(.3, .7, .3, 1), opacity .45s; transition-delay: calc(var(--i) * .12s); }

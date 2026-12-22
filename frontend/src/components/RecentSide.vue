@@ -8,9 +8,10 @@ import MyParties from './MyParties.vue'
 // 12/22 시험: 모든 화면 오른쪽 칸 (나무위키 '최근 변경'처럼). 좁은 화면에서는 CSS로 숨긴다.
 // 위: 지금 뜨는 게임 1~5위 (급상승 1시간). 아래: 최근 일어난 일 (할인 시작·방송 급상승·다른 사람이 고른 게임)
 const { data: top } = useLive(() => '/api/v1/trends?window=1h&limit=5')
-// 1분마다 새 순위를 받으면 1위부터 차례로 이름이 위로 넘어간다 (실시간 검색어처럼). 순위가 그대로여도 넘어간다
+// 10초마다 1위부터 차례로 이름이 위로 넘어간다 (실시간 검색어처럼). 순위 값은 1분마다 새로 받고, 그대로여도 넘어간다
 const tick = ref(0)
-watch(top, () => tick.value++)
+const roll = setInterval(() => document.hidden || tick.value++, 10_000)
+onBeforeUnmount(() => clearInterval(roll))
 const { data: news } = useLive(() => '/api/v1/recent?limit=12')
 
 // '○분 전'은 30초마다 다시 센다
