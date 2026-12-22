@@ -776,11 +776,6 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .rs-txt small { font-size: 12px; color: var(--muted); }
 .rs-feed time { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rs-none { margin: 0; font-size: 13px; color: var(--muted); }
-/* 위 칸 (지금 뜨는 게임)은 급상승 화면의 제목·기간 탭 높이에 맞춰 작게: 아래 '최근 소식'이 순위표와 같은 높이에서 시작한다 */
-.rs-topbox { box-sizing: border-box; height: 131px; padding: 9px 14px; display: flex; flex-direction: column; gap: 0; }
-.rs-topbox .rs-head { padding-bottom: 5px; line-height: 18px; }
-.rs-topbox .rs-top { flex: 1; justify-content: space-evenly; }
-.rs-topbox .rs-top a, .rs-topbox .rs-top li:first-child a { padding: 0 2px; font-size: 13px; line-height: 17px; }
 /* 추천 탭 아래 '추천 받는 순서' 세 단계 (12/22) */
 .how3 { margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .how3 li { list-style: none; display: flex; flex-direction: column; gap: 6px; padding: 16px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--elev); }

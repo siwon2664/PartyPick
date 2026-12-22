@@ -5,7 +5,7 @@ import { useLive } from '../api'
 // 12/22 시험: 모든 화면 오른쪽 칸 (나무위키 '최근 변경'처럼). 좁은 화면에서는 CSS로 숨긴다.
 // 위: 지금 뜨는 게임 1~5위 (급상승 1시간). 아래: 최근 일어난 일 (할인 시작·방송 급상승·다른 사람이 고른 게임)
 const { data: top } = useLive(() => '/api/v1/trends?window=1h&limit=5')
-const { data: news } = useLive(() => '/api/v1/recent?limit=10')
+const { data: news } = useLive(() => '/api/v1/recent?limit=12')
 
 // '○분 전'은 30초마다 다시 센다
 const now = ref(Date.now())
@@ -28,7 +28,7 @@ const ICON = { sale_start: '%', surge: '▲', pick: '★' }
 
 <template>
   <aside class="rside" aria-label="실시간 소식">
-    <section class="rs-box rs-topbox">
+    <section class="rs-box">
       <h3 class="rs-head">지금 뜨는 게임</h3>
       <ol class="rs-top">
         <li v-for="g in top?.data || []" :key="g.app_id">
