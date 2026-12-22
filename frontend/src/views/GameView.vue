@@ -133,7 +133,6 @@ const streamLimit = ref(4)
         <GameImg v-else :src="heroImg(g)" :name="g.name" :id="g.app_id" :lazy="false" />
       </div>
       <div v-if="wantVideo" class="vctl">
-        <span class="vtag"><span class="rec" />{{ playing ? '트레일러 자동 재생 중' : '트레일러 멈춤' }}</span>
         <button class="vb" :aria-pressed="!muted" @click="toggleSound">{{ muted ? '🔇 소리 켜기' : '🔊 소리 끄기' }}</button>
         <button class="vb" :aria-label="playing ? '트레일러 멈추기' : '트레일러 다시 틀기'" @click="toggle">{{ playing ? '❚❚' : '▶' }}</button>
       </div>
@@ -243,7 +242,6 @@ const streamLimit = ref(4)
 
       <section class="gsec">
         <div class="gsh"><h2>가격 · 할인 기록</h2></div>
-        <p class="gnote">12월 19일부터 모은 기록이에요. 그 전 할인은 아직 몰라요.</p>
         <div v-if="!priceChanged && !d.sales.length" class="gsales gflat">
           <p v-if="lowest" class="lo">{{ firstDay }}부터 {{ days }}일 동안 <b>{{ lowest.price_krw ? won(lowest.price_krw) : '무료' }}</b> 그대로예요.</p>
           <p class="sub">{{ g.discount_pct ? `지금 -${pct(g.discount_pct)} 할인 중이에요. 모으기 전에 시작한 할인이라 시작한 날은 몰라요.` : '이 기간에는 할인을 시작하지 않았어요.' }}
@@ -280,8 +278,6 @@ const streamLimit = ref(4)
   linear-gradient(180deg, rgb(var(--bg-rgb) / .94) 4%, rgb(var(--bg-rgb) / .5) 16%, transparent 32%); }
 .gv-in { height: 100%; padding-top: 124px; padding-bottom: 0; }
 .vctl { position: absolute; z-index: 3; right: max(24px, calc((100% - 1200px) / 2)); top: 118px; display: flex; gap: 8px; align-items: center; color: #fff; }
-.vtag { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; height: 38px; padding: 0 14px; border-radius: 30px; background: #0B0A0Ecc; backdrop-filter: blur(6px); }
-.rec { width: 8px; height: 8px; border-radius: 50%; background: var(--red); box-shadow: 0 0 0 4px #FF274740; }
 .vb { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border: 1px solid #ffffff59; border-radius: 30px; background: #0B0A0E66; backdrop-filter: blur(6px); font-size: 14px; font-weight: 500; color: #fff; }
 .vb:hover { background: #0B0A0Ecc; }
 .prog { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 3px; background: #ffffff26; }
@@ -387,7 +383,6 @@ const streamLimit = ref(4)
 @media (max-width: 720px) {
   .tt { font-size: 40px; }
   .vctl { top: auto; bottom: 14px; }
-  .vtag { display: none; }
   .stats { grid-template-columns: minmax(0, 1fr); }
   .buy { width: 100%; }
 }

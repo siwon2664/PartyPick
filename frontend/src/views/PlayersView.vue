@@ -84,23 +84,23 @@ function step(dir) {
   </section>
 
   <div class="in players">
-    <div class="toolbar">
-      <div class="pills boxed" role="group" aria-label="거르기">
-        <button :aria-pressed="!onSale && !multi" @click="onSale = multi = false">전체</button>
-        <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
-        <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
-      </div>
-      <p v-if="data" class="upd">
-        <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
-        <template v-else><span class="live-dot" /><b>{{ clock(data.meta.updated_at) }}</b> 갱신</template> · 게임을 누르면 게임 정보로 가요
-      </p>
-    </div>
 
     <section class="sec">
       <div class="shead">
         <h2>동접 많은 게임 TOP 30</h2>
         <p class="chat-rule">분당 채팅 (Twitch 방송 일부)
           <span v-for="l in CHAT_LEVELS" :key="l.cls" class="chat-item"><i class="lv" :class="l.cls">{{ l.label }}</i>{{ l.range.replace('개 이상', '+').replace('개 미만', ' 미만').replace('개', '') }}</span>
+        </p>
+      </div>
+      <div class="toolbar ptool">
+        <div class="pills boxed" role="group" aria-label="거르기">
+          <button :aria-pressed="!onSale && !multi" @click="onSale = multi = false">전체</button>
+          <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>
+          <button :aria-pressed="multi" @click="multi = !multi">멀티만</button>
+        </div>
+        <p v-if="data" class="upd">
+          <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
+          <template v-else><span class="live-dot" /><b>{{ clock(data.meta.updated_at) }}</b> 갱신</template>
         </p>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
@@ -180,7 +180,7 @@ function step(dir) {
 .ab.L { left: max(340px, calc((100% - 1200px) / 2 + 220px)); }
 .ab.R { right: max(24px, calc((100% - 1200px) / 2)); }
 
-.players .toolbar { margin-top: 30px; }
+.players .ptool { margin: 0 0 22px; }   /* 12/23: 거르기는 아래 순위표에만 걸려서 표 제목 아래로 옮김 */
 .players .sec { padding-top: 56px; }
 .players .shead { align-items: center; margin-bottom: 18px; }
 .top3 { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 16px; margin-bottom: 26px; }
