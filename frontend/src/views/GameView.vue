@@ -14,14 +14,14 @@ const { data, error, load } = useLive(() => `/api/v1/games/${id.value}`)
 const d = computed(() => data.value?.data)
 const g = computed(() => d.value?.game)
 
-const SPANS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
+const SPANS = { '1h': '1시간', '1d': '1일', '7d': '7일' }   // 30일은 뺌 (12/22, 발표까지 모은 기간이 5일 남짓)
 const span = ref('7d')   // 추이 기본은 7일 (12/22, 급상승 탭과 같게)
 const series = computed(() => {
   const s = d.value?.series
   if (!s) return []
-  // 7일·30일은 모은 기록 그대로에 가까운 20분·1시간 평균 (없으면 예전처럼 하루 칸)
+  // 1일은 5분 칸, 7일은 20분 평균 (모은 기록 그대로에 가깝게). 없으면 7일은 예전처럼 하루 칸
   if (span.value === '1h') return s['1h']
-  return s[`${span.value}_fine`] ?? (span.value === '7d' ? s['30d'].slice(-7) : s['30d'])
+  return s[`${span.value}_fine`] ?? (span.value === '7d' ? s['30d'].slice(-7) : [])
 })
 const chatLv = computed(() => chatLevel(d.value?.live?.chat_per_min))
 const pick = (key) => series.value.map((p) => ({ at: p.at, value: p[key] }))

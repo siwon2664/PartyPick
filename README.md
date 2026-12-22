@@ -980,11 +980,11 @@ f1~f3은 수집한 값 ✅, f5·f6은 예시다. f4는 12/15에 전체 사용자
 | `POST /api/v1/events` | 클릭·최종 선택·좋아요·제외 | 결과, 내 추천 | `user_event` + Kafka `user-events` | 즉시 |
 | `GET /api/v1/games` | 게임 검색·필터 (`q, players, platform, lang, max_price_krw, on_sale, sort, page`) | 게임 찾기 | ES `games` | 하루 (가격 1시간) |
 | `POST /api/v1/searches` | 자연어 검색 (Agent) | 게임 찾기 | LLM → ES `games`, `game-stats` | 요청 시 |
-| `GET /api/v1/games/{app_id}` | 게임 상세 + 추이 (`series`의 `1h`·`30d`, 12/22 더함 `7d_fine`·`30d_fine` = 20분·1시간 평균) | 상세 | ES `games`, `game-stats`, `game-stats-ts-*` | 1분 |
+| `GET /api/v1/games/{app_id}` | 게임 상세 + 추이 (`series`의 `1h`·`30d`, 12/22 더함 `1d_fine`·`7d_fine`·`30d_fine` = 5분·20분·1시간 칸) | 상세 | ES `games`, `game-stats`, `game-stats-ts-*` | 1분 |
 | `GET /api/v1/games/live?ids=1,2,3` | 추천 카드에 붙일 할인율·가격·지금 시청자·동접 (최대 30개, 12/22 더함) | 추천 결과 | ES `games`, `game-stats` | 1분 |
 | `GET /api/v1/games/{app_id}/similar` | 이 게임 유저가 유독 많이 한 게임 (통계가 없으면 문서가 비슷한 게임) | 상세 | ES `coplay`, `games` 벡터 | 1회 / 하루 |
 | `GET /api/v1/home` | 홈 묶음 (뜨는 게임, 할인 시작, 많이 고르는 게임) | 홈 | ES `game-stats` (`final_picks_7d` 포함), `alerts` | 1분 |
-| `GET /api/v1/trends` | 트렌드와 전체 랭킹 (`window`는 1h·7d·30d 중 하나, `platform`, `limit`, `sort` trend·viewers·players, `on_sale`, `multi`, 12/22 더함 `step` day·fine) | 트렌드 | ES `game-stats`, `game-stats-ts-*` (1h, 7d·30d `step=fine`) / `game-daily` (7d·30d) | 1분 / 하루 |
+| `GET /api/v1/trends` | 트렌드와 전체 랭킹 (`window`는 1h·1d·7d·30d 중 하나 (1d는 12/22 더함), `platform`, `limit`, `sort` trend·viewers·players, `on_sale`, `multi`, 12/22 더함 `step` day·fine) | 트렌드 | ES `game-stats`, `game-stats-ts-*` (1h, 7d·30d `step=fine`) / `game-daily` (7d·30d) | 1분 / 하루 |
 | `GET /api/v1/trends/genres` | 장르별 지금 접속자 비중 | 트렌드 | ES `game-stats` × `games` | 1분 |
 | `GET /api/v1/live-streams` | 지금 방송 목록 (`app_id`, `platform`) | 트렌드, 상세 | ES `live-streams` | 5분 |
 | `GET /api/v1/comparisons` | 비교 (`app_ids=1,2,3`, `party_id`) | 비교 | `rec_item`, ES `games`·`game-stats` | 1분 |
@@ -1110,7 +1110,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 
 | 항목 | 정한 것 |
 |---|---|
-| 요청 값 | `window` 1h·7d·30d, `platform` all·twitch·chzzk·soop, `limit` 기본 10 · 최대 50, `sort` trend (기본)·viewers·players, `on_sale`·`multi` true·false (기본 false), `step` day (기본)·fine (12/22 더함). 다른 값은 400 `INVALID_TREND_QUERY`. `sort=players`는 `platform=all`일 때만 |
+| 요청 값 | `window` 1h·1d (12/22 더함)·7d·30d, `platform` all·twitch·chzzk·soop, `limit` 기본 10 · 최대 50, `sort` trend (기본)·viewers·players, `on_sale`·`multi` true·false (기본 false), `step` day (기본)·fine (12/22 더함). 다른 값은 400 `INVALID_TREND_QUERY`. `sort=players`는 `platform=all`일 때만 |
 | 순서 (`sort`) | `trend` (급상승, 기본): 상승 점수가 있는 게임만 (아래 "급상승 (12/21)"). `hot` 먼저, 그다음 기준 대비 점수 높은 순. `viewers` (전체 랭킹): 지금 시청자 많은 순 (플랫폼을 고르면 그 플랫폼 시청자). `players` (전체 랭킹): 지금 스팀 동접 많은 순, 방송이 없는 게임도 들어감 (12/21 더함) |
 | 거르기 | `on_sale=true`: `games.discount_pct` > 0 (지금 할인 중). `multi=true`: 온라인 협동·대전, 같은 화면 멀티 중 하나가 있거나 `max_players` 2 이상. 순위 앞 500개 안에서 거른다 (12/21 더함) |
 | `price_krw`, `discount_pct` | `games` 색인의 가장 최근 가격 (원, 0~1). 모르면 `null` (12/21 더함) |
@@ -1130,6 +1130,7 @@ LLM 장애는 오류로 내지 않음 → 검색 순서와 간단한 이유, `re
 **트렌드 API 만든 상태 (12/19 B ✅)**: `backend/trends/` (`views.py`, 규칙은 `service.py`, 시험 `python -X utf8 manage.py test trends` 12개). 실제 Elasticsearch로 불러 응답 16~270ms ✅
 - 붙이는 법 (A의 파일이라 B가 고치지 않음): `config/settings.py`의 `INSTALLED_APPS`에 `'trends'`, `config/urls.py`에 `path('', include('trends.urls'))`. 주소는 위 계약대로 `/api/v1/trends`, `/api/v1/trends/genres`. Elasticsearch 주소는 환경 변수 `ES_URL` (없으면 `http://127.0.0.1:9200`)
 - 7d·30d `series`는 끝난 날은 Spark `game-daily`, 아직 배치가 돌지 않은 날 (오늘)은 `game-stats-ts-*`를 한국 날짜로 평균 낸 값이다. `game-daily`를 하루라도 쓰면 `meta.source`가 `game-daily` (12/20 ✅)
+- `window=1d` (12/22 더함): 최근 하루를 `game-stats-ts-*` 5분 칸으로 준다 (`step`과 상관없이 fine과 같은 모양, `meta.source`는 `game-stats-ts`). 화면의 추이 버튼은 1시간·1일·7일 (30일은 뺌)
 - `step=fine` (12/22 더함): 7d·30d `series`를 `game-stats-ts-*` (5분마다)의 20분·1시간 평균으로 준다. 동접 수집 간격 (51~550위 20분, 551~1000위 1시간)에 맞춘 값이고, 30일이어도 칸이 720개라 그래프 폭보다 많아지지 않는다. `meta.source`는 `game-stats-ts`. 급상승 화면은 이것을 쓰고 기본 기간은 7일 ✅
 - 게임마다 `chat_per_min`, `chat_channels`를 더했다 (12/21, `game-stats` 값 그대로, 없으면 null). 화면은 등급 (조용 10 미만 · 보통 10~49 · 활발 50~199 · 폭주 200 이상)으로 보여 준다
 - 장르 비중 `meta.viewers_total` (12/22 더함): 지금 방송 시청자 합 (스팀 게임에 이어진 방송, stale 뺌). 홈 첫 화면 문장에 씀
@@ -1279,6 +1280,7 @@ SOOP에서 "R.E.P.O." 방송 한 건을 받아 → `stream-viewers` (`platform=s
 | 12/21 | **동접 수집 주기 줄임** (박상범) | 급상승 후보 (동접 300명 이상, 약 1,000개)가 51~1000위에 있어 동접이 1시간~하루에 한 번만 바뀜. 51~550위 1시간 → 20분, 551~1000위는 하루 → 1시간. 하루 호출 약 5만 → 8.4만 (스팀 한도 10만 안) |
 | 12/21 | **아이디·비밀번호 로그인** (박상범, 김시원 확인 전 🔸): 계정에 스팀 프로필을 등록하면 추천 첫 칸에 채움 | Steam OpenID는 스팀 사이트를 거쳐야 해서 시연이 번거로움. 비밀번호는 Django 기본 해시로만 저장 | 2.1 S4 (Steam 로그인)를 대신함. `backend/accounts`, API `/api/v1/account*` 더함. 김시원 서버에서 `python manage.py migrate` 필요 |
 | 12/22 | **트렌드 7일·30일 추이를 모은 기록에 가깝게** (박상범): `step=fine`이면 20분 (7d)·1시간 (30d) 평균, 모으기 전 앞쪽은 자름. 급상승 그래프 기본은 7일 | 하루 한 칸이면 모은 지 4일째라 점이 3~4개뿐이고 하루 안의 변화가 안 보임 | 계약 ④에 `step`만 더함 (기본 `day`는 그대로). 게임 상세 `series`에 `7d_fine`·`30d_fine` 더함 |
+| 12/22 | **추이 기간을 1시간·1일·7일로** (박상범): 화면에서 30일을 빼고 1일 (5분 칸)을 더함. 그래프는 짧게 빈 곳 (4칸 이하, 5분 칸 이상이면 1시간 이하)은 잇고 길게 빈 곳은 끊음 | 수집을 12/19 저녁에 시작해 발표일까지 5일 남짓이라 30일은 7일과 같은 그래프였음. 하루 안의 흐름 (저녁에 몰림)은 1일이 잘 보여 줌 | 계약 ④에 `window=1d`만 더함 (30d는 API에 그대로). 게임 상세 `series.1d_fine` 더함 |
 | 12/22 | **분당 채팅을 등급으로 보여 줌** (박상범): 조용 10 미만 · 보통 10~49 · 활발 50~199 · 폭주 200 이상, 기준을 화면에 적음 | 숫자만으로는 와닿지 않음. 12/22 값이 있는 101개 게임의 중앙값 15, 상위 10% 105, 상위 5% 187 | 화면만 바뀜. 계약 변화 없음 |
 | 12/22 | **고른 기록에 계정을 남김** (박상범): `user_event.user_id` (null 가능) | 계정 메뉴의 "최근 고른 게임" | Kafka `user-events` 메시지는 그대로 (계약 ① 변화 없음). DB 칸만 더함, `migrate` 필요 |
 | 12/22 | **화면 확인용 임시 공개** (박상범): B 컴퓨터의 웹 (127.0.0.1:8080)만 Funnel로 잠깐 열어 다른 컴퓨터에서 프런트 브랜치를 확인 | 김시원이 다른 컴퓨터에서 브랜치 화면을 보려고. ES·Kafka·DB는 계속 tailnet only | "Funnel 안 씀" 규칙의 예외. 확인이 끝나면 `tailscale funnel --https=443 off`로 닫음 🔸 |

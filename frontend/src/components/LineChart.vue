@@ -3,8 +3,9 @@ import { computed, ref } from 'vue'
 import { num } from '../api'
 
 // 선 하나짜리 추이 그래프. 값이 null인 칸(수집 전·멈춤)은 0으로 치지 않는다.
-// 빈칸이 GAP_MAX칸 이하면 앞뒤 값을 그대로 잇고 (1시간 = 4분, 7일 = 80분, 30일 = 4시간),
-// 그보다 길게 비면 끊는다 (12/22). 동접을 1시간마다 모으는 게임은 7일 그래프에서 20분 칸이 두 칸씩 비어서 끊겨 보였다
+// 빈칸이 4칸 이하면 앞뒤 값을 그대로 잇고, 그보다 길게 비면 끊는다 (12/22).
+// 5분 이상 칸 (1일·7일)은 1시간까지는 잇는다: 동접을 1시간마다 모으는 게임이 끊겨 보이지 않게.
+// 1시간 = 4분, 1일 = 1시간, 7일 = 80분까지 잇는다
 const props = defineProps({
   points: { type: Array, required: true },   // [{ at, value }]
   label: { type: String, default: '' },
@@ -15,13 +16,17 @@ const hover = ref(null)
 const max = computed(() => Math.max(1, ...props.points.map((p) => p.value ?? 0)))
 const x = (i) => (i / Math.max(props.points.length - 1, 1)) * 100
 const y = (v) => 100 - (v / max.value) * 100
-const GAP_MAX = 4
+const slotMs = computed(() => (props.points.length > 1 ? Date.parse(props.points[1].at) - Date.parse(props.points[0].at) : 0))
+const gapMax = computed(() => {
+  const slot = slotMs.value
+  return slot >= 5 * 60e3 ? Math.max(4, Math.floor((60 * 60e3) / slot)) : 4
+})
 const runs = computed(() => {
   const out = []
   let last = null   // 앞의 값이 있던 칸
   props.points.forEach((p, i) => {
     if (p.value == null) return
-    if (last == null || i - last - 1 > GAP_MAX) out.push([])
+    if (last == null || i - last - 1 > gapMax.value) out.push([])
     out.at(-1).push([x(i), y(p.value)])
     last = i
   })

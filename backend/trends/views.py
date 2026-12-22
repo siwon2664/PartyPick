@@ -7,6 +7,7 @@ GET /api/v1/trends?window=1h&platform=all&limit=10&sort=trend&on_sale=false&mult
   - on_sale=true는 지금 할인 중 (`games.discount_pct` > 0), multi=true는 멀티 게임만. 순위 앞 500개 안에서 거른다
   - `series`: 1h는 `game-stats-ts-*` (1분 간격 60칸). 7d·30d는 Spark 일 집계 `game-daily` (끝난 날, 12/20부터)이고,
     아직 배치가 돌지 않은 날 (오늘 등)만 `game-stats-ts-*`를 한국 날짜로 평균 낸 값. game-daily를 하루라도 쓰면 meta.source는 `game-daily`
+  - window=1d (12/22 더함): 최근 하루를 `game-stats-ts-*` 5분 칸으로 (step과 상관없이 fine과 같은 모양).
   - step=fine (12/22 더함, 기본 day): 7d·30d `series`를 `game-stats-ts-*` 20분 (7d)·1시간 (30d) 평균으로. `at`은 칸 시작 시각 (+09:00),
     모으기 전 앞쪽 빈 칸은 자른다. 1h에는 영향 없음
 GET /api/v1/trends/genres
@@ -228,9 +229,9 @@ def build_trends(window, platform, limit, sort="trend", on_sale=False, multi=Fal
         end = min(now, last) if last else now
         series = {i: S.fill_minutes(p, end, platform) for i, p in minute_points(ids, end).items()} if ids else {}
         source = "game-stats"
-    elif step == "fine":
+    elif step == "fine" or window == "1d":   # 1d는 하루 칸이 한 개뿐이라 늘 세밀한 추이
         end = min(now, last) if last else now
-        days, minutes = (7 if window == "7d" else 30), S.FINE_MINUTES[window]
+        days, minutes = S.WINDOW_DAYS[window], S.FINE_MINUTES[window]
         pts = fine_points(ids, platform, end, days, minutes) if ids else {}
         series = {i: S.fill_fine(pts.get(i, {}), end, days, minutes) for i in ids}
         source = "game-stats-ts"

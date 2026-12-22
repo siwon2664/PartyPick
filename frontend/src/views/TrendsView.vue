@@ -8,7 +8,7 @@ import PageHead from '../components/PageHead.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
-const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
+const WINDOWS = { '1h': '1시간', '1d': '1일', '7d': '7일' }   // 30일은 뺌 (12/22, 발표까지 모은 기간이 5일 남짓)
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
 const span = ref('7d')   // 그래프 기본은 7일 (12/22). 순위와 배율은 기간과 상관없이 지금 값
 const platform = ref('all')
@@ -41,7 +41,7 @@ const day = (d) => `${+d.slice(5, 7)}월 ${+d.slice(8, 10)}일`
   <section>
     <p v-if="data" class="recent">
       배율은 {{ BASELINE[data.meta.baseline] || '평소' }} 대비예요.
-      <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았고, 그래프는 {{ span === '7d' ? '20분' : '1시간' }} 평균이에요.&nbsp;</template>
+      <template v-if="span !== '1h' && data.meta.coverage_from">{{ day(data.meta.coverage_from) }}부터 모았고, 그래프는 {{ span === '1d' ? '5분마다 모은 값' : '20분 평균' }}이에요.&nbsp;</template>
       <span v-if="data.meta.delayed" class="warn">데이터 지연, 마지막 갱신 {{ clock(data.meta.updated_at) }}</span>
       <template v-else>{{ clock(data.meta.updated_at) }} 갱신</template>
     </p>

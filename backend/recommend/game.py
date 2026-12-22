@@ -46,7 +46,7 @@ def _series(app_id, now):
     daily = T.game_daily_points([app_id], "all", today, DAYS).get(app_id, {})
     out = {"1h": hour, "30d": S.fill_days(S.merge_daily(ts, daily), today, DAYS)}
     # 12/22 더함: 7일·30일을 모은 기록 (5분마다) 그대로에 가깝게 (20분·1시간 평균). 트렌드 API의 step=fine과 같은 계산
-    for window, days in (("7d", 7), ("30d", DAYS)):
+    for window, days in (("1d", 1), ("7d", 7), ("30d", DAYS)):   # 1d_fine (5분 칸)은 12/22 더함
         m = S.FINE_MINUTES[window]
         pts = T.fine_points([app_id], "all", end, days, m).get(app_id, {})
         out[f"{window}_fine"] = S.fill_fine(pts, end, days, m)

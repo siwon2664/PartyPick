@@ -4,7 +4,7 @@ from datetime import date, datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 UTC = timezone.utc
-WINDOWS = {"1h", "7d", "30d"}
+WINDOWS = {"1h", "1d", "7d", "30d"}   # 1d는 12/22 더함 (늘 5분 칸)
 PLATFORMS = ("twitch", "chzzk", "soop")
 PLATFORM_PARAMS = {"all", *PLATFORMS}
 STATUS_ORDER = {"hot": 0, "stream": 1, "calm": 2}
@@ -36,7 +36,7 @@ def parse_query(params):
     platform = params.get("platform", "all")
     raw_limit = params.get("limit", str(DEFAULT_LIMIT))
     if window not in WINDOWS:
-        raise QueryError("window는 1h, 7d, 30d 중 하나예요.")
+        raise QueryError("window는 1h, 1d, 7d, 30d 중 하나예요.")
     if platform not in PLATFORM_PARAMS:
         raise QueryError("platform은 all, twitch, chzzk, soop 중 하나예요.")
     try:
@@ -286,7 +286,8 @@ def fill_days(daily, today, days):
 
 # 12/22 더함: step=fine이면 7d·30d도 하루 칸 대신 모은 기록 (`game-stats-ts-*`, 5분마다)을 이 간격 평균으로 보여 준다.
 # 동접 수집 간격 (51~550위 20분, 551~1000위 1시간)에 맞췄다. 그래프 폭보다 점이 많아지지 않게 더 잘게는 하지 않는다 🔸
-FINE_MINUTES = {"7d": 20, "30d": 60}
+FINE_MINUTES = {"1d": 5, "7d": 20, "30d": 60}   # 1d는 모은 간격 (5분) 그대로
+WINDOW_DAYS = {"1d": 1, "7d": 7, "30d": 30}
 STEPS = {"day", "fine"}
 
 

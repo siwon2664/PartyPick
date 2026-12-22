@@ -26,7 +26,7 @@ class QueryTest(SimpleTestCase):
     def test_defaults_and_bad_values(self):
         self.assertEqual(S.parse_query({}), ("1h", "all", 10))
         self.assertEqual(S.parse_query({"window": "30d", "platform": "soop", "limit": "50"}), ("30d", "soop", 50))
-        for bad in ({"window": "1d"}, {"platform": "youtube"}, {"limit": "0"}, {"limit": "51"}, {"limit": "x"}):
+        for bad in ({"window": "2d"}, {"platform": "youtube"}, {"limit": "0"}, {"limit": "51"}, {"limit": "x"}):
             with self.assertRaises(S.QueryError):
                 S.parse_query(bad)
 
@@ -294,6 +294,14 @@ class ApiTest(SimpleTestCase):
                              {"at": "2026-12-19T21:00:00+09:00", "viewers": 18, "players": 15000}])
         self.assertEqual(body["meta"]["source"], "game-stats-ts")
         self.assertEqual(self.client.get("/api/v1/trends?window=7d&step=x").status_code, 400)
+
+    def test_trends_1d(self):
+        body = self.client.get("/api/v1/trends?window=1d").json()   # step 없이도 5분 칸
+        s = body["data"][0]["series"]
+        self.assertEqual((s[0]["at"], s[-1]["at"], len(s)), ("2026-12-19T20:20:00+09:00", "2026-12-19T21:00:00+09:00", 9))
+        self.assertEqual((s[0]["viewers"], s[1]["viewers"], s[-1]["players"]), (13, None, 15000))
+        self.assertEqual(body["meta"]["window"], "1d")
+        self.assertEqual(body["meta"]["source"], "game-stats-ts")
 
     def test_bad_query(self):
         r = self.client.get("/api/v1/trends?window=2h")
