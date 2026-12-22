@@ -19,20 +19,25 @@ const filters = ref(emptyFilters())
 
 // 12/22 시험: 넣은 스팀 ID와 조건을 이 브라우저에만 기억했다가 다음에 채운다 (서버로 보내지 않음)
 const SAVED = 'partypick.party'
-try {
-  const s = JSON.parse(localStorage.getItem(SAVED) || 'null')
-  if (s?.members?.length) members.value = s.members.slice(0, MAX_MEMBERS)
-  if (s?.filters) filters.value = { ...emptyFilters(), ...s.filters }
-} catch { /* 깨진 값은 무시 */ }
-watch([members, filters], () => localStorage.setItem(SAVED, JSON.stringify({ members: members.value, filters: filters.value })), { deep: true })
+// 오른쪽 칸 높이를 '혼자·조건 없음' 화면으로 잰 다음에 채운다 (아래 onMounted)
+function restore() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SAVED) || 'null')
+    if (s?.members?.length) members.value = s.members.slice(0, MAX_MEMBERS)
+    if (s?.filters) filters.value = { ...emptyFilters(), ...s.filters }
+  } catch { /* 깨진 값은 무시 */ }
+  const mine = account.value?.steam_profile
+  if (mine && !members.value[0]?.trim()) members.value[0] = mine
+  watch([members, filters], () => localStorage.setItem(SAVED, JSON.stringify({ members: members.value, filters: filters.value })), { deep: true })
+}
 function forget() {
   localStorage.removeItem(SAVED)
   members.value = [account.value?.steam_profile || '']
   filters.value = emptyFilters()
 }
 
-// 오른쪽 '혼자 찾기' 칸은 처음 화면 (친구 0명, 조건 접힘)의 왼쪽 높이에 맞춰 둔다.
-// 왼쪽이 늘어나도 따라 늘지 않는다. 두 칸이 위아래로 쌓이는 좁은 화면에서는 높이를 정하지 않는다
+// 오른쪽 '혼자 찾기' 칸은 기본 화면 (혼자, 조건 없음·접힘)의 왼쪽 높이에 맞춰 둔다.
+// 기억해 둔 친구·조건은 잰 뒤에 채우고, 왼쪽이 늘어나도 따라 늘지 않는다. 두 칸이 위아래로 쌓이는 좁은 화면에서는 높이를 정하지 않는다
 const left = ref(null)
 const hudHeight = ref(null)
 const WIDE = '(min-width: 861px)'
@@ -44,7 +49,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(() => { measure(); wide.addEventListener('change', measure) })
+onMounted(async () => { await measure(); restore(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)

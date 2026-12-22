@@ -1,19 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
-  <!-- 파티픽 아이콘 (12/22): 어두운 칸 위 두 사람 (초록·노랑)과 위의 파란 별 (고른 게임). 헤더 로고와 브라우저 탭에 같이 쓴다 -->
-  <path fill="#1B1B1B" d="M1 0h14v1h1v14h-1v1H1v-1H0V1h1z"/>
-  <g fill="#5DB2F0">
-    <rect x="7" y="1" width="2" height="2"/>
-    <rect x="3" y="3" width="10" height="1"/>
-    <rect x="4" y="4" width="8" height="1"/>
-    <rect x="5" y="5" width="6" height="1"/>
-    <rect x="5" y="6" width="2" height="1"/><rect x="9" y="6" width="2" height="1"/>
-  </g>
-  <g fill="#3DBE62">
-    <rect x="2" y="7" width="3" height="3"/>
-    <rect x="1" y="11" width="5" height="4"/>
-  </g>
-  <g fill="#E9A132">
-    <rect x="11" y="7" width="3" height="3"/>
-    <rect x="10" y="11" width="5" height="4"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 파티픽 아이콘 (12/22 게이머 테마): 파란 둥근 칸, 두 사람 (흰색·하늘색)과 위의 노란 별 (고른 게임). 헤더 로고와 브라우저 탭에 같이 쓴다 -->
+  <rect width="32" height="32" rx="8" fill="#1A73C8"/>
+  <circle cx="11" cy="15.5" r="3.6" fill="#BFE3FF"/>
+  <path d="M4.5 27c0-4.2 2.9-7 6.5-7s6.5 2.8 6.5 7z" fill="#BFE3FF"/>
+  <circle cx="21" cy="15.5" r="3.6" fill="#FFFFFF"/>
+  <path d="M14.5 27c0-4.2 2.9-7 6.5-7s6.5 2.8 6.5 7z" fill="#FFFFFF"/>
+  <path d="M16 3.2l1.55 3.15 3.45.5-2.5 2.45.6 3.45L16 11.1l-3.1 1.65.6-3.45L11 6.85l3.45-.5z" fill="#F7C04A"/>
 </svg>
