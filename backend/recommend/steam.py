@@ -42,9 +42,9 @@ def owned_games(steamid: str) -> list[tuple[int, int]]:
     return [(g["appid"], g.get("playtime_forever", 0)) for g in r.get("response", {}).get("games", [])]
 
 
-def nickname(steamid: str) -> str:
-    """스팀에 보이는 이름. 비공개 프로필도 이름은 공개다."""
+def summary(steamid: str) -> dict:
+    """스팀에 보이는 이름과 사진. 비공개 프로필도 둘은 공개다."""
     players = _get("/ISteamUser/GetPlayerSummaries/v2/", steamids=steamid).get("response", {}).get("players", [])
     if not players:
         raise SteamError("스팀 프로필을 찾지 못했어요")
-    return players[0]["personaname"]
+    return {"nickname": players[0]["personaname"], "avatar": players[0].get("avatarmedium")}

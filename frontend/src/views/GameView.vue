@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { CHAT_LEVELS, chatLevel, clock, num, useLive, won } from '../api'
+import { CHAT_LEVELS, chatLevel, clock, maxPlayers, num, useLive, won } from '../api'
 import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
 import StreamList from '../components/StreamList.vue'
@@ -49,7 +49,7 @@ const lowest = computed(() => {
   const ps = (d.value?.prices || []).filter((p) => p.price_krw != null)
   return ps.length ? ps.reduce((a, b) => (b.price_krw < a.price_krw ? b : a)) : null
 })
-const players = (x) => (x.max_players ? `최대 ${x.max_players}명` : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
+const players = (x) => (x.max_players ? maxPlayers(x.max_players) : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
 const modes = (x) => [x.online_coop && '온라인 협동', x.online_pvp && '온라인 PvP', x.local_multi && '로컬 멀티'].filter(Boolean).join(' · ') || '-'
 const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
 </script>
@@ -116,7 +116,8 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
           <h3>가격 · 할인 기록</h3>
           <p class="sub">12월 19일부터 모은 기록이에요. 그 전 할인은 아직 몰라요.</p>
           <div class="charts">
-            <LineChart :points="pricePoints" label="날마다 최저가" />
+            <p v-if="g.is_free" class="sub">무료 게임이라 가격이 바뀌지 않아요.</p>
+            <LineChart v-else :points="pricePoints" label="날마다 최저가" />
             <div>
               <p v-if="lowest" class="gv-line">모은 기간 최저가 <b class="money">{{ won(lowest.price_krw) }}</b> <small class="sub">{{ date(lowest.at) }}</small></p>
               <p v-if="!d.sales.length" class="sub">모은 기간에 할인을 시작한 기록이 없어요.</p>

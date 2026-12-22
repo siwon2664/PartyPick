@@ -1,21 +1,10 @@
 <script setup>
 import { computed } from 'vue'
-import { won } from '../api'
+import { crewNote, filterChips } from '../api'
 
 // 오른쪽 상태 패널: 파티원 칸 막대 + 지금 걸린 조건 칩. 버튼은 slot으로 받는다
 const props = defineProps({ title: String, filters: Object, count: Number, max: Number })
-const split = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
-const chips = computed(() => {
-  const f = props.filters
-  return [
-    f.players && `${f.players}인`,
-    f.max_price != null && f.max_price !== '' && `${won(f.max_price)} 이하`,
-    f.free_only && '무료만',
-    f.korean && '한국어',
-    ...split(f.tags).map((t) => `+${t}`),
-    ...split(f.exclude_tags).map((t) => `−${t}`),
-  ].filter(Boolean)
-})
+const chips = computed(() => filterChips(props.filters))
 </script>
 
 <template>
@@ -27,6 +16,7 @@ const chips = computed(() => {
         <p class="mrow"><span>인원</span><b class="num">{{ count }} / {{ max }}</b></p>
         <span class="meter"><i v-for="n in max" :key="n" :class="{ on: n <= count }" /></span>
       </template>
+      <p v-if="crewNote(filters.players, count)" class="notes" role="status">{{ crewNote(filters.players, count) }}</p>
       <p class="mrow"><span>조건</span><b class="num">{{ chips.length }}</b></p>
       <p class="tags">
         <span v-for="c in chips" :key="c" class="tag">{{ c }}</span>

@@ -812,3 +812,11 @@ input.named { font-weight: 700; }
 @media (min-width: 1760px) { .my-parties.below { display: none; } }
 .share { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13.5px; }
 .party-name input:read-only { opacity: .7; }
+/* 추천 화면 안내 (12/22): 프로필 사진, 못 찾은 ID, 못 담은 조건, 이유 쓰는 중 */
+.avatar { width: 34px; height: 34px; border-radius: 6px; flex: none; }
+.row-error { margin: 0; font-size: 13px; }
+div.notes { padding-left: 10px; }
+.notes p { margin: 0; }
+.notes p + p { margin-top: 6px; }
+.writing { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.writing i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: ldp 1.2s ease-in-out infinite; }

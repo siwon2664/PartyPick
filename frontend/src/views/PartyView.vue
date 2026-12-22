@@ -1,11 +1,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { account, loadAccount } from '../account'
-import { emptyFilters, get, post, recommend, STATUS } from '../api'
+import { crewNote, emptyFilters, get, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
+import { withNames } from '../names'
 import MyParties from '../components/MyParties.vue'
 import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
 
@@ -18,6 +19,7 @@ loadAccount().then(() => {
   if (mine && !members.value[0].trim()) members.value[0] = mine
 })
 const filters = ref(emptyFilters())
+const formKey = ref(0) // 올리면 조건 칸을 새로 그려서 써 둔 문장과 안내를 비운다
 
 // 12/22 시험: 넣은 스팀 ID와 조건을 이 브라우저에만 기억했다가 다음에 채운다 (서버로 보내지 않음)
 const SAVED = 'partypick.party'
@@ -37,6 +39,7 @@ function forget() {
   members.value = [account.value?.steam_profile || '']
   filters.value = emptyFilters()
   partyName.value = ''
+  formKey.value++
 }
 
 // 오른쪽 '혼자 찾기' 칸은 기본 화면 (혼자, 조건 없음·접힘)의 왼쪽 높이에 맞춰 둔다.
@@ -64,13 +67,17 @@ const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
 
 // 넣은 스팀 주소를 닉네임으로 보여 준다. members에는 넣은 그대로 두고, 칸을 누르면 다시 주소가 보여 고칠 수 있다
 const names = ref({}) // 넣은 글 → 닉네임 (못 찾으면 null, 그때는 넣은 글 그대로)
+const avatars = ref({}) // 넣은 글 → 프로필 사진 (저장한 파티의 닉네임만 있으면 없음)
+const problems = ref({}) // 넣은 글 → 못 찾은 이유
 const editing = ref(null)
 const shown = (i) => (editing.value === i ? null : names.value[members.value[i].trim()])
 watch([members, editing], () => members.value.forEach((m, i) => {
   const text = m.trim()
   if (!text || editing.value === i || text in names.value) return
   names.value[text] = null
-  post('/api/recommend/profile/', { profile: text }).then((d) => (names.value[text] = d.nickname)).catch(() => {})
+  post('/api/recommend/profile/', { profile: text })
+    .then((d) => { names.value[text] = d.nickname; avatars.value[text] = d.avatar })
+    .catch((e) => (problems.value[text] = e.message))
 }), { deep: true, immediate: true })
 
 // 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
@@ -114,6 +121,21 @@ async function addLive(r) {
     live.value = by
   } catch { /* 없어도 됨 */ }
 }
+
+// 추천 이유는 결과를 먼저 보여 준 뒤 따로 받는다. 그 사이 다시 추천받으면 늦게 온 이유는 버린다
+const writing = ref(false)
+async function addReasons(r) {
+  writing.value = !!r.reasons_id
+  if (!r.reasons_id) return
+  try {
+    const { reasons } = await post('/api/recommend/reasons/', { id: r.reasons_id })
+    for (const g of r.games) g.reason = reasons[g.app_id] || ''
+  } catch { /* 이유는 덤이라 없어도 된다 */ }
+  delete r.reasons_id
+  if (result.value === r) writing.value = false
+}
+const personOf = (i) => names.value[asked.value?.members[i]] || (i < (result.value?.members.length ?? 0) ? who(i) : null)
+const named = (g) => (g.reason && !solo.value ? { ...g, reason: withNames(g.reason, personOf) } : g)
 
 // 파티 저장: 지금 보이는 결과를 받을 때 쓴 파티원·조건과 함께 둔다 (그 뒤에 입력칸을 고쳐도 섞이지 않게)
 const asked = ref(null) // { members: [넣은 글], filters }
@@ -172,9 +194,14 @@ async function open(p) {
   asked.value = { members: [...members.value], filters: { ...filters.value } }
   ;[result.value, opened.value, error.value, runId.value, chosen.value] = [p.result, p, '', uuid(), null]
   ;[partyName.value, openedId.value, saving.value, saveError.value, share.value] = [p.name, p.id, '', '', !!p.shared]
+  formKey.value++
+  writing.value = false
   addLive(result.value)
+  showResults()
+}
+async function showResults() {
   await nextTick()
-  results.value?.scrollIntoView({ behavior: 'smooth' })
+  results.value?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
 // 목록 (오른쪽 칸이나 맨 아래)에서 누른 파티를 연다. 지우면 보던 추천은 저장 안 한 상태로 돌아간다
@@ -199,6 +226,8 @@ async function submit() {
     ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
     addLive(result.value)
+    addReasons(result.value)
+    showResults()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -222,19 +251,23 @@ async function submit() {
         <RouterLink to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template><template v-else-if="account === null">
         <RouterLink to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></span>
     </div>
-    <div v-for="(_, i) in members" :key="i" class="row">
+    <template v-for="(_, i) in members" :key="i">
+    <div class="row">
+      <img v-if="shown(i) && avatars[members[i].trim()]" class="avatar" :src="avatars[members[i].trim()]" alt="" />
       <input :value="shown(i) ?? members[i]" :class="{ named: shown(i) }" :title="shown(i) ? members[i] : null"
         :aria-label="`${who(i)}: 스팀 ID 또는 프로필 주소`" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`"
         @focus="editing = i" @blur="editing = null" @input="members[i] = $event.target.value" @keydown.enter="$event.target.blur()" />
       <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
     </div>
+    <p v-if="editing !== i && problems[members[i].trim()]" class="error row-error" role="alert">{{ problems[members[i].trim()] }}</p>
+    </template>
     <div class="row add-row">
       <button v-if="members.length < MAX_MEMBERS" class="ghost add" @click="members.push('')">+ 친구 추가</button>
       <button class="ghost add forget" type="button" title="이 브라우저에 기억해 둔 스팀 ID와 조건을 지워요" @click="forget">입력 지우기</button>
     </div>
   </section>
 
-  <FilterForm v-model="filters" />
+  <FilterForm :key="formKey" v-model="filters" />
   </div>
 
   <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
@@ -243,7 +276,7 @@ async function submit() {
         <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
     </template>
     <button class="primary" :disabled="loading" @click="submit">
-      {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 게임 추천 받기' }}
+      {{ loading ? '스팀 기록 읽고 게임 고르는 중…' : '▶ 게임 추천 받기' }}
     </button>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </PartyHud>
@@ -253,7 +286,7 @@ async function submit() {
   <ol v-if="!result && !loading" class="how3" aria-label="추천 받는 순서">
     <li><p class="how3-t"><span class="step">1</span><b>누가 할지 넣어요</b></p><small>내 스팀 ID를 넣고, 친구와 하면 "+ 친구 추가"로 최대 8명까지 더해요. 프로필이 공개여야 기록을 읽을 수 있어요.</small></li>
     <li><p class="how3-t"><span class="step">2</span><b>조건을 넣어요</b></p><small>말로 쓰고 "조건으로 바꾸기"를 누르거나 "세부 조건"에서 직접 골라요. 비워 두면 전체에서 골라요.</small></li>
-    <li><p class="how3-t"><span class="step">3</span><b>추천 받기를 눌러요</b></p><small>누르면 AI가 모두에게 맞는 게임을 골라 이유와 함께 보여 줘요. 처음엔 20초쯤 걸려요.</small></li>
+    <li><p class="how3-t"><span class="step">3</span><b>추천 받기를 눌러요</b></p><small>플레이 기록으로 모두에게 맞는 게임을 고르고, AI가 추천 이유를 써 줘요.</small></li>
   </ol>
 
   <template v-if="result">
@@ -262,7 +295,7 @@ async function submit() {
         <h3>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h3>
         <span v-if="opened" class="hint" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
           <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
-        <button v-else-if="result.games.length" :disabled="saving === 'busy'" @click="save">파티 저장</button>
+        <button v-else-if="result.games.length" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
       </div>
       <label v-if="account && result.members.length > 1 && !opened?.invited" class="check share">
         <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
@@ -270,13 +303,20 @@ async function submit() {
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <ul class="notes">
         <template v-for="(m, i) in result.members" :key="i">
-          <li v-if="STATUS[m.status]">{{ who(i) }} · {{ STATUS[m.status] }}</li>
+          <li v-if="STATUS[m.status]">{{ personOf(i) }} · {{ STATUS[m.status] }}</li>
         </template>
+        <li v-if="crewNote(asked?.filters.players, result.members.length)">{{ crewNote(asked.filters.players, result.members.length) }}</li>
       </ul>
-      <p v-if="!result.games.length" class="sub">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+      <div v-if="!result.games.length" class="sub">
+        <p>조건에 맞는 게임이 없어요. {{ result.blockers?.length ? '이 조건 하나만 빼면 찾을 수 있어요.' : '여러 조건이 겹쳐서 그래요. 조건을 두 개 이상 풀어 보세요.' }}</p>
+        <ul v-if="result.blockers?.length">
+          <li v-for="b in result.blockers" :key="b.condition"><b>{{ b.condition }}</b>{{ b.count ? ` 빼면 ${b.count.toLocaleString()}개` : '' }}</li>
+        </ul>
+      </div>
       <p v-else class="hint" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "파티픽에서 많이 고르는 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요.' }}</p>
+      <p v-if="writing" class="hint writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
       <ol class="cards">
-        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g" :live="live[g.app_id]" :class="{ chosen: chosen === g.app_id }">
+        <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="named(g)" :live="live[g.app_id]" :class="{ chosen: chosen === g.app_id }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
           <template #action>
             <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">

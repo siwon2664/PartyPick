@@ -17,12 +17,23 @@ DELTA = 32.0    # 플레이 기록 SVD (reco/svd.py) 가중치의 최대값. val
 DELTA_PER = 5   # 실제 가중치 = min(DELTA, 해 본 게임 수 / 5). 기록이 적으면 SVD가 오히려 점수를 떨어뜨린다
                 # (valid에서 가장 좋은 값: 5개 2, 20개 4, 80개 8, 160개 이상 16)
 
+COOP = {"협동", "온라인 협동", "로컬 협동", "협동 캠페인"}
+VERSUS = {"PvP", "경쟁", "e스포츠", "배틀 로얄", "MOBA"}
+
+
+def versus_main(tags, is_coop) -> bool:
+    """협동 태그는 있지만 대전이 주된 게임인가 (CS2, Dota 2). 스팀 태그는 많이 붙은 순서라, 대전 태그가 협동·PvE보다
+    앞이고 10위 안이거나, 대전 태그가 있는데 상점에 협동 기능 표시가 없으면 대전 게임으로 본다 (팀 포트리스 2)."""
+    first = lambda names: next((i for i, t in enumerate(tags, 1) if t in names), 99)
+    vs = first(VERSUS)
+    return vs < 99 and (not is_coop or (vs <= 10 and vs < first(COOP | {"PvE"})))
+
 
 class Recommender:
     def __init__(self, data: Path = DATA):
         games = pd.read_parquet(data / "01_games/games.parquet", columns=[
             "app_id", "is_candidate", "review_count", "name", "header_image", "tags_ko",
-            "max_players", "korean", "is_free", "price_krw"])
+            "max_players", "max_online_coop", "max_offline_coop", "is_coop", "korean", "is_free", "price_krw"])
         cand = games[games.is_candidate].reset_index(drop=True)
         self.meta = cand                                 # 응답·필터용 게임 정보 (행 순서 = cand_ids)
         self.cand_ids = cand.app_id.to_numpy()
@@ -107,14 +118,19 @@ class Recommender:
                 tags=(), exclude_tags=()) -> np.ndarray:
         """조건 필터 → 후보마다 True/False.
 
-        인원: 최대 인원을 아는 게임(후보의 18%)만 거른다. 모르는 게임까지 빼면 후보가 너무 줄어든다.
+        인원: 최대 인원을 아는 게임(후보의 18%)만 거른다. 모르는 게임까지 빼면 후보가 너무 줄어든다 (대신 party(later=)로 뒤에 둔다).
+              협동을 원하면 전체 인원 대신 협동 인원으로 본다 (Apex는 60명이지만 한 팀은 3명).
         가격: 무료이거나 가격 ≤ max_price. 가격이 없는 유료 게임(판매 중지)은 뺀다.
         태그: 상점 상위 20개 태그(한국어)에 tags가 모두 있고 exclude_tags는 하나도 없어야 한다.
         """
         m = self.meta
         ok = np.ones(len(m), bool)
+        coop = bool(COOP & set(tags))
         if players:
-            ok &= ~(m.max_players < players).fillna(False).to_numpy()
+            cap = m.max_players
+            if coop:
+                cap = m[["max_online_coop", "max_offline_coop"]].max(axis=1).fillna(cap)
+            ok &= ~(cap < players).fillna(False).to_numpy(bool)
         if korean:
             ok &= m.korean.fillna(False).to_numpy(bool)
         free = m.is_free.fillna(False).to_numpy(bool)
@@ -125,6 +141,9 @@ class Recommender:
         if tags or exclude_tags:
             need, ban = set(tags), set(exclude_tags)
             ok &= np.array([t is not None and need <= set(t) and not ban & set(t) for t in m.tags_ko])
+        if coop and not VERSUS & set(tags):
+            ok &= ~np.array([t is not None and versus_main(t, c) for t, c in
+                             zip(m.tags_ko, m.is_coop.fillna(False))])
         return ok
 
     def _not_owned(self, owned_apps) -> np.ndarray:
@@ -197,8 +216,9 @@ class Recommender:
 
     def party(self, members, alpha=ALPHA, lam=1.0, tau=0.5, k: int = 10, shortlist: int = 200,
               allowed: np.ndarray | None = None, beta=BETA, gamma=GAMMA, delta=DELTA,
-              parts=None) -> np.ndarray:
+              parts=None, later: np.ndarray | None = None) -> np.ndarray:
         """members: [(apps, weights), ...], allowed: 조건 필터 결과 (None이면 전부 허용)
+        later: True인 게임은 점수와 상관없이 나머지 뒤에 둔다 (인원 조건이 있는데 최대 인원을 모르는 게임)
 
         1. 사람마다 후보 전체에서의 순위 백분위 → 평균이 높은 상위 shortlist개만 남긴다 (보유 게임 제외)
         2. 남은 게임 안에서 사람마다 순위를 다시 매긴다 (0 = 이 중 제일 싫음, 1 = 제일 좋음)
@@ -211,12 +231,13 @@ class Recommender:
         owned = set().union(*(a for a, _ in members))
         ok = self._not_owned(owned) if allowed is None else self._not_owned(owned) & allowed
         mean = np.where(ok, R.mean(0), -np.inf)
-        top = np.argsort(-mean, kind="stable")[:shortlist]
+        later = np.zeros(len(mean), bool) if later is None else later
+        top = np.lexsort((-mean, later, ~ok))[:shortlist]         # 조건에 안 맞는 게임은 맨 뒤
         top = top[np.isfinite(mean[top])]               # 조건에 맞는 게임이 shortlist보다 적을 때
 
         r = S[:, top].argsort(1).argsort(1) / max(len(top) - 1, 1)
         s = r.mean(0) - lam * np.maximum(0, tau - r.min(0))
-        return self.cand_ids[top[np.argsort(-s, kind="stable")[:k]]]
+        return self.cand_ids[top[np.lexsort((-s, later[top]))[:k]]]
 
 
 def _unit(x: np.ndarray) -> np.ndarray:

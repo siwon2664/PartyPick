@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { post } from '../api'
+import { filterChips, post } from '../api'
 
 const filters = defineModel({ required: true })
 const query = ref('')
@@ -39,12 +39,20 @@ function cycle(t) {
   f.exclude_tags = exc.join(', ')
 }
 
+// 문장에서 조건으로 못 담은 말 (ignored)과 문장으로 바뀌면서 빠진 전 조건 (removed)
+const note = ref(null)
+function undo() {
+  Object.assign(filters.value, note.value.before)
+  note.value = null
+}
+
 // 자연어 → 조건 칸 채우기. 사용자가 확인하고 고친 뒤 추천을 누르는 흐름
 async function parse() {
   loading.value = true
   error.value = ''
   try {
-    const { filters: f } = await post('/api/recommend/parse/', { query: query.value })
+    const { filters: f, ignored = [] } = await post('/api/recommend/parse/', { query: query.value })
+    const before = { ...filters.value }
     open.value = true // 채운 조건을 바로 보이게
     Object.assign(filters.value, {
       players: f.players ?? null,
@@ -54,6 +62,9 @@ async function parse() {
       tags: (f.tags || []).join(', '),
       exclude_tags: (f.exclude_tags || []).join(', '),
     })
+    const now = filterChips(filters.value)
+    const removed = filterChips(before).filter((c) => !now.includes(c))
+    note.value = ignored.length || removed.length ? { ignored, removed, before } : null
   } catch (e) {
     error.value = e.message
   } finally {
@@ -74,6 +85,11 @@ async function parse() {
       <button :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <div v-if="note" class="notes" role="status">
+      <p v-if="note.ignored.length">반영하지 못했어요: <b>{{ note.ignored.join(', ') }}</b>. 이런 조건은 아직 없어요.</p>
+      <p v-if="note.removed.length">전에 걸린 조건이 빠졌어요: <b>{{ note.removed.join(', ') }}</b>
+        <button type="button" class="ghost" @click="undo">되돌리기</button></p>
+    </div>
   <details class="cond" :open="open" @toggle="open = $event.target.open">
     <summary><b>세부 조건 <small v-if="active" class="tag">{{ active }}개 걸림</small></b><span class="caret" aria-hidden="true">{{ open ? '▴ 접기' : '▾ 열기' }}</span></summary>
     <div class="field-grid">

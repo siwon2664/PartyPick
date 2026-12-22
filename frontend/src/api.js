@@ -58,6 +58,26 @@ export const emptyFilters = () => ({ players: null, korean: false, max_price: nu
 
 const splitTags = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
 
+// 걸린 조건을 칩 글자로 (상태 패널, 조건이 바뀌었을 때 안내)
+export const filterChips = (f) => [
+  f.players && `${f.players}인`,
+  f.max_price != null && f.max_price !== '' && `${won(f.max_price)} 이하`,
+  f.free_only && '무료만',
+  f.korean && '한국어',
+  ...splitTags(f.tags).map((t) => `+${t}`),
+  ...splitTags(f.exclude_tags).map((t) => `−${t}`),
+].filter(Boolean)
+
+// 조건의 인원과 넣은 사람 수가 다를 때 안내
+export function crewNote(players, count) {
+  if (!players || !count || players === count) return ''
+  return players > count ? `조건은 ${players}명인데 ${count}명만 넣었어요. 나머지 ${players - count}명은 취향 없이 추천돼요.`
+    : `조건은 ${players}명인데 ${count}명을 넣었어요. ${count}명이 할 수 있는 게임으로 찾아요.`
+}
+
+// 스팀 정보의 99명, 1000명 이상은 실제 인원이 아니라 '제한 없음' 표시다 (CS2 99)
+export const maxPlayers = (n, unit = '명') => (n === 99 || n >= 1000 ? '여럿이' : `최대 ${n}${unit}`)
+
 // 화면 입력값(빈칸 = '') → API 형식
 export function recommend(members, f) {
   return post('/api/recommend/party/', {
@@ -70,6 +90,7 @@ export function recommend(members, f) {
       tags: splitTags(f.tags),
       exclude_tags: splitTags(f.exclude_tags),
     },
+    reasons: 'later', // 추천을 먼저 받고 이유는 /reasons/에서 따로 받는다
   })
 }
 

@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { maxPlayers } from '../api'
 import GameImg from './GameImg.vue'
 
 // live: 12/22 시험. 지금 방송 값 ({ viewers_now }), 없으면 안 씀
@@ -18,7 +19,7 @@ const price = computed(() => (g.is_free ? '무료' : g.price_krw == null ? '가�
       <h3 class="cname"><RouterLink :to="`/games/${g.app_id}`">{{ g.name }}</RouterLink></h3>
       <p class="key">
         <span><b>{{ price }}</b><span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span></span>
-        <span>{{ g.max_players ? `최대 ${g.max_players}인` : '인원 정보 없음' }}</span>
+        <span>{{ g.max_players ? maxPlayers(g.max_players, '인') : '인원 확인 필요' }}</span>
         <span v-if="g.korean">한국어</span>
       </p>
       <p v-if="g.tags?.length" class="tags"><span v-for="t in g.tags" :key="t" class="tag">{{ t }}</span></p>

@@ -22,6 +22,7 @@ from recommend import game, home, parties, spa, views
 
 urlpatterns = [
     path('api/recommend/party/', views.party),
+    path('api/recommend/reasons/', views.reasons),
     path('api/recommend/parse/', views.parse),
     path('api/recommend/profile/', views.profile),
     path('api/v1/home', home.home),

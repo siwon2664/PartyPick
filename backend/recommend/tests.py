@@ -49,6 +49,36 @@ class PartyTest(SimpleTestCase):
         two = post(self.client, {"members": [me, me], "reasons": False}).json()
         self.assertNotIn("backlog", two)
 
+    def test_coop_and_players(self):
+        """협동 4인: 대전이 주된 게임은 빠지고, 인원을 모르는 게임은 뒤로 간다"""
+        from .views import recommender
+        rec = recommender()
+        ok = dict(zip(rec.cand_ids, rec.allowed(tags=["협동"])))
+        self.assertEqual([a for a in (730, 570, 440, 359550, 714010, 578080, 1172470, 252950) if ok[a]], [])
+        self.assertEqual([a for a in (550, 218620, 1966720, 105600, 553850, 620) if not ok[a]], [])
+        self.assertTrue(dict(zip(rec.cand_ids, rec.allowed(tags=["협동", "PvP"])))[570])      # 대전도 원하면 그대로
+        four = dict(zip(rec.cand_ids, rec.allowed(tags=["협동"], players=4)))
+        self.assertEqual((four[620], four[2246340], four[1966720]), (False, True, True))
+        me = {"owned": [{"app_id": 892970, "playtime_forever": 3000}]}
+        games = lambda f: post(self.client, {"members": [me], "filters": f, "reasons": False, "k": 20}).json()["games"]
+        self.assertTrue(all(g["max_players"] for g in games({"players": 4, "tags": ["협동"]})))
+        narrow = [g["max_players"] is None for g in games({"players": 4, "tags": ["협동", "축구"]})]
+        self.assertTrue(any(narrow) and narrow == sorted(narrow))
+
+    def test_blockers(self):
+        d = post(self.client, {"members": [{"owned": []}], "filters": {"tags": ["협동", "없는태그"]}}).json()
+        self.assertEqual((d["games"], [b["condition"] for b in d["blockers"]]), ([], ["태그 '없는태그' (스팀에 없는 태그)"]))
+        self.assertGreater(d["blockers"][0]["count"], 100)
+
+    def test_reasons_later(self):
+        ask = lambda i: self.client.post("/api/recommend/reasons/", json.dumps({"id": i}), content_type="application/json")
+        with patch("recommend.views.reranker") as r:
+            r.return_value.rerank.side_effect = lambda inputs, ids, **kw: [(a, "이유") for a in ids]
+            d = post(self.client, {"members": [{"owned": [{"app_id": 730, "playtime_forever": 600}]}], "reasons": "later"}).json()
+            r.assert_not_called()
+            self.assertEqual(ask(d["reasons_id"]).json()["reasons"], {str(g["app_id"]): "이유" for g in d["games"]})
+            self.assertEqual([ask(d["reasons_id"]).status_code, ask(3).status_code], [404, 400])      # 한 번만
+
     def test_svd_weight_grows_with_games(self):
         """해 본 게임이 적으면 SVD를 약하게, 많으면 최대값까지 (reco/methods.py DELTA_PER)"""
         from reco.methods import DELTA, Recommender
@@ -90,6 +120,11 @@ class ParseTest(SimpleTestCase):
         f = self.ask({"players": -3, "korean": "yes", "max_price": "싸게", "tags": "협동"}).json()["filters"]
         self.assertEqual(f, {"players": None, "korean": False, "max_price": None, "free_only": False,
                              "tags": [], "exclude_tags": []})
+
+    def test_ignored(self):
+        r = self.ask({"tags": ["축구"], "ignored": ["두 시간 안에 끝나는", 3, " "]}).json()
+        self.assertEqual((r["filters"]["tags"], r["ignored"]), (["축구"], ["두 시간 안에 끝나는"]))
+        self.assertEqual(self.ask({"ignored": "x"}).json()["ignored"], [])
 
     def test_bad_query(self):
         self.assertEqual(self.ask({}, query="").status_code, 400)
@@ -161,11 +196,11 @@ class LimitTest(TestCase):      # 세션을 DB에도 쓴다
             self.assertEqual(post(self.client_class(), body).status_code, 429)
         self.assertEqual(post(self.client_class(), body).status_code, 200)
 
-    @patch("recommend.steam.nickname", return_value="시원<b>")
+    @patch("recommend.steam.summary", return_value={"nickname": "시원<b>", "avatar": None})
     @patch("recommend.steam.resolve", side_effect=lambda t: "1" if t == "ok" else (_ for _ in ()).throw(steam.SteamError("스팀 프로필을 찾지 못했어요")))
     def test_nickname(self, resolve, nickname):
         ask = lambda b: self.client.post("/api/recommend/profile/", json.dumps(b), content_type="application/json")
-        self.assertEqual([ask({"profile": " ok "}).json(), ask({"profile": "ok"}).json()], [{"nickname": "시원<b>"}] * 2)
+        self.assertEqual([ask({"profile": " ok "}).json(), ask({"profile": "ok"}).json()], [{"nickname": "시원<b>", "avatar": None}] * 2)
         self.assertEqual(nickname.call_count, 1)                         # 두 번째는 캐시
         self.assertEqual([ask({"profile": "no"}).status_code, ask({"profile": ""}).status_code, ask({"profile": 3}).status_code], [404, 400, 400])
         with patch("recommend.limits.PROFILES_TOTAL", 0):
