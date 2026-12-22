@@ -274,21 +274,14 @@ const streamLimit = ref(4)
 <style>
 .gv-hero { height: 700px; }
 .gv-hero .phero-bg video { background: #000; }
-/* 12/23: 트레일러 칸은 밝은 테마에서도 어둡게 (흰 막이 영상을 가렸음). 위 메뉴 바도 이 화면에서는 어둡게 맞춘다 */
-:root { --page-rgb: var(--bg-rgb); }   /* 바깥 페이지 바탕색 (아래 끝을 페이지와 이어 주려고) */
-.gv-hero, body:has(.gv-hero) .gh {
-  --bg: #0B0A0E; --bg-rgb: 11 10 14; --panel: #17151C; --panel2: #24212B; --line: #2A2732; --line2: #3A3644;
-  --ink: #FFFFFF; --soft: #DDD8E6; --muted: #A7A1B4; --faint: #6F6A7B;
-  --violet3: #B57BFF; --violet-ink: #C79BFF; --gold: #FFC94D; --green: #2EE59D; --green-ink: #7CF0BE; --sky: #4FB3FF;
-  --glass: #17151Ccc; --chip: #FFFFFF1f; color-scheme: dark; color: var(--ink);
-}
+/* 12/23: 막을 옅고 좁게 (왼쪽 절반이 막에 가려 영상이 안 보였음). 색은 테마를 따른다 */
 .gv-hero::after { background:
-  linear-gradient(0deg, rgb(var(--page-rgb)) 0, rgb(var(--page-rgb) / 0) 12%),
   linear-gradient(90deg, rgb(var(--bg-rgb) / .9) 16%, rgb(var(--bg-rgb) / .6) 36%, rgb(var(--bg-rgb) / .2) 56%, transparent 68%),
   linear-gradient(0deg, rgb(var(--bg-rgb)) 4%, transparent 40%),
   linear-gradient(180deg, rgb(var(--bg-rgb) / .85) 2%, rgb(var(--bg-rgb) / .35) 14%, transparent 28%); }
-.gv-hero .ht { text-shadow: 0 1px 14px rgb(0 0 0 / .6); }
+.gv-hero .ht { text-shadow: 0 0 14px rgb(var(--bg-rgb) / .9); }   /* 바탕색 번짐: 영상이 밝아도 글자가 읽히게 */
 .gv-hero .ht .btn, .gv-hero .ht .vb, .gv-hero .facts span, .gv-hero .tbadge { text-shadow: none; }
+.gv-hero .btn.white { box-shadow: 0 2px 12px rgb(0 0 0 / .18); }   /* 밝은 테마에서 흰 바탕에 묻히지 않게 */
 .gv-in { height: 100%; padding-top: 124px; padding-bottom: 0; }
 .vb { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 1px solid #ffffff59; border-radius: 50%; background: #0B0A0E66; backdrop-filter: blur(6px); font-size: 17px; font-weight: 500; color: #fff; }
 .vb:hover { background: #0B0A0Ecc; }
