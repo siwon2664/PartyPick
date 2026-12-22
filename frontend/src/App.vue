@@ -35,7 +35,7 @@ async function signOut() {
 <template>
   <header class="topbar">
     <div class="topbar-in">
-      <RouterLink to="/" class="brand"><i class="mark" />파티픽</RouterLink>
+      <RouterLink to="/" class="brand"><img class="mark" src="/favicon.svg" alt="" />파티픽</RouterLink>
       <nav class="gnav" aria-label="메뉴">
         <RouterLink to="/">홈</RouterLink>
         <RouterLink to="/party">추천</RouterLink>

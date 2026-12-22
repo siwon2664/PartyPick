@@ -285,8 +285,7 @@ body { padding: 0; }
 .topbar { display: block; background: #1B1B1B; color: #F3E8C8; border-bottom: 4px solid var(--shadow); position: sticky; top: 0; z-index: 10; }
 .topbar-in { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--pixel); font-size: 20px; color: #F3E8C8; text-decoration: none; }
-.mark { width: 20px; height: 20px; flex: none; border: 2px solid #F3E8C8;
-  background: linear-gradient(90deg, #3DBE62 50%, #E9A132 0) top / 100% 50% no-repeat, linear-gradient(90deg, #5DB2F0 50%, #3DBE62 0) bottom / 100% 50% no-repeat; }
+.mark { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }   /* public/favicon.svg와 같은 그림 */
 .topbar .gnav { flex: 1; border: 0; margin: 0; justify-content: center; gap: 4px; }
 .topbar .gnav a { color: #CDBB8A; font-size: 13px; padding: 6px 10px; }
 .topbar .gnav a:hover { color: #FFFFFF; }
@@ -656,11 +655,6 @@ button.profile { cursor: pointer; font: inherit; }
 .gv-dday small { color: var(--muted); font-size: 11px; }
 .add-row { justify-content: space-between; align-items: center; }
 .add-row .forget { color: var(--muted); font-size: 12px; }
-.tabs .tab-n { margin-left: 6px; font-size: 11px; opacity: .75; }
-.sale-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; padding: 8px 12px; border: 2px solid var(--edge); background: var(--panel); font-size: 13px; }
-.sale-strip a { color: var(--ink); text-decoration: none; white-space: nowrap; }
-.sale-strip a:hover { text-decoration: underline; }
-.sale-strip .sale-tag { margin-left: 4px; }
 .pmenu .pm-picks { padding: 8px 12px; border-bottom: 2px dashed var(--line); display: flex; flex-direction: column; gap: 2px; }
 .pmenu .pm-picks > small { color: var(--muted); font-size: 11px; }
 .pmenu .pm-picks .pm-pick { padding: 4px 0; font-size: 13px; }
