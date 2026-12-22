@@ -66,7 +66,7 @@ const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
         </div>
 
         <section class="win">
-          <div class="win-bar"><span>지금 // 실시간</span></div>
+          <div class="win-bar"><span>지금</span></div>
           <div class="win-body">
             <p v-if="!d.live" class="sub">이 게임은 실시간 값을 모으지 않아요.</p>
             <template v-else>

@@ -21,7 +21,6 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
 <template>
   <section class="hero2">
     <div class="hero-text">
-      <p class="lg"><span class="lg-ai">AI 추천</span></p>
       <h1>오늘 같이 할<br /><span>게임</span>을<br />한 번에.</h1>
       <p class="hero-sub">혼자 또는 친구 2~8명, 오늘 뭐 하지? 스팀 플레이 기록으로 취향을 읽고, 모두에게 맞는 게임을 골라 드려요.</p>
       <p v-if="totals?.meta.players_total" class="live-total">지금 스팀에서 <b class="num">{{ num(totals.meta.players_total) }}</b>명이 게임 중,
@@ -32,7 +31,7 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     </div>
 
     <div class="win">
-      <div class="win-bar"><span>지금 1위 // 실시간</span></div>
+      <div class="win-bar"><span>지금 1위</span></div>
       <div class="win-body">
         <p v-if="!data" class="sub">{{ error || '불러오는 중…' }}</p>
         <p v-else-if="!top" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
