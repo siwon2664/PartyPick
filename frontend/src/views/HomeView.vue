@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
@@ -12,7 +12,17 @@ const { data: totals } = useLive(() => '/api/v1/trends/genres')
 // 순위 줄 포스터: 세로 이미지(library_600x900) → 없으면 가로 대표 이미지 → 없으면 대체 표지
 const poster = (g) => [`https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.app_id}/library_600x900.jpg`, g.header_image]
 const row = ref(null)
-const slide = (dir) => row.value?.scrollBy({ left: dir * row.value.clientWidth * 0.8, behavior: 'smooth' })
+// 화살표는 한 화면 (5칸 + 간격)씩 넘긴다. 처음·끝에서는 그쪽 화살표를 숨긴다
+const slide = (dir) => row.value?.scrollBy({ left: dir * (row.value.clientWidth + 16), behavior: 'smooth' })
+const atStart = ref(true)
+const atEnd = ref(true)
+const edges = () => {
+  const r = row.value
+  if (!r) return
+  atStart.value = r.scrollLeft < 8
+  atEnd.value = r.scrollLeft + r.clientWidth > r.scrollWidth - 8
+}
+watch(() => data.value?.data.trending.length, () => nextTick(edges))
 const top = computed(() => data.value?.data.trending[0])
 // 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
 const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ?? top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
@@ -63,8 +73,8 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
     <section class="top10">
       <p v-if="!data.data.trending.length" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
       <div class="t10-wrap">
-        <button class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
-        <ol ref="row" class="t10">
+        <button v-show="!atStart" class="t10-arrow prev" aria-label="이전 게임들" @click="slide(-1)">‹</button>
+        <ol ref="row" class="t10" @scroll.passive="edges">
           <li v-for="(g, i) in data.data.trending" :key="g.app_id">
             <RouterLink class="t10-item" :to="`/games/${g.app_id}`" :aria-label="`${g.rank ?? i + 1}위 ${g.name || ''}`">
               <span class="t10-no" aria-hidden="true">{{ g.rank ?? i + 1 }}</span>
@@ -79,8 +89,11 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
               <small v-if="trendLine(g.trend)">{{ trendLine(g.trend) }}</small>
             </div>
           </li>
+          <li v-if="data.data.trending.length > 5" class="t10-more-li">
+            <RouterLink class="t10-more" to="/trends"><b>급상승</b><span>전체 보기 →</span></RouterLink>
+          </li>
         </ol>
-        <button class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>
+        <button v-show="!atEnd" class="t10-arrow next" aria-label="다음 게임들" @click="slide(1)">›</button>
       </div>
     </section>
 

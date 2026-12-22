@@ -35,9 +35,9 @@ def _picks(size=5):
 
 
 def build():
-    # 12/22: 최대 10개 (홈이 한 화면 5개씩 두 번). 평소 수준(calm)을 빼고도 10개가 남게 15개를 받는다
+    # 12/22: 최대 9개 (홈이 한 화면 5개씩, 둘째 화면은 4개 + '급상승 전체 보기'). 평소 수준(calm)을 빼고도 남게 15개를 받는다
     t = T.cached(("trends", "1h", "all", 15), lambda: T.build_trends("1h", "all", 15))
-    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream", "players")][:10]   # 평소 수준(calm)은 뜨는 게임이 아님
+    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream", "players")][:9]   # 평소 수준(calm)은 뜨는 게임이 아님
     sales, picks = _sales(T.now_utc()), _picks()
     ids = sorted({g["app_id"] for g in trending + sales + picks})
     info = {}
