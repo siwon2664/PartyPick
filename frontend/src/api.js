@@ -19,6 +19,8 @@ export const post = (url, body) => request(url, {
   body: JSON.stringify(body ?? {}),
 })
 
+export const del = (url) => request(url, { method: 'DELETE', headers: { 'X-CSRFToken': csrf() } })
+
 // 주소별 마지막 응답. 화면에 다시 들어오면 이걸 먼저 보여 주고 뒤에서 새로 받는다 (메뉴를 옮겨도 깜빡이지 않게)
 const last = new Map()
 

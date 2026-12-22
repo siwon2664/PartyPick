@@ -1,9 +1,11 @@
 <script setup>
+import { computed } from 'vue'
 import GameImg from './GameImg.vue'
 
 // live: 12/22 시험. 지금 방송 값 ({ viewers_now }), 없으면 안 씀
 const { game: g, live } = defineProps({ game: { type: Object, required: true }, live: Object })
-const price = g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음' : `${g.price_krw.toLocaleString()}원`
+// 저장한 추천을 열면 카드를 그린 뒤에 새 가격이 온다
+const price = computed(() => (g.is_free ? '무료' : g.price_krw == null ? '가격 정보 없음' : `${g.price_krw.toLocaleString()}원`))
 </script>
 
 <template>

@@ -786,3 +786,16 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 @media (max-width: 760px) { .how3 { grid-template-columns: minmax(0, 1fr); } }
 /* 추천 입력칸: 주소 대신 닉네임을 보여 줄 때 */
 input.named { font-weight: 700; }
+
+/* 추천 탭: 파티 저장과 '내 파티' 목록 */
+.results { scroll-margin-top: 80px; }
+.save-party { display: flex; gap: 8px; flex: 0 1 360px; }
+.save-party input { flex: 1; min-width: 0; }
+.parties { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.parties li { display: flex; align-items: center; min-width: 0; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r); }
+.parties li.on { border-color: var(--accent); }
+.party, .party:hover, .party:active:not(:disabled) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px; text-align: left;
+  background: none; border: 0; box-shadow: none; transform: none; color: var(--ink); }
+.party:hover b { color: var(--accent); }
+.party small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
+.parties .ghost { padding: 10px 12px; flex: none; }

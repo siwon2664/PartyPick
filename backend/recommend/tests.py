@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase
 
@@ -179,6 +180,44 @@ class LimitTest(TestCase):      # 세션을 DB에도 쓴다
             d = post(self.client, {"members": [{"owned": [{"app_id": 730, "playtime_forever": 600}]}]})
         self.assertEqual(d.status_code, 200)
         r.assert_not_called()
+
+
+class SavedPartyTest(TestCase):
+    URL = "/api/v1/saved-parties"
+    PARTY = {"name": " 금요일 ", "members": [{"profile": "https://steamcommunity.com/id/a", "nickname": "에이"}, {"profile": "b", "nickname": None}],
+             "filters": {"tags": "협동"}, "result": {"members": [], "games": [{"app_id": 730, "reason": "이유"}]}, "at": "2026-12-22T10:00:00Z"}
+
+    def save(self, client, **change):
+        return client.post(self.URL, json.dumps({**self.PARTY, **change}), content_type="application/json")
+
+    def test_only_mine(self):
+        self.assertEqual((self.client.get(self.URL).status_code, self.save(self.client).status_code,
+                          self.client.delete(self.URL + "/1").status_code), (401, 401, 401))
+        a, b = self.client_class(), self.client_class()
+        for c, n in ((a, "a1"), (b, "b1")):
+            c.force_login(get_user_model().objects.create_user(n))
+        r = self.save(a)
+        self.assertEqual(r.status_code, 201)
+        self.save(a, name="둘째")
+        got = a.get(self.URL).json()["data"]
+        self.assertEqual([p["name"] for p in got], ["둘째", "금요일"])
+        self.assertEqual({k: got[1][k] for k in ("members", "filters", "result", "at")}, {k: self.PARTY[k] for k in ("members", "filters", "result", "at")})
+        one = f"{self.URL}/{got[1]['id']}"
+        self.assertEqual(b.get(self.URL).json()["data"], [])                 # 남의 파티는 안 보이고 못 지운다
+        self.assertEqual((b.delete(one).status_code, a.delete(one).status_code, a.delete(one).status_code), (404, 200, 404))
+
+    def test_limits(self):
+        self.client.force_login(get_user_model().objects.create_user("a1"))
+        for bad in ({"name": ""}, {"name": "가" * 41}, {"members": []}, {"members": [{"profile": "a"}] * 9}, {"members": ["a"]},
+                    {"filters": None}, {"result": {}}, {"result": {"members": [], "games": ["x" * 100_000]}}):
+            self.assertEqual(self.save(self.client, **bad).status_code, 400, str(bad)[:60])
+        self.assertEqual(self.client.post(self.URL, "[]", content_type="application/json").status_code, 400)
+        self.assertEqual([self.save(self.client).status_code for _ in range(21)], [201] * 20 + [409])
+
+    def test_csrf(self):
+        c = self.client_class(enforce_csrf_checks=True)
+        c.force_login(get_user_model().objects.create_user("a1"))
+        self.assertEqual((self.save(c).status_code, c.delete(self.URL + "/1").status_code), (403, 403))
 
 
 class SpaTest(SimpleTestCase):

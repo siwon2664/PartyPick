@@ -1,0 +1,73 @@
+"""저장한 파티 (회원용). 파티원·조건·추천 결과를 통째로 두고 다시 보여 준다. 다시 볼 때 추천이나 LLM을 부르지 않는다.
+
+GET    /api/v1/saved-parties       → {"data": [{"id", "name", "members", "filters", "result", "at"}]} 최근에 저장한 순
+POST   /api/v1/saved-parties       {"name", "members": [{"profile", "nickname"}], "filters", "result", "at"} → {"data": 저장한 것}
+DELETE /api/v1/saved-parties/<id>
+로그인해야 하고 자기 것만 보인다. POST·DELETE는 X-CSRFToken 헤더가 필요하다.
+"""
+import json
+
+from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
+
+from .models import SavedParty
+
+MAX_PARTIES = 20
+MAX_BYTES = 100_000     # 게임 10개와 이유면 10KB 안팎
+
+
+def error(code, message, status):
+    return JsonResponse({"error": {"code": code, "message": message}}, status=status)
+
+
+def reply(data, status=200):
+    return JsonResponse({"data": data}, status=status, json_dumps_params={"ensure_ascii": False})
+
+
+def _out(p):
+    return {**p.data, "id": p.id, "name": p.name}
+
+
+def _clean(raw):
+    """화면이 준 값에서 아는 항목만 남긴다. 모양이 다르면 ValueError."""
+    if len(raw) > MAX_BYTES:
+        raise ValueError
+    b = json.loads(raw)
+    if not isinstance(b, dict):
+        raise ValueError
+    text = lambda v, n: isinstance(v, str) and 1 <= len(v.strip()) <= n
+    members, result = b.get("members"), b.get("result")
+    ok = (text(b.get("name"), 40) and text(b.get("at"), 40) and isinstance(b.get("filters"), dict)
+          and isinstance(members, list) and 1 <= len(members) <= 8
+          and all(isinstance(m, dict) and text(m.get("profile"), 200)
+                  and (m.get("nickname") is None or text(m["nickname"], 100)) for m in members)
+          and isinstance(result, dict) and isinstance(result.get("games"), list) and isinstance(result.get("members"), list))
+    if not ok:
+        raise ValueError
+    return b["name"].strip(), {
+        "members": [{"profile": m["profile"].strip(), "nickname": m.get("nickname")} for m in members],
+        "filters": b["filters"], "result": result, "at": b["at"]}
+
+
+@require_http_methods(["GET", "POST"])
+def saved_parties(request):
+    if not request.user.is_authenticated:
+        return error("LOGIN_REQUIRED", "로그인이 필요해요", 401)
+    mine = SavedParty.objects.filter(user=request.user)
+    if request.method == "GET":
+        return reply([_out(p) for p in mine.order_by("-id")])
+    try:
+        name, data = _clean(request.body)
+    except ValueError:
+        return error("INVALID_PARTY", "저장할 파티 형식이 맞지 않아요", 400)
+    if mine.count() >= MAX_PARTIES:
+        return error("TOO_MANY_PARTIES", f"파티는 {MAX_PARTIES}개까지 저장할 수 있어요. 안 쓰는 파티를 지워 주세요", 409)
+    return reply(_out(SavedParty.objects.create(user=request.user, name=name, data=data)), 201)
+
+
+@require_http_methods(["DELETE"])
+def saved_party(request, party_id):
+    if not request.user.is_authenticated:
+        return error("LOGIN_REQUIRED", "로그인이 필요해요", 401)
+    n, _ = SavedParty.objects.filter(user=request.user, id=party_id).delete()
+    return reply(None) if n else error("NOT_FOUND", "저장한 파티가 없어요", 404)
