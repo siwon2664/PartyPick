@@ -48,8 +48,9 @@ const edges = () => {
   atStart.value = r.scrollLeft < 8
   atEnd.value = r.scrollLeft + r.clientWidth > r.scrollWidth - 8
 }
-const slide = (dir) => strip.value?.scrollBy({ left: dir * (strip.value.clientWidth - 240), behavior: still ? 'auto' : 'smooth' })
-watch([strip, () => row.value?.data.length], edges, { flush: 'post' })
+const slide = (dir) => strip.value?.scrollBy({ left: dir * (strip.value.clientWidth + 22), behavior: still ? 'auto' : 'smooth' })   // 한 화면 (5칸 + 틈)씩
+watch([strip, () => row.value?.data.length], edges, { immediate: true, flush: 'post' })
+watch([view, platform, onSale, multi], () => strip.value?.scrollTo({ left: 0 }))   // 보기를 바꾸면 처음부터
 let ro
 onMounted(() => { ro = new ResizeObserver(edges); watch(strip, (r, old) => { old && ro.unobserve(old); r && ro.observe(r) }, { immediate: true }) })
 onBeforeUnmount(() => ro?.disconnect())
@@ -104,8 +105,8 @@ const picks = computed(() => data.value?.data.picks || [])
       <span v-if="row && view === 'trend'" class="upd pills-note">{{ BASELINE[row.meta.baseline] || '평소' }} 대비 · {{ clock(row.meta.updated_at) }} 갱신</span>
     </div>
   </section>
-  <div class="strip-wrap">
-    <p v-if="row && !row.data.length" class="in sub">{{ view === 'trend' ? '지금 눈에 띄게 오르는 게임이 없어요.' : '보여 줄 게임이 없어요.' }}</p>
+  <div class="strip-wrap in">
+    <p v-if="row && !row.data.length" class="sub">{{ view === 'trend' ? '지금 눈에 띄게 오르는 게임이 없어요.' : '보여 줄 게임이 없어요.' }}</p>
     <ol ref="strip" class="posters" @scroll.passive="edges">
       <li v-for="g in row?.data || []" :key="g.app_id">
         <RouterLink :to="`/games/${g.app_id}`" class="poster">
@@ -162,15 +163,16 @@ const picks = computed(() => data.value?.data.picks || [])
     </ul>
   </section>
 
-  <section v-if="picks.length" class="band">
+  <section v-if="data" class="band">
     <div class="in">
       <h2>이번 주 파티픽에서<br />가장 많이 고른 게임</h2>
-      <div class="pk">
+      <p v-if="!picks.length" class="pk-none">이번 주에는 아직 고른 게임이 없어요. 첫 번째로 골라 보세요!</p>
+      <div v-else class="pk" :class="{ solo: picks.length === 1 }">
         <RouterLink class="frame" :to="`/games/${picks[0].app_id}`">
           <GameImg :src="heroImg(picks[0])" :name="picks[0].name" :id="picks[0].app_id" />
           <span class="cap"><b>{{ picks[0].name || '이름 확인 중' }}</b><small>최근 7일 {{ num(picks[0].final_picks_7d) }}번 선택</small></span>
         </RouterLink>
-        <ol>
+        <ol v-if="picks.length > 1">
           <li v-for="(g, i) in picks.slice(1, 5)" :key="g.app_id">
             <RouterLink :to="`/games/${g.app_id}`">
               <em>{{ i + 2 }}</em>
@@ -206,12 +208,12 @@ const picks = computed(() => data.value?.data.picks || [])
 .pills-note { margin-left: auto; }
 
 .strip-wrap { position: relative; }
-.posters { display: flex; gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-  padding: 6px max(24px, calc((100% - 1200px) / 2)) 10px; scroll-padding-left: max(24px, calc((100% - 1200px) / 2)); }
+.strip-wrap { container-type: inline-size; }
+.posters { display: flex; gap: 22px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding: 6px 0 10px; }
 .posters::-webkit-scrollbar { display: none; }
-.posters li { flex: 0 0 214px; scroll-snap-align: start; min-width: 0; }
+.posters li { flex: 0 0 calc((100% - 88px) / 5); scroll-snap-align: start; min-width: 0; }   /* 탭 폭에 5칸 */
 .poster { display: flex; flex-direction: column; }
-.pimg { display: block; position: relative; width: 214px; height: 300px; border-radius: 18px; overflow: hidden; margin-bottom: 16px; background: var(--panel2); }
+.pimg { display: block; position: relative; width: 100%; aspect-ratio: 214 / 300; border-radius: 18px; overflow: hidden; margin-bottom: 16px; background: var(--panel2); }
 .pimg img, .pimg .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
 .poff { position: absolute; right: 10px; top: 10px; background: var(--red); color: #fff; font-weight: 500; font-size: 14px; padding: 2px 9px; border-radius: 6px; text-decoration: none; }
 .poster b { display: block; font-size: 17px; font-weight: 500; }
@@ -220,9 +222,10 @@ const picks = computed(() => data.value?.data.picks || [])
 .pmeta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); margin-top: 5px; }
 .pmeta > span { display: inline-flex; gap: 5px; align-items: center; }
 .pmeta .gold { font-weight: 500; }
-.strip-arr { position: absolute; right: 34px; top: 127px; width: 48px; height: 48px; border-radius: 50%; border: 0; background: #fff; color: #1D1B21;
+.strip-arr { position: absolute; z-index: 2; right: -24px; top: calc(6px + (100cqw - 88px) / 5 * 300 / 214 / 2 - 24px); width: 48px; height: 48px; border-radius: 50%; border: 0; background: #fff; color: #1D1B21;
   display: grid; place-items: center; box-shadow: 0 6px 20px #0006; }
-.strip-arr.prev { right: auto; left: 34px; }
+.strip-arr.prev { right: auto; left: -24px; }
+.strip-arr:hover { transform: scale(1.06); }
 @media (hover: none) { .strip-arr { display: none; } }
 
 .chat { display: grid; grid-template-columns: 420px repeat(4, minmax(0, 1fr)); gap: 10px; }
@@ -275,6 +278,8 @@ const picks = computed(() => data.value?.data.picks || [])
 .pk li b { font-weight: 500; line-height: 1.35; }
 .pk li small { font-size: 13px; color: #DCCAF4; }
 .mid { text-align: center; margin-top: 52px; }
+.pk-none { text-align: center; font-size: 17px; color: #E9DEF8; }
+.pk.solo { grid-template-columns: minmax(0, 700px); justify-content: center; }
 
 @media (max-width: 1000px) {
   .chat { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -282,12 +287,14 @@ const picks = computed(() => data.value?.data.picks || [])
   .sales { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pk { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .vtabs { gap: 28px; overflow-x: auto; }
+  .posters li { flex-basis: calc((100% - 44px) / 3); }
+  .strip-arr { top: calc(6px + (100cqw - 44px) / 3 * 300 / 214 / 2 - 24px); }
 }
 @media (max-width: 720px) {
   .home-hero { height: auto; min-height: 560px; }
   .home-hero h1 { font-size: 38px; }
   .vtabs button { font-size: 15px; } .vtabs button.a { font-size: 19px; }
-  .posters li { flex-basis: 160px; } .pimg { width: 160px; height: 224px; }
+  .posters li { flex-basis: 160px; }
   .frame > img, .frame > .ph { height: 240px; }
   .band h2 { font-size: 28px; }
 }

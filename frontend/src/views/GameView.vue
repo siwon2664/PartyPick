@@ -105,6 +105,10 @@ const lowest = computed(() => {
   const ps = (d.value?.prices || []).filter((p) => p.price_krw != null)
   return ps.length ? ps.reduce((a, b) => (b.price_krw < a.price_krw ? b : a)) : null
 })
+const priceList = computed(() => (d.value?.prices || []).filter((p) => p.price_krw != null))
+const priceChanged = computed(() => new Set(priceList.value.map((p) => p.price_krw)).size > 1)   // 12/19부터 값이 한 번이라도 바뀌었나
+const days = computed(() => priceList.value.length)
+const firstDay = computed(() => date(priceList.value[0]?.at))
 const lowestNow = computed(() => lowest.value && g.value?.price_krw != null && g.value.price_krw <= lowest.value.price_krw)
 const players = (x) => (x.max_players ? `최대 ${x.max_players}명` : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
 const modes = (x) => [x.online_coop && '온라인 협동', x.online_pvp && '온라인 PvP', x.local_multi && '로컬 멀티'].filter(Boolean).join(' · ') || '-'
@@ -161,7 +165,7 @@ const streamLimit = ref(4)
             <span><s v-if="initial">{{ won(initial) }}</s><b class="num">{{ won(g.price_krw) }}</b></span>
           </div>
           <a class="btn steam" :href="store" target="_blank" rel="noopener noreferrer">스팀 상점에서 보기</a>
-          <p v-if="lowest" class="low">모은 기간 최저가 <b>{{ won(lowest.price_krw) }}</b>{{ lowestNow ? ' · 지금이 최저가예요' : '' }}</p>
+          <p v-if="lowest && priceChanged" class="low">모은 기간 최저가 <b>{{ won(lowest.price_krw) }}</b>{{ lowestNow ? ' · 지금이 최저가예요' : '' }}</p>
         </div>
       </div>
     </section>
@@ -221,11 +225,6 @@ const streamLimit = ref(4)
               <span v-if="g.tags.length > TAGS_SHOWN" class="more2" :title="g.tags.slice(TAGS_SHOWN).join(', ')">+{{ g.tags.length - TAGS_SHOWN }}</span>
             </p>
           </div>
-          <div class="gparty">
-            <h3>친구들과 할 게임을 찾고 있나요?</h3>
-            <p>스팀 프로필을 넣으면 모두에게 맞는 게임을 골라 드려요.</p>
-            <RouterLink class="go-w" to="/party">게임 추천 받기</RouterLink>
-          </div>
         </aside>
       </div>
 
@@ -245,7 +244,12 @@ const streamLimit = ref(4)
       <section class="gsec">
         <div class="gsh"><h2>가격 · 할인 기록</h2></div>
         <p class="gnote">12월 19일부터 모은 기록이에요. 그 전 할인은 아직 몰라요.</p>
-        <div class="gcharts">
+        <div v-if="!priceChanged && !d.sales.length" class="gsales gflat">
+          <p v-if="lowest" class="lo">{{ firstDay }}부터 {{ days }}일 동안 <b>{{ lowest.price_krw ? won(lowest.price_krw) : '무료' }}</b> 그대로예요.</p>
+          <p class="sub">{{ g.discount_pct ? `지금 -${pct(g.discount_pct)} 할인 중이에요. 모으기 전에 시작한 할인이라 시작한 날은 몰라요.` : '이 기간에는 할인을 시작하지 않았어요.' }}
+            <a :href="store" target="_blank" rel="noopener noreferrer">스팀에서 지난 할인 보기</a></p>
+        </div>
+        <div v-else class="gcharts">
           <LineChart :points="pricePoints" label="날마다 최저가" unit="원" tone="gold" />
           <div class="gsales">
             <p v-if="lowest" class="lo">모은 기간 최저가 <b>{{ won(lowest.price_krw) }}</b> <small>{{ date(lowest.at) }}</small></p>
@@ -343,7 +347,7 @@ const streamLimit = ref(4)
 .gm-tip { margin-top: 10px; }
 .gaside { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .gcard { background: var(--panel); border-radius: 20px; padding: 20px 24px 18px; }
-.gcard h3, .gparty h3 { font: 700 18px/1.35 var(--font); margin-bottom: 10px; }
+.gcard h3 { font: 700 18px/1.35 var(--font); margin-bottom: 10px; }
 .gcard dl { display: grid; grid-template-columns: 76px 1fr; row-gap: 9px; font-size: 15px; margin: 0; }
 .gcard dt { color: var(--faint); }
 .gcard dd { margin: 0; font-weight: 500; }
@@ -354,17 +358,16 @@ const streamLimit = ref(4)
 .gtags { display: flex; flex-wrap: wrap; gap: 7px; }
 .gtags span { font-size: 13px; background: var(--chip); border-radius: 20px; padding: 4px 12px; color: var(--soft); }
 .gtags .more2 { background: none; color: var(--muted); }
-.gparty { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(135deg, #7A2BEA, #4B12A8); color: #fff; border-radius: 20px; padding: 20px 24px; }
-.gparty h3 { font-size: 19px; margin: 0; }
-.gparty p { font-size: 14px; color: #E5D4FF; margin: 6px 0 14px; }
-.go-w { display: block; text-align: center; background: #fff; color: #4B12A8; border-radius: 40px; padding: 11px; font-weight: 700; }
-.go-w:hover { filter: brightness(.95); }
 .gsec { margin-top: 56px; }
 .gcharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 20px; }
 .gcharts .plot { height: 200px; }
 .gnote { font-size: 13.5px; color: var(--muted); margin: -8px 0 14px; }
 .gsales { background: var(--panel); border-radius: 18px; padding: 18px 20px; }
 .gsales .lo { font-size: 14px; color: var(--soft); }
+.gflat { display: flex; flex-direction: column; gap: 6px; }
+.gflat .lo b { font-size: 20px; }
+.gflat a { color: var(--violet-ink); font-weight: 500; margin-left: 6px; white-space: nowrap; }
+.gflat a:hover { text-decoration: underline; }
 .gsales .lo b { font: 700 24px var(--font); color: var(--gold); margin: 0 6px; }
 .gsales li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); margin-top: 12px; }
 .gsales li > span:last-child { display: flex; gap: 8px; align-items: center; }

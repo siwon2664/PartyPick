@@ -30,8 +30,16 @@ def _picks(size=5):
     r = T.es().search(index=T.STATS, size=size, source=["app_id", "name", "final_picks_7d"],
                       query={"range": {"final_picks_7d": {"gt": 0}}},
                       sort=[{"final_picks_7d": "desc"}, {"app_id": "asc"}])
-    return [{"app_id": d["app_id"], "name": d.get("name"), "final_picks_7d": d["final_picks_7d"]}
-            for d in (h["_source"] for h in r["hits"]["hits"])]
+    out = [{"app_id": d["app_id"], "name": d.get("name"), "final_picks_7d": d["final_picks_7d"]}
+           for d in (h["_source"] for h in r["hits"]["hits"])]
+    if out:
+        return out
+    # 12/23: Flink 집계 (final_picks_7d)가 비어 있으면 PostgreSQL user_event에서 직접 센다 (취소한 것 빼고, 누가 골랐는지는 안 내보냄)
+    counts = {}
+    for x in T._recent_picks(T.now_utc()):
+        counts[x["app_id"]] = counts.get(x["app_id"], 0) + 1
+    top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:size]
+    return [{"app_id": a, "name": None, "final_picks_7d": n} for a, n in top]
 
 
 def build():
