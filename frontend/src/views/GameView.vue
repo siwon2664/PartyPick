@@ -86,7 +86,7 @@ const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 �
         </section>
 
         <section class="win">
-          <div class="win-bar"><span>지금 // 실시간</span></div>
+          <div class="win-bar"><span>지금 상황</span></div>
           <div class="win-body">
             <p v-if="!d.live" class="sub">이 게임은 실시간 값을 모으지 않아요.</p>
             <template v-else>
@@ -162,7 +162,7 @@ const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 �
               <dt>멀티</dt><dd>{{ modes(g) }}</dd>
               <dt>한국어</dt><dd>{{ g.korean ? '지원' : '미지원' }}</dd>
               <dt>평가</dt><dd>{{ g.positive_ratio == null ? '-' : `${pct(g.positive_ratio)} 좋아요` }} <small class="sub">({{ num(g.review_count) }})</small></dd>
-              <dt>플랫폼</dt><dd>{{ (g.platforms || []).join(', ') || '-' }}</dd>
+              <dt>플랫폼</dt><dd>{{ (g.platforms || []).map((p) => ({ windows: 'Windows', mac: 'macOS', linux: 'Linux' })[p] || p).join(', ') || '-' }}</dd>
             </dl>
             <div v-if="g.tags?.length" class="gv-tags">
               <span v-for="t in g.tags.slice(0, 16)" :key="t" class="chip">{{ t }}</span>

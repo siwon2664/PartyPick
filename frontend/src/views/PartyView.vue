@@ -10,7 +10,7 @@ import { withNames } from '../names'
 import { useRoute, useRouter } from 'vue-router'
 import { createVote, kept } from '../votes'
 import MyParties from '../components/MyParties.vue'
-import { changeParty, openedId, refreshParties, saveParty, wanted } from '../parties'
+import { changeParty, openedId, refreshParties, saveParty, starter, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -63,7 +63,7 @@ async function measure() {
   if (left.value) hudHeight.value = left.value.offsetHeight
 }
 const wide = matchMedia(WIDE)
-onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); fromGame(); reopen(); openWanted(); wide.addEventListener('change', measure) })
+onMounted(async () => { if (account.value) refreshParties(); await measure(); restore(); if (starter.value) [members.value[0], starter.value] = [starter.value, '']; fromGame(); reopen(); openWanted(); wide.addEventListener('change', measure) })
 onBeforeUnmount(() => wide.removeEventListener('change', measure))
 const result = ref(null)
 const loading = ref(false)
@@ -307,7 +307,7 @@ async function submit() {
 </script>
 
 <template>
-  <PageHead label="추천" title="같이 할 게임, 혼자 할 게임.">
+  <PageHead label="추천" title="누구랑 할까요?">
     내 스팀 계정만 넣으면 나에게 맞는 게임을, 친구를 더하면 모두의 취향에 맞는 게임을 골라 드려요.
   </PageHead>
 
@@ -321,7 +321,7 @@ async function submit() {
     <!-- 안내는 제목 오른쪽 한 줄 (칸이 길어지지 않게) -->
     <div class="cond-head">
       <h3>누가 하나요?</h3>
-      <span class="hint">혼자면 내 계정만, 친구를 더하면 파티 추천이에요.<template v-if="account && !account.steam_profile">
+      <span class="hint">혼자면 내 계정만, 친구를 더하면 파티 추천이에요. <template v-if="account && !account.steam_profile">
         <RouterLink to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template><template v-else-if="account === null">
         <RouterLink to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></span>
     </div>
@@ -351,7 +351,7 @@ async function submit() {
         <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
     </template>
     <button class="primary" :disabled="loading" @click="submit">
-      {{ loading ? '스팀 기록 읽고 게임 고르는 중…' : '▶ 게임 추천 받기' }}
+      {{ loading ? '스팀 기록 읽고 게임 고르는 중…' : '게임 추천 받기' }}
     </button>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
   </PartyHud>

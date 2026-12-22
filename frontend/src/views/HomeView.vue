@@ -1,6 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, clock, num, trendLine, useLive, won } from '../api'
+import { useRouter } from 'vue-router'
+import { account } from '../account'
+import { starter } from '../parties'
 import GameImg from '../components/GameImg.vue'
 import PageHead from '../components/PageHead.vue'
 import RollText from '../components/RollText.vue'
@@ -29,42 +32,37 @@ let ro
 onMounted(() => { ro = new ResizeObserver(edges); watch(row, (r, old) => { if (old) ro.unobserve(old); if (r) ro.observe(r) }, { immediate: true }) })
 onBeforeUnmount(() => ro?.disconnect())
 const top = computed(() => data.value?.data.trending[0])
-// 평소 대비 배율을 12칸 막대로: 10배 이상이면 꽉 참
-const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ?? top.value?.trend.viewer_ratio ?? 0, 10) / 10) * 12))
+// 첫 화면에서 넣은 스팀 ID를 추천 화면 첫 칸에 넣어 준다 (주소에는 남기지 않는다)
+const router = useRouter()
+const steamId = ref('')
+function begin() {
+  starter.value = steamId.value.trim()
+  router.push('/party')
+}
 </script>
 
 <template>
   <section class="hero2">
     <div class="hero-text">
-      <h1>오늘 같이 할<br /><span>게임</span>을<br />한 번에.</h1>
-      <p class="hero-sub">혼자 또는 친구 2~8명, 오늘 뭐 하지? 스팀 플레이 기록으로 취향을 읽고, 모두에게 맞는 게임을 골라 드려요.</p>
+      <h1>오늘 뭐 하지?<br />같이 골라 드려요.</h1>
+      <p class="hero-sub">스팀 플레이 기록을 보고, 함께하는 모두에게 맞는 게임 10개를 찾아 드려요.</p>
+      <form class="hero-start" @submit.prevent="begin">
+        <input v-if="!account?.steam_profile" v-model="steamId" maxlength="200" aria-label="내 스팀 ID 또는 프로필 주소" placeholder="내 스팀 ID 또는 프로필 주소" />
+        <button class="search">게임 찾기</button>
+      </form>
       <p v-if="totals?.meta.players_total" class="live-total">지금 스팀에서 <b class="num"><RollText :text="num(totals.meta.players_total)" /></b>명이 게임 중,
         방송은 <b class="num" style="--i: 1"><RollText :text="num(totals.meta.viewers_total)" /></b>명이 보고 있어요.</p>
-      <div class="row">
-        <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
-      </div>
     </div>
 
-    <div class="win">
-      <div class="win-bar"><span>지금 1위 // 실시간</span></div>
-      <div class="win-body">
-        <p v-if="!data" class="sub">{{ error || '불러오는 중…' }}</p>
-        <p v-else-if="!top" class="sub">지금 눈에 띄게 오르는 게임이 없어요.</p>
-        <template v-else>
-          <RouterLink class="win-game" :to="`/games/${top.app_id}`">
-            <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
-            <b>{{ top.name || '이름 확인 중' }}</b>
-          </RouterLink>
-          <p class="mrow"><span>{{ top.trend.rise_basis === 'yesterday' ? '어제 이 시간 대비' : '평소 대비' }} {{ top.trend.status === 'players' ? '동접' : '시청자' }}</span><b class="num">{{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배</b></p>
-          <span class="meter coin"><i v-for="n in 12" :key="n" :class="{ on: n <= cells }" /></span>
-          <div class="boxes">
-            <div><b class="num"><RollText :text="num(top.trend.viewers_now)" /></b><small>시청자</small></div>
-            <div style="--i: 1"><b class="num"><RollText :text="num(top.trend.players_now)" /></b><small>동접</small></div>
-            <div><b class="num">{{ clock(data.meta.updated_at) }}</b><small>갱신</small></div>
-          </div>
-        </template>
-      </div>
-    </div>
+    <RouterLink v-if="top" class="hero-game" :to="`/games/${top.app_id}`">
+      <GameImg :src="top.header_image" :name="top.name" :id="top.app_id" :lazy="false" />
+      <span class="hero-cap">
+        <small>지금 가장 빠르게 뜨는 게임</small>
+        <b>{{ top.name || '이름 확인 중' }}</b>
+        <span>{{ top.trend.rise_basis === 'yesterday' ? '어제 이 시간' : '평소' }}보다 {{ top.trend.status === 'players' ? '접속자가' : '시청자가' }} {{ (top.trend.rise_ratio ?? top.trend.viewer_ratio)?.toFixed(1) ?? '-' }}배 · 지금 <RollText :text="num(top.trend.players_now)" />명 접속</span>
+      </span>
+    </RouterLink>
+    <p v-else class="sub">{{ data ? '지금 눈에 띄게 오르는 게임이 없어요.' : error || '불러오는 중…' }}</p>
   </section>
 
   <p v-if="error" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
@@ -129,14 +127,4 @@ const cells = computed(() => Math.round((Math.min(top.value?.trend.rise_ratio ??
       </section>
     </div>
   </template>
-
-  <div class="cta">
-    <div>
-      <h2><span>시작</span>을 누르면<br />파티가 모여요.</h2>
-      <p>스팀 ID만 넣으면 돼요. 가입하면 내 프로필이 첫 칸에 미리 채워져요.</p>
-    </div>
-    <div class="cta-btns">
-      <RouterLink class="search" to="/party">▶ 게임 찾기</RouterLink>
-    </div>
-  </div>
 </template>

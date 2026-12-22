@@ -13,6 +13,7 @@ export const partyError = ref('')
 // 목록은 추천 화면 아래와 오른쪽 칸 두 곳에 있다. 누른 파티를 wanted에 두면 추천 화면이 열고, 연 파티의 id를 openedId에 둔다
 export const wanted = ref(null)
 export const openedId = ref(null)
+export const starter = ref('') // 홈 첫 화면에서 넣은 내 스팀 ID
 
 function local() {
   try {

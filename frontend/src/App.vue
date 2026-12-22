@@ -74,7 +74,7 @@ async function signOut() {
     <RecentSide />
   </main>
   <footer class="foot">
-    <span>■ 파티픽 · SSAFY 관통 프로젝트</span>
+    <span>파티픽 · SSAFY 관통 프로젝트</span>
     <span>데이터: Steam · Twitch · 치지직 · SOOP</span>
   </footer>
 </template>

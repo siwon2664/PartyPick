@@ -27,7 +27,7 @@ const total = computed(() => (crew > 1 && !g.is_free && g.price_krw ? `${crew}�
         <span v-if="g.positive_pct != null">평가 {{ g.positive_pct }}%</span>
         <a :href="`https://store.steampowered.com/app/${g.app_id}`" target="_blank" rel="noopener noreferrer" :aria-label="`${g.name} 스팀 상점`">스팀 ↗</a>
       </p>
-      <p v-if="g.tags?.length" class="tags"><span v-for="t in g.tags" :key="t" class="tag">{{ t }}</span></p>
+      <p v-if="g.tags?.length" class="gtags">{{ g.tags.slice(0, 4).join(' · ') }}</p>
       <p v-if="live?.viewers_now" class="card-live">● 지금 방송 중 · 시청자 {{ live.viewers_now.toLocaleString() }}명</p>
       <p v-if="g.reason" class="lead">{{ g.reason }}</p>
       <slot name="action" />
