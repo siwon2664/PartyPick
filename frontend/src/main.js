@@ -8,7 +8,7 @@ import TrendsView from './views/TrendsView.vue'
 import PartyView from './views/PartyView.vue'
 import LoginView from './views/LoginView.vue'
 
-// 밝은/어두운 테마: 고른 값이 있으면 그걸, 없으면 어두운 쪽 (게이머 테마의 기본, 12/22 시험)
+// 밝은/어두운 테마: 고른 값이 있으면 그걸, 없으면 어두운 쪽 (12/22 새 디자인은 어두운 쪽이 기본)
 document.documentElement.dataset.theme = localStorage.theme || 'dark'
 
 const router = createRouter({
@@ -30,6 +30,7 @@ const router = createRouter({
   scrollBehavior(to, from, saved) {
     if (saved) return saved
     if (to.path === from.path) return false
+    if (to.path === '/live' && to.query.game) return false // 방송 화면이 고른 게임의 방송 칸으로 직접 내려간다
     return { top: 0 }
   },
 })

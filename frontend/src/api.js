@@ -92,3 +92,17 @@ export const CHAT_LEVELS = [
   { min: 0, label: '조용', cls: 'c1', range: '10개 미만' },
 ]
 export const chatLevel = (v) => (v == null ? null : CHAT_LEVELS.find((l) => v >= l.min))
+
+// 12/22 새 디자인: 큰 수는 '만' 단위로 줄인다 (9.4만, 1,284만). 1만 미만은 그대로, null은 '-'
+export const short = (v) => {
+  if (v == null) return '-'
+  if (v < 10000) return v.toLocaleString()
+  const m = v / 10000
+  return `${m < 100 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m).toLocaleString()}만`
+}
+// 스팀 이미지 후보: 배너용 가로 큰 그림 (library_hero), 세로 포스터 (library_600x900). 없으면 대표 이미지로
+const STEAM_IMG = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps'
+export const heroImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_hero.jpg`, g?.header_image].filter(Boolean)
+export const headerImg = (g) => [g?.header_image, g?.app_id && `${STEAM_IMG}/${g.app_id}/header.jpg`].filter(Boolean)
+export const posterImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_600x900.jpg`, g?.header_image].filter(Boolean)
+export const PLATFORM_NAMES = { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }

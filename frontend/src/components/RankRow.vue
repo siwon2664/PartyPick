@@ -18,7 +18,7 @@ const vs = computed(() => {
   const r = props.g.trend?.players_vs_yesterday
   if (r == null) return null
   const pct = Math.round((r - 1) * 100)
-  return { up: pct > 0, text: pct === 0 ? '어제와 같아요' : `어제보다 ${pct > 0 ? '▲' : '▼'}${Math.abs(pct)}%` }
+  return { cls: pct > 0 ? 'up' : pct < 0 ? 'down' : 'same', text: pct === 0 ? '어제와 같아요' : `어제보다 ${pct > 0 ? '▲' : '▼'}${Math.abs(pct)}%` }
 })
 </script>
 
@@ -28,14 +28,14 @@ const vs = computed(() => {
   <span class="who">
     <span class="line"><RouterLink v-if="nameTo" class="clip name-link" :to="nameTo" @click.stop @keydown.stop><b>{{ g.name || '이름 확인 중' }}</b></RouterLink>
       <b v-else class="clip">{{ g.name || '이름 확인 중' }}</b><slot name="badge" />
-      <span v-if="g.discount_pct > 0" class="sale-tag">할인 -{{ Math.round(g.discount_pct * 100) }}%</span></span>
+      <span v-if="g.discount_pct > 0" class="sale-tag">-{{ Math.round(g.discount_pct * 100) }}%</span></span>
     <span v-if="g.tags?.length" class="rtags"><span v-for="t in g.tags.slice(0, 3)" :key="t" class="tag">{{ t }}</span></span>
     <slot />
   </span>
   <span class="rbar track"><i :style="{ width: `${Math.max(0, Math.min(1, bar ?? 0)) * 100}%` }" /></span>
   <span class="big">
     <template v-if="big"><b class="num">{{ big }}</b><small v-if="bigLabel">{{ bigLabel }}</small></template>
-    <small v-if="vs" class="vs" :class="{ up: vs.up }">{{ vs.text }}</small>
+    <small v-if="vs" class="vs" :class="vs.cls">{{ vs.text }}</small>
   </span>
   <span v-if="chat" class="big chatcol" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : '채팅을 세는 방송이 없어요'">
     <template v-if="chatLevel(g.chat_per_min)">

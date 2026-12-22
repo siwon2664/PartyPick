@@ -4,8 +4,8 @@ const off = matchMedia('(hover: none), (prefers-reduced-motion: reduce)')
 const MAX = 12 // 최대 기울기 (도)
 
 export default {
-  mounted(el) {
-    if (off.matches) return
+  mounted(el, binding) {
+    if (off.matches || binding.value === false) return   // v-tilt="false"면 붙이지 않는다
     el.classList.add('tilt')
     el.addEventListener('pointermove', (e) => {
       const r = el.getBoundingClientRect()

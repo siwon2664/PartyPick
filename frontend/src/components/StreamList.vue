@@ -30,11 +30,11 @@ const since = (iso) => {
           <img v-if="s.thumbnail_url && !broken.has(key(s))" :src="s.thumbnail_url" alt="" loading="lazy" @error="broken.add(key(s))" />
           <span v-else class="st-none">{{ NAMES[s.platform] || s.platform }}</span>
           <i class="st-plat" :class="s.platform">{{ NAMES[s.platform] || s.platform }}</i>
-          <i class="st-view">● {{ num(s.viewer_count) }}</i>
+          <i class="st-view"><span class="down">●</span> {{ num(s.viewer_count) }}</i>
           <i v-if="since(s.started_at)" class="st-since">{{ since(s.started_at) }}</i>
         </span>
         <b class="clip">{{ s.title || '제목 없음' }}</b>
-        <span class="sub clip">{{ s.channel_name || '채널 정보 없음' }} · {{ s.name || s.category_name || '-' }}</span>
+        <span class="sub clip">{{ s.channel_name || '채널 정보 없음' }}<template v-if="!appId"> · {{ s.name || s.category_name || '-' }}</template></span>
       </component>
     </li>
   </ul>

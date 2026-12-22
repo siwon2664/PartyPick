@@ -13,6 +13,7 @@ const TAGS = ['협동', '온라인 협동', '멀티플레이어', 'PvP', '생존
 const PRICE_MAX = 60000 // 슬라이더 끝 = 제한 없음
 
 const open = ref(false)
+const split = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
 const active = computed(() => {
   const f = filters.value
   return [f.players, f.max_price != null, f.free_only, f.korean].filter(Boolean).length + split(f.tags).length + split(f.exclude_tags).length
@@ -25,8 +26,9 @@ const price = computed({
 const priceLabel = computed(() =>
   filters.value.max_price == null ? '제한 없음' : filters.value.max_price === 0 ? '무료만' : `${filters.value.max_price.toLocaleString()}원 이하`)
 
-// 태그 칩: 한 번 누르면 포함, 두 번 누르면 제외, 세 번 누르면 해제. 값은 지금처럼 쉼표 문자열로 둔다
-const split = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
+// 태그 칩: 한 번 누르면 포함, 두 번 누르면 제외, 세 번 누르면 해제. 값은 지금처럼 쉼표 문자열로 둔다.
+// AI가 목록에 없는 태그를 채우면 그 칩도 뒤에 붙여 보여 준다 (12/22: 태그 입력 칸을 칩으로 합침)
+const chips = computed(() => [...new Set([...TAGS, ...split(filters.value.tags), ...split(filters.value.exclude_tags)])])
 const stateOf = (t) => (split(filters.value.tags).includes(t) ? 'in' : split(filters.value.exclude_tags).includes(t) ? 'out' : '')
 function cycle(t) {
   const f = filters.value
@@ -63,46 +65,41 @@ async function parse() {
 </script>
 
 <template>
-  <!-- AI로 말해서 조건 채우기는 늘 보이고, 세부 조건 칸만 접어 둔다. 걸린 조건 수는 접어도 보인다 -->
-  <section>
-    <div class="cond-head">
+  <section class="pbox">
+    <div class="bh">
       <h3>조건</h3>
-      <span class="hint">말로 쓰면 세부 조건을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</span>
+      <small>말로 쓰면 세부 조건을 채워 드려요. 확인하고 고친 뒤 추천을 눌러 주세요.</small>
     </div>
-    <form class="row" @submit.prevent="parse">
-      <input v-model="query" maxlength="300" placeholder="예: 넷이서 할 만원 이하 협동 게임, 공포는 빼고" />
-      <button :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
+    <form class="ask" @submit.prevent="parse">
+      <span class="field-in"><input v-model="query" maxlength="300" aria-label="원하는 조건을 말로 쓰기" placeholder="예: 셋이서 할 협동 생존 게임, 한국어로, 공포는 빼고" /></span>
+      <button class="btn ghost" :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-  <details class="cond" :open="open" @toggle="open = $event.target.open">
-    <summary><b>세부 조건 <small v-if="active" class="tag">{{ active }}개 걸림</small></b><span class="caret" aria-hidden="true">{{ open ? '▴ 접기' : '▾ 열기' }}</span></summary>
-    <div class="field-grid">
-      <label>인원
-        <select v-model="filters.players">
-          <option :value="null">제한 없음</option>
-          <option v-for="n in 8" :key="n" :value="n">{{ n === 1 ? '1명 (혼자)' : `${n}명` }}</option>
-          <!-- AI가 9명 이상을 채우면 그 값도 보이게 -->
-          <option v-if="filters.players > 8" :value="filters.players">{{ filters.players }}명</option>
-        </select>
-      </label>
-      <label>최대 가격
-        <input v-model="price" type="range" min="0" :max="PRICE_MAX" step="1000" :aria-valuetext="priceLabel" />
-        <b class="price-val">{{ priceLabel }}</b>
-      </label>
-      <label>꼭 있어야 할 태그 <input v-model="filters.tags" placeholder="아래에서 골라도 돼요" /></label>
-      <label>빼고 싶은 태그 <input v-model="filters.exclude_tags" placeholder="두 번 누르면 여기로 와요" /></label>
-    </div>
-    <div class="tag-pick" role="group" aria-label="태그 고르기">
-      <button v-for="t in TAGS" :key="t" type="button" class="tchip" :class="stateOf(t)"
-        :aria-pressed="stateOf(t) === 'in'" @click="cycle(t)">
-        {{ stateOf(t) === 'in' ? '+' : stateOf(t) === 'out' ? '−' : '' }}{{ t }}
-      </button>
-    </div>
-    <p class="hint">한 번 누르면 <b>포함</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제돼요.</p>
-    <div class="field-grid">
-      <label class="check"><input v-model="filters.korean" type="checkbox" /> 한국어 지원</label>
-      <label class="check"><input v-model="filters.free_only" type="checkbox" /> 무료 게임만</label>
-    </div>
-  </details>
+    <details class="cond" :open="open" @toggle="open = $event.target.open">
+      <summary><b>세부 조건<template v-if="active"> · {{ active }}개 걸림</template></b><small>{{ open ? '· 접기' : '· 열기' }}</small></summary>
+      <div class="fg">
+        <label><small>인원</small>
+          <select v-model="filters.players">
+            <option :value="null">제한 없음</option>
+            <option v-for="n in 8" :key="n" :value="n">{{ n === 1 ? '1명 (혼자)' : `${n}명` }}</option>
+            <!-- AI가 9명 이상을 채우면 그 값도 보이게 -->
+            <option v-if="filters.players > 8" :value="filters.players">{{ filters.players }}명</option>
+          </select>
+        </label>
+        <label><small>최대 가격</small><b>{{ priceLabel }}</b>
+          <input v-model="price" type="range" min="0" :max="PRICE_MAX" step="1000" :aria-valuetext="priceLabel" />
+        </label>
+        <div><small>그 밖</small>
+          <label class="check"><input v-model="filters.korean" type="checkbox" /> 한국어 지원</label>
+          <label class="check"><input v-model="filters.free_only" type="checkbox" /> 무료 게임만</label>
+        </div>
+      </div>
+      <div class="tag-pick" role="group" aria-label="태그 고르기 (한 번 포함, 두 번 제외, 세 번 해제)">
+        <button v-for="t in chips" :key="t" type="button" class="tc" :class="{ inc: stateOf(t) === 'in', exc: stateOf(t) === 'out' }" :aria-pressed="stateOf(t) === 'in'" @click="cycle(t)">
+          {{ stateOf(t) === 'in' ? '+' : stateOf(t) === 'out' ? '−' : '' }}{{ t }}
+        </button>
+      </div>
+      <p class="hint">태그를 한 번 누르면 <b>포함</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제돼요.</p>
+    </details>
   </section>
 </template>

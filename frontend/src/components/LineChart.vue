@@ -10,6 +10,8 @@ const props = defineProps({
   points: { type: Array, required: true },   // [{ at, value }]
   label: { type: String, default: '' },
   mini: Boolean,
+  tone: { type: String, default: '' },   // 12/22 새 디자인: '' 보라 · 'sky' 파랑 · 'gold' 금색 (가격, 면 없이 선만)
+  unit: { type: String, default: '' },   // 제목 오른쪽 큰 값 (마지막 값) 뒤에 붙는 단위. 비우면 큰 값을 쓰지 않는다
 })
 const hover = ref(null)
 
@@ -33,6 +35,15 @@ const runs = computed(() => {
   return out
 })
 const known = computed(() => props.points.some((p) => p.value != null))
+// 선 아래 면: 이어진 구간마다 바닥까지 닫은 다각형
+const areas = computed(() => runs.value.filter((r) => r.length > 1).map((r) => [`${r[0][0]},100`, ...r, `${r.at(-1)[0]},100`].join(' ')))
+const lastValue = computed(() => [...props.points].reverse().find((p) => p.value != null)?.value)
+// 아래 날짜는 처음·끝과 그 사이 둘 (4칸)
+const ticks = computed(() => {
+  const n = props.points.length
+  if (n < 2) return []
+  return [0, 1 / 3, 2 / 3, 1].map((f) => Math.round(f * (n - 1))).filter((i, k, a) => a.indexOf(i) === k)
+})
 // 시각이면 14:05, 날짜면 12/19. 여러 날에 걸친 시각 (7일·30일)이면 12/19 14:00
 const md = (at) => `${+at.slice(5, 7)}/${+at.slice(8, 10)}`
 const multiDay = computed(() => props.points.length > 1 && props.points[0].at.slice(0, 10) !== props.points.at(-1).at.slice(0, 10))
@@ -54,15 +65,15 @@ function step(d) {
   <svg v-if="mini" class="spark" viewBox="0 -5 100 110" preserveAspectRatio="none" aria-hidden="true">
     <polyline v-for="(r, i) in runs" :key="i" :points="r.join(' ')" />
   </svg>
-  <figure v-else class="chart">
-    <figcaption>{{ label }}</figcaption>
+  <figure v-else class="chart" :class="tone">
+    <figcaption><span>{{ label }}</span><b v-if="unit && lastValue != null" class="num">{{ num(lastValue) }}{{ unit }}</b></figcaption>
     <p v-if="!known" class="sub">아직 모은 값이 없어요.</p>
     <template v-else>
       <div class="plot" tabindex="0" role="img" :aria-label="`${label} 추이. 최고 ${num(max)}. 좌우 화살표로 값을 볼 수 있어요`"
         @pointermove="move" @pointerleave="hover = null" @blur="hover = null"
         @keydown.left.prevent="step(-1)" @keydown.right.prevent="step(1)">
-        <span class="tick">{{ num(max) }}</span>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <polygon v-for="(a, i) in areas" :key="`a${i}`" :points="a" />
           <polyline v-for="(r, i) in runs" :key="i" :points="r.join(' ')" />
         </svg>
         <!-- 혼자 떨어진 값은 선이 안 그려져서 점으로 보여 준다 -->
@@ -77,7 +88,7 @@ function step(d) {
           </span>
         </template>
       </div>
-      <div class="xaxis"><span>{{ when(points[0].at) }}</span><span>{{ when(points.at(-1).at) }}</span></div>
+      <div class="xaxis"><span v-for="(i, k) in ticks" :key="i">{{ when(points[i].at) }}{{ k === ticks.length - 1 ? ' 지금' : '' }}</span></div>
       <details>
         <summary>표로 보기</summary>
         <div class="scroll">
