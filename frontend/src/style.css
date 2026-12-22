@@ -907,3 +907,9 @@ div.notes { padding-left: 10px; }
   .vt-list .vt-pick { flex: 1; padding: 8px 6px; white-space: nowrap; }
   .vt-picked .vt-img { width: 100%; }
 }
+/* 오른쪽 칸 목록: 마우스를 올린 줄은 옅은 배경과 왼쪽 파란 선으로 강조한다. 줄은 움직이지 않는다 */
+.rs-top a, .rs-feed a { margin: 0 -8px; padding-left: 10px; padding-right: 10px; transition: background-color .15s, box-shadow .15s; }
+.rs-top a:hover, .rs-feed a:hover, .rs-top a:focus-visible, .rs-feed a:focus-visible {
+  background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.rs-top a:hover .clip { text-decoration: none; font-weight: 700; }
+.rs-top a:hover b, .rs-feed a:hover time { color: var(--accent); }
