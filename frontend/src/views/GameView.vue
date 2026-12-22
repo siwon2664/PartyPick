@@ -15,7 +15,7 @@ const d = computed(() => data.value?.data)
 const g = computed(() => d.value?.game)
 
 const SPANS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
-const span = ref('1h')
+const span = ref('7d')   // 추이 기본은 7일 (12/22, 급상승 탭과 같게)
 const series = computed(() => {
   const s = d.value?.series
   if (!s) return []
