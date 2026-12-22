@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 from django.core.cache import cache
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from . import steam
 
@@ -145,7 +145,7 @@ class HomeTest(SimpleTestCase):
             self.assertEqual(self.client.get("/api/v1/home").status_code, 503)
 
 
-class LimitTest(SimpleTestCase):
+class LimitTest(TestCase):      # 세션을 DB에도 쓴다
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
@@ -159,6 +159,16 @@ class LimitTest(SimpleTestCase):
         with patch("recommend.limits.PROFILES_TOTAL", 50):               # 쿠키를 지워도 전체 한도에 걸린다
             self.assertEqual(post(self.client_class(), body).status_code, 429)
         self.assertEqual(post(self.client_class(), body).status_code, 200)
+
+    @patch("recommend.steam.nickname", return_value="시원<b>")
+    @patch("recommend.steam.resolve", side_effect=lambda t: "1" if t == "ok" else (_ for _ in ()).throw(steam.SteamError("스팀 프로필을 찾지 못했어요")))
+    def test_nickname(self, resolve, nickname):
+        ask = lambda b: self.client.post("/api/recommend/profile/", json.dumps(b), content_type="application/json")
+        self.assertEqual([ask({"profile": " ok "}).json(), ask({"profile": "ok"}).json()], [{"nickname": "시원<b>"}] * 2)
+        self.assertEqual(nickname.call_count, 1)                         # 두 번째는 캐시
+        self.assertEqual([ask({"profile": "no"}).status_code, ask({"profile": ""}).status_code, ask({"profile": 3}).status_code], [404, 400, 400])
+        with patch("recommend.limits.PROFILES_TOTAL", 0):
+            self.assertEqual(ask({"profile": "new"}).status_code, 429)
 
     @patch("recommend.limits.LLM_TOTAL", 1)
     @patch("recommend.views.parse_query", return_value={})

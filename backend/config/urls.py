@@ -23,6 +23,7 @@ from recommend import game, home, spa, views
 urlpatterns = [
     path('api/recommend/party/', views.party),
     path('api/recommend/parse/', views.parse),
+    path('api/recommend/profile/', views.profile),
     path('api/v1/home', home.home),
     path('api/v1/games/<int:app_id>', game.game),
     path('', include('trends.urls')),

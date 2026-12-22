@@ -59,6 +59,17 @@ const filled = computed(() => members.value.filter((m) => m.trim()).length)
 const solo = computed(() => result.value?.members.length === 1)
 const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
 
+// 넣은 스팀 주소를 닉네임으로 보여 준다. members에는 넣은 그대로 두고, 칸을 누르면 다시 주소가 보여 고칠 수 있다
+const names = ref({}) // 넣은 글 → 닉네임 (못 찾으면 null, 그때는 넣은 글 그대로)
+const editing = ref(null)
+const shown = (i) => (editing.value === i ? null : names.value[members.value[i].trim()])
+watch([members, editing], () => members.value.forEach((m, i) => {
+  const text = m.trim()
+  if (!text || editing.value === i || text in names.value) return
+  names.value[text] = null
+  post('/api/recommend/profile/', { profile: text }).then((d) => (names.value[text] = d.nickname)).catch(() => {})
+}), { deep: true, immediate: true })
+
 // 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
 const rankLabel = (g) => (g.rank <= 100 ? `내 취향 ${g.rank}위` : `내 취향 상위 ${g.top_pct < 1 ? g.top_pct.toFixed(1) : Math.round(g.top_pct)}%`)
 
@@ -134,7 +145,9 @@ async function submit() {
         <RouterLink to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></span>
     </div>
     <div v-for="(_, i) in members" :key="i" class="row">
-      <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
+      <input :value="shown(i) ?? members[i]" :class="{ named: shown(i) }" :title="shown(i) ? members[i] : null"
+        :aria-label="`${who(i)}: 스팀 ID 또는 프로필 주소`" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`"
+        @focus="editing = i" @blur="editing = null" @input="members[i] = $event.target.value" @keydown.enter="$event.target.blur()" />
       <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
     </div>
     <div class="row add-row">

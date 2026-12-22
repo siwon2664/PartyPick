@@ -14,13 +14,17 @@ members 원소 대신 {"owned": [{"app_id": 730, "playtime_forever": 600}, ...]}
 
 POST /api/recommend/parse/   {"query": "넷이서 할 만원 이하 협동 게임"}  → 위 filters 형식
 화면에서 변환된 조건을 보여 주고 사용자가 고친 뒤 party에 넘기는 흐름이라 두 API로 나눴다.
+
+POST /api/recommend/profile/ {"profile": "https://steamcommunity.com/id/이름"}  → {"nickname": "스팀 이름"} (입력칸 표시용)
 """
+import hashlib
 import json
 import logging
 from functools import lru_cache
 
 import numpy as np
 import pandas as pd
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
@@ -150,3 +154,24 @@ def parse(request):
         log.exception("자연어 검색 변환 실패")
         return bad("검색 문장을 해석하지 못했어요. 잠시 후 다시 시도해 주세요", 502)
     return JsonResponse({"query": query, "filters": filters}, json_dumps_params={"ensure_ascii": False})
+
+
+@csrf_exempt
+@require_POST
+def profile(request):
+    try:
+        text = json.loads(request.body)["profile"].strip()
+        assert 1 <= len(text) <= 200
+    except (ValueError, KeyError, TypeError, AttributeError, AssertionError):
+        return bad("profile에 스팀 프로필 주소나 ID를 넣어 주세요")
+    key = "name:" + hashlib.sha256(text.encode()).hexdigest()
+    name = cache.get(key)
+    if name is None:
+        if not limits.take_name():
+            return bad("오늘 조회할 수 있는 프로필 수를 넘었어요", 429)
+        try:
+            name = steam.nickname(steam.resolve(text))
+        except steam.SteamError as e:
+            return bad(str(e), 502 if "연결" in str(e) else 404)
+        cache.set(key, name, limits.DAY)
+    return JsonResponse({"nickname": name}, json_dumps_params={"ensure_ascii": False})

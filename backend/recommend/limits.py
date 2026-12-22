@@ -34,5 +34,10 @@ def take_profiles(request, n: int) -> bool:
     return True
 
 
+def take_name() -> bool:
+    """닉네임 조회. 추천에 쓰는 세션 한도를 깎지 않게 전체 횟수만 따로 센다"""
+    return _take("names:all", 1, PROFILES_TOTAL)
+
+
 def take_llm() -> bool:
     return _take("llm:all", 1, LLM_TOTAL)
