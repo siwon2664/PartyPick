@@ -49,3 +49,20 @@ class AccountTest(TestCase):
         c = Client(enforce_csrf_checks=True)
         r = c.post("/api/v1/account/login", json.dumps({"username": "a", "password": "b"}), content_type="application/json")
         self.assertEqual(r.status_code, 403)
+
+
+class PicksTest(TestCase):
+    """12/22 시험: 로그인한 채로 고른 게임은 계정에 남고, 취소한 것은 빠진다."""
+
+    def test_recent_picks(self):
+        from unittest.mock import patch
+        c = Client()
+        self.assertEqual(c.get("/api/v1/account/picks").json(), {"data": []})
+        c.force_login(get_user_model().objects.create_user("picker", password="x-test-pass-1"))
+        run = "0d2c6a0e-3f0a-4a52-9a7e-1c2b3d4e5f60"
+        with patch("events.kafka.send", lambda m: False), patch("trends.views.names", lambda ids: {730: "CS2"}):
+            for kind, app in (("final_pick", 730), ("final_pick", 570), ("final_pick_cancel", 570)):
+                c.post("/api/v1/events", json.dumps({"type": kind, "run_id": run, "app_id": app}),
+                       content_type="application/json")
+            data = c.get("/api/v1/account/picks").json()["data"]
+        self.assertEqual([(d["app_id"], d["name"]) for d in data], [(730, "CS2")])

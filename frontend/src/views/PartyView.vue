@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { account, loadAccount } from '../account'
 import { emptyFilters, get, post, recommend, STATUS } from '../api'
 import FilterForm from '../components/FilterForm.vue'
@@ -16,6 +16,20 @@ loadAccount().then(() => {
   if (mine && !members.value[0].trim()) members.value[0] = mine
 })
 const filters = ref(emptyFilters())
+
+// 12/22 시험: 넣은 스팀 ID와 조건을 이 브라우저에만 기억했다가 다음에 채운다 (서버로 보내지 않음)
+const SAVED = 'partypick.party'
+try {
+  const s = JSON.parse(localStorage.getItem(SAVED) || 'null')
+  if (s?.members?.length) members.value = s.members.slice(0, MAX_MEMBERS)
+  if (s?.filters) filters.value = { ...emptyFilters(), ...s.filters }
+} catch { /* 깨진 값은 무시 */ }
+watch([members, filters], () => localStorage.setItem(SAVED, JSON.stringify({ members: members.value, filters: filters.value })), { deep: true })
+function forget() {
+  localStorage.removeItem(SAVED)
+  members.value = [account.value?.steam_profile || '']
+  filters.value = emptyFilters()
+}
 
 // 오른쪽 '혼자 찾기' 칸은 처음 화면 (친구 0명, 조건 접힘)의 왼쪽 높이에 맞춰 둔다.
 // 왼쪽이 늘어나도 따라 늘지 않는다. 두 칸이 위아래로 쌓이는 좁은 화면에서는 높이를 정하지 않는다
@@ -118,7 +132,10 @@ async function submit() {
       <input v-model="members[i]" :placeholder="`${who(i)}: 스팀 ID 또는 프로필 주소`" />
       <button v-if="i > 0" class="ghost" @click="members.splice(i, 1)" :aria-label="`${who(i)} 삭제`">✕</button>
     </div>
-    <button v-if="members.length < MAX_MEMBERS" class="ghost add" @click="members.push('')">+ 친구 추가</button>
+    <div class="row add-row">
+      <button v-if="members.length < MAX_MEMBERS" class="ghost add" @click="members.push('')">+ 친구 추가</button>
+      <button class="ghost add forget" type="button" title="이 브라우저에 기억해 둔 스팀 ID와 조건을 지워요" @click="forget">입력 지우기</button>
+    </div>
   </section>
 
   <FilterForm v-model="filters" />

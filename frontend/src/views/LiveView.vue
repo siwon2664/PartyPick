@@ -16,6 +16,9 @@ const multi = ref(false)    // 12/22 시험: 멀티 게임만
 const picked = ref(null)
 watch(platform, () => (picked.value = null))
 
+// 12/22 시험: 플랫폼별 지금 방송 수 (스팀 게임에 이어진 방송, 성인 방송 제외)
+const { data: counts } = useLive(() => '/api/v1/live-streams?limit=1')
+const countOf = (k) => (k === 'all' ? counts.value?.meta.total : counts.value?.meta.by_platform?.[k])
 const { data, error, load } = useLive(() => `/api/v1/trends?window=1h&sort=viewers&platform=${platform.value}&limit=10&on_sale=${onSale.value}&multi=${multi.value}`)
 const viewers = (g) => g.trend.viewers_now
 const top = ref(null)      // 시청자 많은 게임 칸
@@ -37,7 +40,7 @@ function unpick() {
 
   <div class="toolbar">
     <div class="tabs" role="group" aria-label="방송 플랫폼">
-      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}</button>
+      <button v-for="(name, k) in PLATFORMS" :key="k" :aria-pressed="platform === k" @click="platform = k">{{ name }}<small v-if="countOf(k) != null" class="tab-n">{{ num(countOf(k)) }}</small></button>
     </div>
     <div class="tabs" role="group" aria-label="거르기">
       <button :aria-pressed="onSale" @click="onSale = !onSale">할인 중만</button>

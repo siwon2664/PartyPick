@@ -99,3 +99,35 @@ def steam(request):
         return bad("스팀 프로필 주소나 ID 모양이 아니에요. 예: https://steamcommunity.com/id/이름")
     Profile.objects.update_or_create(user=request.user, defaults={"steam_profile": text})
     return JsonResponse(me(request.user))
+
+
+# ---------- 12/22 시험: 최근 고른 게임 ----------
+
+def recent_picks(user, limit=5):
+    """로그인한 채로 '이 게임으로 할게요'를 누르고 취소하지 않은 게임, 최근 순 (같은 게임은 한 번)."""
+    from events.models import UserEvent
+    last = {}
+    for e in UserEvent.objects.filter(user=user).order_by("created_at"):
+        last[(e.run_id, e.app_id)] = e
+    picks, seen = [], set()
+    for e in sorted(last.values(), key=lambda e: e.created_at, reverse=True):
+        if e.type == "final_pick" and e.app_id not in seen:
+            seen.add(e.app_id)
+            picks.append(e)
+    return picks[:limit]
+
+
+@require_GET
+def picks(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"data": []})
+    rows = recent_picks(request.user)
+    names = {}
+    try:
+        from trends import views as T
+        names = T.names([e.app_id for e in rows]) if rows else {}
+    except Exception:
+        pass   # 이름을 못 읽어도 목록은 준다
+    return JsonResponse({"data": [{"app_id": e.app_id, "name": names.get(e.app_id),
+                                   "picked_at": e.created_at.isoformat()} for e in rows]},
+                        json_dumps_params={"ensure_ascii": False})
