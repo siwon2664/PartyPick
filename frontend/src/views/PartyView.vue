@@ -6,7 +6,8 @@ import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import PageHead from '../components/PageHead.vue'
 import PartyHud from '../components/PartyHud.vue'
-import { parties, partyError, removeParty, saveParty } from '../parties'
+import MyParties from '../components/MyParties.vue'
+import { openedId, renameParty, saveParty, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -35,6 +36,7 @@ function forget() {
   localStorage.removeItem(SAVED)
   members.value = [account.value?.steam_profile || '']
   filters.value = emptyFilters()
+  partyName.value = ''
 }
 
 // 오른쪽 '혼자 찾기' 칸은 기본 화면 (혼자, 조건 없음·접힘)의 왼쪽 높이에 맞춰 둔다.
@@ -116,25 +118,35 @@ async function addLive(r) {
 // 파티 저장: 지금 보이는 결과를 받을 때 쓴 파티원·조건과 함께 둔다 (그 뒤에 입력칸을 고쳐도 섞이지 않게)
 const asked = ref(null) // { members: [넣은 글], filters }
 const opened = ref(null) // 저장한 파티를 열어 보는 중이면 그 파티
-const saveName = ref('')
+const partyName = ref('') // 비우면 닉네임을 이어 붙인 이름
 const saving = ref('') // '' | 'busy' | 'done'
 const saveError = ref('')
-const label = (m, i) => m.nickname || who(i)
 const askedMembers = computed(() => (asked.value?.members || []).map((profile) => ({ profile, nickname: names.value[profile] ?? null })))
-const autoName = computed(() => askedMembers.value.map(label).join(', ').slice(0, 40))
+const nameOf = (list) => list.map((m) => m.trim()).filter(Boolean).map((m, i) => names.value[m] || who(i)).join(', ').slice(0, 40)
 const day = (iso) => new Date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
 
 async function save() {
   saving.value = 'busy'
   saveError.value = ''
   try {
-    await saveParty({ name: saveName.value.trim() || autoName.value, members: askedMembers.value, filters: asked.value.filters,
+    const p = await saveParty({ name: partyName.value.trim() || nameOf(asked.value.members), members: askedMembers.value, filters: asked.value.filters,
       result: result.value, at: new Date().toISOString() })
-    saving.value = 'done'
+    ;[opened.value, openedId.value, partyName.value, saving.value] = [p, p.id, p.name, 'done']
   } catch (e) {
     saveError.value = e.message
     saving.value = ''
   }
+}
+
+// 저장한 파티를 보는 중에 이름을 고치면 저장한 이름도 바꾼다
+async function rename() {
+  const name = partyName.value.trim() || nameOf(asked.value?.members || members.value)
+  if (!opened.value || name === opened.value.name) return
+  saveError.value = ''
+  try {
+    await renameParty(opened.value.id, name)
+    ;[opened.value, partyName.value] = [{ ...opened.value, name }, name]
+  } catch (e) { saveError.value = e.message }
 }
 
 const results = ref(null)
@@ -145,20 +157,16 @@ async function open(p) {
   filters.value = { ...emptyFilters(), ...p.filters }
   asked.value = { members: [...members.value], filters: { ...filters.value } }
   ;[result.value, opened.value, error.value, runId.value, chosen.value] = [p.result, p, '', uuid(), null]
+  ;[partyName.value, openedId.value, saving.value, saveError.value] = [p.name, p.id, '', '']
   addLive(result.value)
   await nextTick()
   results.value?.scrollIntoView({ behavior: 'smooth' })
 }
 
-const deleting = ref(null) // ✕를 한 번 누른 파티. 한 번 더 눌러야 지운다
-async function remove(p) {
-  if (deleting.value !== p.id) return (deleting.value = p.id)
-  try {
-    await removeParty(p)
-    if (opened.value?.id === p.id) opened.value = null
-  } catch (e) { partyError.value = e.message }
-  deleting.value = null
-}
+// 목록 (오른쪽 칸이나 맨 아래)에서 누른 파티를 연다. 지우면 보던 추천은 저장 안 한 상태로 돌아간다
+watch(wanted, (p) => { if (p) { wanted.value = null; open(p) } })
+watch(openedId, (id) => { if (!id) opened.value = null })
+onBeforeUnmount(() => (openedId.value = null))
 
 async function submit() {
   const ids = members.value.map((m) => m.trim()).filter(Boolean)
@@ -169,7 +177,7 @@ async function submit() {
     const used = { ...filters.value }
     result.value = await recommend(ids, used)
     asked.value = { members: ids, filters: used }
-    ;[opened.value, saveName.value, saving.value, saveError.value] = [null, '', '', '']
+    ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
     addLive(result.value)
   } catch (e) {
@@ -211,6 +219,10 @@ async function submit() {
   </div>
 
   <PartyHud :style="hudHeight ? { minHeight: `${hudHeight}px` } : null" :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
+    <template v-if="filled || opened" #top>
+      <label class="party-name"><span>파티명</span>
+        <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" @change="rename" @keydown.enter="$event.target.blur()" /></label>
+    </template>
     <button class="primary" :disabled="loading" @click="submit">
       {{ loading ? '추천 중… (처음엔 20초쯤 걸려요)' : '▶ 게임 추천 받기' }}
     </button>
@@ -229,13 +241,9 @@ async function submit() {
     <section ref="results" class="results">
       <div class="cond-head">
         <h3>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h3>
-        <span v-if="opened" class="hint">저장한 파티 · {{ opened.name }} · {{ day(opened.at) }}. 가격은 지금 값이에요.
-          <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></span>
-        <p v-else-if="saving === 'done'" class="hint" role="status">✓ 저장했어요. 아래 "내 파티"에서 다시 볼 수 있어요.</p>
-        <form v-else-if="result.games.length" class="save-party" @submit.prevent="save">
-          <input v-model="saveName" maxlength="40" :placeholder="autoName" aria-label="파티 이름" />
-          <button :disabled="saving === 'busy'">파티 저장</button>
-        </form>
+        <span v-if="opened" class="hint" role="status">{{ saving === 'done' ? '✓ 저장했어요' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
+          <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></span>
+        <button v-else-if="result.games.length" :disabled="saving === 'busy'" @click="save">파티 저장</button>
       </div>
       <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
       <ul class="notes">
@@ -266,22 +274,6 @@ async function submit() {
     </section>
   </template>
 
-  <section>
-    <div class="cond-head">
-      <h3>내 파티</h3>
-      <span v-if="account === null" class="hint">이 브라우저에만 저장돼요. <RouterLink to="/login">로그인</RouterLink>하면 계정으로 옮겨서 다른 기기에서도 볼 수 있어요.</span>
-    </div>
-    <p v-if="partyError" class="error" role="alert">{{ partyError }}</p>
-    <p v-if="!parties.length" class="hint">추천을 받고 "파티 저장"을 누르면 여기에 모여요. 다시 볼 때는 기다리지 않아도 돼요.</p>
-    <ul v-else class="parties">
-      <li v-for="p in parties" :key="p.id" :class="{ on: opened?.id === p.id }">
-        <button class="party" @click="open(p)">
-          <b class="clip">{{ p.name }}</b>
-          <small class="clip">{{ p.members.map(label).join(', ') }}</small>
-          <small class="clip">{{ day(p.at) }} · {{ p.result.games.slice(0, 3).map((g) => g.name).join(', ') }}</small>
-        </button>
-        <button class="ghost" :aria-label="`${p.name} 삭제`" @click="remove(p)" @blur="deleting = null">{{ deleting === p.id ? '삭제할까요?' : '✕' }}</button>
-      </li>
-    </ul>
-  </section>
+  <!-- 오른쪽 칸이 없는 좁은 화면에서만 (넓으면 RecentSide 맨 위) -->
+  <MyParties class="below" />
 </template>

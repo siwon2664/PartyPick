@@ -789,8 +789,6 @@ input.named { font-weight: 700; }
 
 /* 추천 탭: 파티 저장과 '내 파티' 목록 */
 .results { scroll-margin-top: 80px; }
-.save-party { display: flex; gap: 8px; flex: 0 1 360px; }
-.save-party input { flex: 1; min-width: 0; }
 .parties { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; }
 .parties li { display: flex; align-items: center; min-width: 0; background: var(--sunk); border: 1px solid var(--line); border-radius: var(--r); }
 .parties li.on { border-color: var(--accent); }
@@ -799,3 +797,10 @@ input.named { font-weight: 700; }
 .party:hover b { color: var(--accent); }
 .party small { color: var(--muted); font-weight: 400; font-size: 12.5px; }
 .parties .ghost { padding: 10px 12px; flex: none; }
+.party-name { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+.party-name input { flex: 1; min-width: 0; }
+/* 내 파티: 1760px 이상이면 오른쪽 칸에, 아니면 추천 화면 맨 아래에 */
+.rside .my-parties { flex: none; }
+.rside .parties { grid-template-columns: minmax(0, 1fr); gap: 8px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; }
+.rside .rs-box { flex: none; }
+@media (min-width: 1760px) { .my-parties.below { display: none; } }

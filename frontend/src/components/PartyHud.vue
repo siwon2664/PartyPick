@@ -22,6 +22,7 @@ const chips = computed(() => {
   <aside class="win hud-side">
     <div class="win-bar"><span>{{ title }}</span></div>
     <div class="win-body">
+      <slot name="top" />
       <template v-if="max">
         <p class="mrow"><span>인원</span><b class="num">{{ count }} / {{ max }}</b></p>
         <span class="meter"><i v-for="n in max" :key="n" :class="{ on: n <= count }" /></span>

@@ -2,8 +2,9 @@
 
 GET    /api/v1/saved-parties       → {"data": [{"id", "name", "members", "filters", "result", "at"}]} 최근에 저장한 순
 POST   /api/v1/saved-parties       {"name", "members": [{"profile", "nickname"}], "filters", "result", "at"} → {"data": 저장한 것}
+PATCH  /api/v1/saved-parties/<id>  {"name"} → {"data": 바꾼 것}
 DELETE /api/v1/saved-parties/<id>
-로그인해야 하고 자기 것만 보인다. POST·DELETE는 X-CSRFToken 헤더가 필요하다.
+로그인해야 하고 자기 것만 보인다. POST·PATCH·DELETE는 X-CSRFToken 헤더가 필요하다.
 """
 import json
 
@@ -28,6 +29,10 @@ def _out(p):
     return {**p.data, "id": p.id, "name": p.name}
 
 
+def _text(v, n):
+    return isinstance(v, str) and 1 <= len(v.strip()) <= n
+
+
 def _clean(raw):
     """화면이 준 값에서 아는 항목만 남긴다. 모양이 다르면 ValueError."""
     if len(raw) > MAX_BYTES:
@@ -35,12 +40,11 @@ def _clean(raw):
     b = json.loads(raw)
     if not isinstance(b, dict):
         raise ValueError
-    text = lambda v, n: isinstance(v, str) and 1 <= len(v.strip()) <= n
     members, result = b.get("members"), b.get("result")
-    ok = (text(b.get("name"), 40) and text(b.get("at"), 40) and isinstance(b.get("filters"), dict)
+    ok = (_text(b.get("name"), 40) and _text(b.get("at"), 40) and isinstance(b.get("filters"), dict)
           and isinstance(members, list) and 1 <= len(members) <= 8
-          and all(isinstance(m, dict) and text(m.get("profile"), 200)
-                  and (m.get("nickname") is None or text(m["nickname"], 100)) for m in members)
+          and all(isinstance(m, dict) and _text(m.get("profile"), 200)
+                  and (m.get("nickname") is None or _text(m["nickname"], 100)) for m in members)
           and isinstance(result, dict) and isinstance(result.get("games"), list) and isinstance(result.get("members"), list))
     if not ok:
         raise ValueError
@@ -65,9 +69,22 @@ def saved_parties(request):
     return reply(_out(SavedParty.objects.create(user=request.user, name=name, data=data)), 201)
 
 
-@require_http_methods(["DELETE"])
+@require_http_methods(["PATCH", "DELETE"])
 def saved_party(request, party_id):
     if not request.user.is_authenticated:
         return error("LOGIN_REQUIRED", "로그인이 필요해요", 401)
-    n, _ = SavedParty.objects.filter(user=request.user, id=party_id).delete()
-    return reply(None) if n else error("NOT_FOUND", "저장한 파티가 없어요", 404)
+    p = SavedParty.objects.filter(user=request.user, id=party_id).first()
+    if p is None:
+        return error("NOT_FOUND", "저장한 파티가 없어요", 404)
+    if request.method == "DELETE":
+        p.delete()
+        return reply(None)
+    try:
+        name = json.loads(request.body)["name"]
+        if not _text(name, 40):
+            raise ValueError
+    except (ValueError, KeyError, TypeError):
+        return error("INVALID_PARTY", "파티 이름은 1~40자로 해 주세요", 400)
+    p.name = name.strip()
+    p.save(update_fields=["name"])
+    return reply(_out(p))

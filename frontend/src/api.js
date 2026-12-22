@@ -13,11 +13,13 @@ export const get = (url) => request(url)
 // Django가 준 CSRF 쿠키를 헤더로 돌려보낸다 (로그인 API가 확인함. 추천 API는 확인하지 않음)
 const csrf = () => document.cookie.match(/(?:^|; )csrftoken=([^;]*)/)?.[1] ?? ''
 
-export const post = (url, body) => request(url, {
-  method: 'POST',
+const send = (method) => (url, body) => request(url, {
+  method,
   headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
   body: JSON.stringify(body ?? {}),
 })
+export const post = send('POST')
+export const patch = send('PATCH')
 
 export const del = (url) => request(url, { method: 'DELETE', headers: { 'X-CSRFToken': csrf() } })
 

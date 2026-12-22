@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useLive } from '../api'
+import { parties } from '../parties'
+import MyParties from './MyParties.vue'
 
 // 12/22 시험: 모든 화면 오른쪽 칸 (나무위키 '최근 변경'처럼). 좁은 화면에서는 CSS로 숨긴다.
 // 위: 지금 뜨는 게임 1~5위 (급상승 1시간). 아래: 최근 일어난 일 (할인 시작·방송 급상승·다른 사람이 고른 게임)
@@ -35,7 +37,9 @@ const measure = () => {
   const first = page && [...page.children].find((e) => !e.matches('.phead, .toolbar') && e.offsetHeight > 0)
   offset.value = first ? Math.max(0, Math.round(first.getBoundingClientRect().top - page.getBoundingClientRect().top)) : 0
 }
-const shown = computed(() => (news.value?.data || []).slice(0, Math.max(6, 12 - Math.round(offset.value / 49))))
+// 추천 화면에서는 '내 파티' 칸 높이 (머리말·안내 약 140px + 파티마다 90px, 세 개부터는 안에서 스크롤)만큼 더 줄인다
+const mine = computed(() => (route.path === '/party' ? 140 + Math.min(parties.value.length, 3) * 90 : 0))
+const shown = computed(() => (news.value?.data || []).slice(0, Math.max(mine.value ? 3 : 6, 12 - Math.round((offset.value + mine.value) / 49))))
 let ro
 onMounted(() => {
   ro = new ResizeObserver(measure)
@@ -49,6 +53,7 @@ onBeforeUnmount(() => ro?.disconnect())
 
 <template>
   <aside class="rside" aria-label="실시간 소식" :style="offset ? { marginTop: `${offset}px` } : null">
+    <MyParties v-if="route.path === '/party'" class="rs-box" />
     <section class="rs-box">
       <h3 class="rs-head">지금 뜨는 게임</h3>
       <ol class="rs-top">

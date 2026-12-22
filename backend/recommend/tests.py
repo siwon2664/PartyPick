@@ -204,6 +204,9 @@ class SavedPartyTest(TestCase):
         self.assertEqual({k: got[1][k] for k in ("members", "filters", "result", "at")}, {k: self.PARTY[k] for k in ("members", "filters", "result", "at")})
         one = f"{self.URL}/{got[1]['id']}"
         self.assertEqual(b.get(self.URL).json()["data"], [])                 # 남의 파티는 안 보이고 못 지운다
+        rename = lambda c, n: c.patch(one, json.dumps({"name": n}), content_type="application/json")
+        self.assertEqual([rename(b, "남의 것").status_code, rename(a, "").status_code, rename(a, 3).status_code], [404, 400, 400])
+        self.assertEqual(rename(a, " 토요일 ").json()["data"], {**got[1], "name": "토요일"})
         self.assertEqual((b.delete(one).status_code, a.delete(one).status_code, a.delete(one).status_code), (404, 200, 404))
 
     def test_limits(self):
@@ -217,7 +220,7 @@ class SavedPartyTest(TestCase):
     def test_csrf(self):
         c = self.client_class(enforce_csrf_checks=True)
         c.force_login(get_user_model().objects.create_user("a1"))
-        self.assertEqual((self.save(c).status_code, c.delete(self.URL + "/1").status_code), (403, 403))
+        self.assertEqual((self.save(c).status_code, c.delete(self.URL + "/1").status_code, c.patch(self.URL + "/1").status_code), (403, 403, 403))
 
 
 class SpaTest(SimpleTestCase):
