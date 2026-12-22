@@ -285,7 +285,7 @@ body { padding: 0; }
 .topbar { display: block; background: #1B1B1B; color: #F3E8C8; border-bottom: 4px solid var(--shadow); position: sticky; top: 0; z-index: 10; }
 .topbar-in { max-width: 1180px; margin: 0 auto; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--pixel); font-size: 20px; color: #F3E8C8; text-decoration: none; }
-.mark { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }   /* public/favicon.svg와 같은 그림 */
+.mark { width: 24px; height: 24px; flex: none; image-rendering: pixelated; }   /* public/icon.svg와 같은 그림 (탭 아이콘) */
 .topbar .gnav { flex: 1; border: 0; margin: 0; justify-content: center; gap: 4px; }
 .topbar .gnav a { color: #CDBB8A; font-size: 13px; padding: 6px 10px; }
 .topbar .gnav a:hover { color: #FFFFFF; }

@@ -10,7 +10,7 @@ import TrendBadge from '../components/TrendBadge.vue'
 
 const WINDOWS = { '1h': '1시간', '7d': '7일', '30d': '30일' }
 const PLATFORMS = { all: '전체', twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }
-const span = ref('1h')
+const span = ref('7d')   // 그래프 기본은 7일 (12/22). 순위와 배율은 기간과 상관없이 지금 값
 const platform = ref('all')
 // 처음엔 모두 접어 둔다. 홈에서 게임을 골라 왔을 때만 그 게임을 펼친다 (12/21)
 const open = ref(Number(useRoute().query.game) || null)
