@@ -156,9 +156,9 @@ async function submit() {
 
   <!-- 결과가 나오기 전 아래 칸: 쓰는 순서 세 단계 (12/22) -->
   <ol v-if="!result && !loading" class="how3" aria-label="추천 받는 순서">
-    <li><p class="how3-t"><span class="step">1</span><b>누가 할지 넣어요</b></p><small>내 스팀 ID를 넣고, 친구와 하면 "+ 친구 추가"로 최대 8명까지 넣어요.</small></li>
-    <li><p class="how3-t"><span class="step">2</span><b>조건을 넣어요</b></p><small>말로 쓰고 "조건으로 바꾸기"를 누르거나 "세부 조건"에서 직접 골라요.</small></li>
-    <li><p class="how3-t"><span class="step">3</span><b>추천 받기를 눌러요</b></p><small>AI가 모두에게 맞는 게임을 이유와 함께 골라 줘요. 처음엔 20초쯤 걸려요.</small></li>
+    <li><p class="how3-t"><span class="step">1</span><b>누가 할지 넣어요</b></p><small>내 스팀 ID를 넣고, 친구와 하면 "+ 친구 추가"로 최대 8명까지 더해요. 프로필이 공개여야 기록을 읽을 수 있어요.</small></li>
+    <li><p class="how3-t"><span class="step">2</span><b>조건을 넣어요</b></p><small>말로 쓰고 "조건으로 바꾸기"를 누르거나 "세부 조건"에서 직접 골라요. 비워 두면 전체에서 골라요.</small></li>
+    <li><p class="how3-t"><span class="step">3</span><b>추천 받기를 눌러요</b></p><small>누르면 AI가 모두에게 맞는 게임을 골라 이유와 함께 보여 줘요. 처음엔 20초쯤 걸려요.</small></li>
   </ol>
 
   <template v-if="result">
