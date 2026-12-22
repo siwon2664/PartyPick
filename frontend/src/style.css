@@ -744,20 +744,20 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .tilt:hover { transform: perspective(700px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translate3d(0, -3px, 0) scale(1.02); }
 .t10-poster, .card, .sale { transition: transform .18s ease-out, box-shadow .18s; }
 
-/* ── 오른쪽 '실시간 소식' 칸 (12/22 시험, 나무위키 '최근 변경'처럼): 1280px 이상에서 본문 오른쪽에 붙는다 ── */
+/* ── 오른쪽 '실시간 소식' 칸 (12/22 시험, 나무위키 '최근 변경'처럼) ──
+   본문 폭 (1360px)은 그대로 두고, 자리가 남는 화면 (1760px 이상)에서만 본문을 왼쪽으로 밀고 오른쪽에 붙인다.
+   상단 바·바닥글도 같은 폭으로 넓혀 왼쪽 끝을 맞춘다 */
 .page { display: flex; flex-direction: column; gap: 32px; min-width: 0; }
 .rside { display: none; }
-@media (min-width: 1280px) {
-  .wrap.with-side { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+@media (min-width: 1760px) {
+  .wrap.with-side { max-width: 1664px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+  .topbar-in, .foot { max-width: 1664px; }
   .rside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow-y: auto; scrollbar-width: thin; }
-  /* 홈 두 줄은 본문이 좁아진 만큼 한 화면 4칸씩, 끝 맞춤 그대로 */
-  .t10 > li { width: calc((100% - 48px) / 4); }
-  .sale-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .sale-grid > li:nth-child(n + 5) { display: none; }
 }
 .rs-box { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); }
-.rs-head { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 7px; }
-.rs-head .ld { margin: 0; vertical-align: 0; }
+.rs-head { margin: 0; padding-bottom: 10px; font-size: 15px; display: flex; align-items: center; gap: 7px; }
+/* 머리말 선 위아래 간격을 같게: 목록 첫 줄은 위 여백을 줄인다 */
+.rs-top li:first-child a, .rs-feed li:first-child a { padding-top: 2px; }
 .rs-more { margin-left: auto; font-size: 20px; line-height: 1; color: var(--muted); text-decoration: none; padding: 0 4px; }
 .rs-more:hover { color: var(--accent); }
 .rs-top, .rs-feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

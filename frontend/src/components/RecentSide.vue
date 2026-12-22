@@ -29,7 +29,7 @@ const ICON = { sale_start: '%', surge: '▲', pick: '★' }
 <template>
   <aside class="rside" aria-label="실시간 소식">
     <section class="rs-box">
-      <h3 class="rs-head"><span class="ld" aria-hidden="true" /> 지금 뜨는 게임</h3>
+      <h3 class="rs-head">지금 뜨는 게임</h3>
       <ol class="rs-top">
         <li v-for="g in top?.data || []" :key="g.app_id">
           <RouterLink :to="`/games/${g.app_id}`"><b>{{ g.rank }}</b><span class="clip">{{ g.name || '이름 확인 중' }}</span></RouterLink>
@@ -39,7 +39,7 @@ const ICON = { sale_start: '%', surge: '▲', pick: '★' }
 
     <section class="rs-box">
       <h3 class="rs-head">
-        <span class="ld" aria-hidden="true" /> 최근 소식
+        최근 소식
         <RouterLink to="/trends" class="rs-more" aria-label="급상승 전체 보기">›</RouterLink>
       </h3>
       <p v-if="news && !news.data.length" class="rs-none">최근 소식이 없어요.</p>
