@@ -574,7 +574,7 @@ erDiagram
 | 쓰는 사람 | 필드 | 주기 |
 |---|---|---|
 | B (Spark) | `name, aliases, description, tags, genres, platforms, languages, release_date, is_free, online_coop, online_pvp, local_multi, max_players, review_count, positive_ratio, info_updated_at` + 12/19에 더함: `name_en`, `header_image`, `korean` (한국어 지원, A의 필터가 씀), `is_candidate` (추천 후보 24,274개. 색인에는 공유 데이터의 게임 256,632개가 모두 있으니 후보만 볼 때 `term is_candidate: true`) | 하루 |
-| B (Flink) | `price_krw, discount_pct, price_updated_at` | 1시간 |
+| B (Flink) | `price_krw, discount_pct, price_updated_at` + 12/22 더함 `initial_krw` (할인 전 가격), `discount_end_at` (할인이 끝나는 시각 UTC, 할인 중이 아니면 null) | 1시간 |
 | A (임베딩) | `doc_text, doc_hash, doc_vector, embedding_model, doc_updated_at` | 하루, `doc_hash`가 바뀐 게임만 |
 
 - 색인은 B가 만들고 둘 다 별칭 `games`로만 접근한다 (실제 색인은 `games-v1`). 삭제도 B가 한다
@@ -593,7 +593,7 @@ erDiagram
 - `updated_at`은 문서에 쓰인 가장 늦은 수집 시각 (`polled_at`). 수집 후 약 40초 안에 들어온다 ✅
 - `recent_positive_ratio`는 12/20부터 채운다 (아래 리뷰). `chat_per_min`은 12/20부터 채운다 (아래 채팅 수). `game-stats` 메시지에는 늘 null로 들어가고 (다른 흐름이 채움), 색인 문서에 없으면 null로 읽으면 된다. `final_picks_7d`는 12/20부터 `user-events`로 채운다 (아래 많이 고르는 게임)
 
-**가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at`을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
+**가격과 할인 시작 (12/19 B가 만듦)**: 수집기 `collectors/prices.py`가 매시 10분에 추천 후보 24,274개의 한국 상점 가격을 받는다 (`IStoreBrowseService/GetItems`, 100개씩). Flink 흐름 `streaming/prices_job.py`가 지난 시간과 비교해 `game-prices`로 내고, `game_stats_loader.py`가 `games`의 `price_krw, discount_pct, price_updated_at` (12/22부터 `initial_krw, discount_end_at`도)을 고친다. 가격을 모르면 (출시 전 등 null) 이전 가격을 둔다
 - `alerts` 색인 (별칭, 실제 `alerts-v1`, 매핑 `infra/elasticsearch/alerts.json`): 지난 시간 할인 0 → 이번 할인 > 0이면 `type = sale_start`, `value` = 할인율. 문서 ID `app_id-sale_start-한국날짜`라 하루에 한 번. 더한 항목 `price_krw, initial_krw, discount_end_at`. 처음 본 게임은 알리지 않는다
 - 급상승 `surge` 🔸: `game-stats` 상태가 `hot`이 아니었다가 `hot`이 되면 (Flink가 `game-stats` 메시지에 더한 항목 `surge_started: true`). `value` = `viewer_ratio`, 더한 항목 `viewers_now, players_now, player_ratio`. 하루에 한 게임 한 번 (문서 ID `app_id-surge-한국날짜`)
 

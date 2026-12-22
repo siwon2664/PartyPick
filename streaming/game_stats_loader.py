@@ -131,7 +131,10 @@ def price_actions(doc, name=None):
     if doc.get("price_krw") is not None:
         out.append({"_op_type": "update", "_index": GAMES, "_id": str(doc["app_id"]),
                     "doc": {"price_krw": doc["price_krw"], "discount_pct": doc.get("discount_pct"),
-                            "price_updated_at": doc["price_updated_at"]}})
+                            "price_updated_at": doc["price_updated_at"],
+                            # 12/22 더함: 할인 전 가격과 할인이 끝나는 시각 (할인 중이 아니면 null로 지움).
+                            # 할인 시작 알림은 수집 뒤에 시작한 할인만 있어서, 이미 할인 중이던 게임도 끝나는 날을 알 수 있게
+                            "initial_krw": doc.get("initial_krw"), "discount_end_at": doc.get("discount_end_at")}})
     if doc.get("sale_started"):
         day = parse(doc["price_updated_at"]).astimezone(KST).strftime("%Y%m%d")
         out.append({"_op_type": "index", "_index": ALERTS, "_id": f"{doc['app_id']}-sale_start-{day}",

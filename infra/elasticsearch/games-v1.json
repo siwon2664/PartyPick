@@ -20,7 +20,7 @@
       "contract": "README 3.6 계약 ②. 별칭 games로만 접근. 쓸 때는 _update + doc_as_upsert만",
       "owners": {
         "B_daily": "name, name_en, aliases, description, tags, genres, platforms, languages, release_date, is_free, online_coop, online_pvp, local_multi, max_players, review_count, positive_ratio, header_image, korean, is_candidate, info_updated_at",
-        "B_hourly": "price_krw, discount_pct, price_updated_at",
+        "B_hourly": "price_krw, discount_pct, price_updated_at, initial_krw, discount_end_at",
         "A": "doc_text, doc_hash, doc_vector, embedding_model, doc_updated_at"
       }
     },
@@ -51,6 +51,8 @@
       "price_krw": { "type": "integer" },
       "discount_pct": { "type": "float" },
       "price_updated_at": { "type": "date" },
+      "initial_krw": { "type": "integer" },
+      "discount_end_at": { "type": "date" },
 
       "doc_text": { "type": "text", "analyzer": "ko" },
       "doc_hash": { "type": "keyword" },
