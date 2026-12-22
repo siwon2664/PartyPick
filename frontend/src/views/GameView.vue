@@ -150,7 +150,6 @@ const streamLimit = ref(4)
           </p>
           <p class="hbtns">
             <button v-if="wantVideo" class="btn white" @click="bigTrailer">▶ 트레일러 크게 보기</button>
-            <button class="btn ghost" @click="toStreams">지금 방송 보기</button>
             <!-- 12/23: 소리·멈춤도 트레일러 버튼 옆으로 모음 (예전엔 오른쪽 위에 따로 떠 있었음) -->
             <template v-if="wantVideo">
               <button class="vb" :aria-pressed="!muted" :aria-label="muted ? '트레일러 소리 켜기' : '트레일러 소리 끄기'" :title="muted ? '소리 켜기' : '소리 끄기'" @click="toggleSound">{{ muted ? '🔇' : '🔊' }}</button>
@@ -172,8 +171,9 @@ const streamLimit = ref(4)
 
     <div class="in">
       <ul class="stats">
-        <li>
-          <small>방송 시청자</small>
+        <li class="go-streams" role="button" tabindex="0" aria-label="방송 시청자, 누르면 지금 방송으로 내려가요"
+          @click="toStreams" @keydown.enter.prevent="toStreams" @keydown.space.prevent="toStreams">
+          <small>방송 시청자<span class="jump-hint">방송 보기 ↓</span></small>
           <b class="num">{{ num(d.live?.trend.viewers_now) }}</b>
           <template v-if="plats.length">
             <span class="stk" aria-hidden="true"><i v-for="p in plats" :key="p.platform" :style="{ flex: p.viewers_now / platSum, background: PCOLOR[p.platform] }" /></span>
@@ -274,8 +274,21 @@ const streamLimit = ref(4)
 <style>
 .gv-hero { height: 700px; }
 .gv-hero .phero-bg video { background: #000; }
-.gv-hero::after { background: linear-gradient(90deg, rgb(var(--bg-rgb) / .95) 26%, rgb(var(--bg-rgb) / .7) 48%, transparent 72%), linear-gradient(0deg, var(--bg) 4%, transparent 45%),
-  linear-gradient(180deg, rgb(var(--bg-rgb) / .94) 4%, rgb(var(--bg-rgb) / .5) 16%, transparent 32%); }
+/* 12/23: 트레일러 칸은 밝은 테마에서도 어둡게 (흰 막이 영상을 가렸음). 위 메뉴 바도 이 화면에서는 어둡게 맞춘다 */
+:root { --page-rgb: var(--bg-rgb); }   /* 바깥 페이지 바탕색 (아래 끝을 페이지와 이어 주려고) */
+.gv-hero, body:has(.gv-hero) .gh {
+  --bg: #0B0A0E; --bg-rgb: 11 10 14; --panel: #17151C; --panel2: #24212B; --line: #2A2732; --line2: #3A3644;
+  --ink: #FFFFFF; --soft: #DDD8E6; --muted: #A7A1B4; --faint: #6F6A7B;
+  --violet3: #B57BFF; --violet-ink: #C79BFF; --gold: #FFC94D; --green: #2EE59D; --green-ink: #7CF0BE; --sky: #4FB3FF;
+  --glass: #17151Ccc; --chip: #FFFFFF1f; color-scheme: dark; color: var(--ink);
+}
+.gv-hero::after { background:
+  linear-gradient(0deg, rgb(var(--page-rgb)) 0, rgb(var(--page-rgb) / 0) 12%),
+  linear-gradient(90deg, rgb(var(--bg-rgb) / .9) 16%, rgb(var(--bg-rgb) / .6) 36%, rgb(var(--bg-rgb) / .2) 56%, transparent 68%),
+  linear-gradient(0deg, rgb(var(--bg-rgb)) 4%, transparent 40%),
+  linear-gradient(180deg, rgb(var(--bg-rgb) / .85) 2%, rgb(var(--bg-rgb) / .35) 14%, transparent 28%); }
+.gv-hero .ht { text-shadow: 0 1px 14px rgb(0 0 0 / .6); }
+.gv-hero .ht .btn, .gv-hero .ht .vb, .gv-hero .facts span, .gv-hero .tbadge { text-shadow: none; }
 .gv-in { height: 100%; padding-top: 124px; padding-bottom: 0; }
 .vb { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 1px solid #ffffff59; border-radius: 50%; background: #0B0A0E66; backdrop-filter: blur(6px); font-size: 17px; font-weight: 500; color: #fff; }
 .vb:hover { background: #0B0A0Ecc; }
@@ -311,6 +324,9 @@ const streamLimit = ref(4)
 
 .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 22px; position: relative; z-index: 3; }
 .stats li { background: var(--panel); border-radius: 18px; padding: 20px 22px; border: 1px solid var(--chip); min-width: 0; }
+.go-streams { cursor: pointer; transition: border-color .15s; }
+.go-streams:hover, .go-streams:focus-visible { border-color: var(--violet2); }
+.jump-hint { float: right; font-weight: 500; color: var(--violet-ink); }
 .stats small { display: block; font-size: 13.5px; font-weight: 500; color: var(--soft); }
 .stats li > b { font: 700 34px/1.2 var(--font); display: block; margin-top: 4px; }
 .stats p { font-size: 13px; color: var(--muted); margin-top: 4px; }
