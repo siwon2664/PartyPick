@@ -449,7 +449,6 @@ async function submit() {
   <section v-if="result" class="sec in results">
     <div class="shead">
       <div>
-        <p class="k2">{{ forWhom }} 맞는 게임 {{ result.games.length }}개</p>
         <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
       </div>
       <div v-if="result.games.length" class="res-side">
@@ -458,15 +457,15 @@ async function submit() {
           <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
           <button class="btn ghost sm" @click="copy">{{ copied || '결과 복사' }}</button>
         </p>
-        <!-- 12/23: 결과 제목 아래에서 저장 버튼 옆으로 옮김 -->
-        <label v-if="account && result.members.length > 1 && !opened?.invited" class="share">
-          <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
-          <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
       </div>
     </div>
     <div class="res-info">
       <p v-if="opened" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
         <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></p>
+      <!-- 12/23: 저장한 파티에만 붙는 설정이라 저장한 뒤 "저장했어요" 줄 아래에 둔다 -->
+      <label v-if="opened && !opened.invited && account && result.members.length > 1" class="share">
+        <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
+        <span class="hint">켜면 이 파티가 파티원 계정의 "초대받은 파티"에도 떠요 (그 친구가 같은 스팀 프로필을 등록했을 때)</span></label>
       <p v-if="folded && loading" class="writing" role="status"><i aria-hidden="true" />스팀 기록을 읽고 게임을 고르는 중이에요.</p>
       <p v-else-if="writing" class="writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
       <p v-for="e in [voteError, saveError, folded && error].filter(Boolean)" :key="e" class="error" role="alert">{{ e }}</p>
@@ -683,8 +682,6 @@ async function submit() {
 .hud .crew { margin-top: 14px; border-radius: 12px; background: #ffffff1f; padding: 10px 14px; font-size: 13.5px; }
 .hud .crew button { border: 0; background: none; padding: 4px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 460px; }
-.res-side .share { justify-content: flex-end; text-align: right; font-size: 14px; color: var(--soft); }
-.res-side .share .hint { font-size: 12.5px; }
 .res-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .taste { margin-bottom: 22px; }
 .results .shead { margin-bottom: 14px; }
@@ -718,7 +715,6 @@ async function submit() {
 @media (max-width: 720px) {
   .res-side { align-items: flex-start; max-width: none; }
   .res-btns { justify-content: flex-start; }
-  .res-side .share { justify-content: flex-start; text-align: left; }
   .party-hero .phero-bg { width: 100%; right: 0; }
   .party-hero h1 { font-size: 34px; }
   .rcards { grid-template-columns: minmax(0, 1fr); }
