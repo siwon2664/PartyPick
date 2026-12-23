@@ -39,6 +39,20 @@ watch(() => vote.value?.games.map((g) => g.app_id).join(','), (ids) => {
 const picked = computed(() => vote.value?.games.find((g) => g.app_id === vote.value.picked))
 
 const banner = computed(() => picked.value || ranking.value[0]?.g)
+// 12/23: 투표가 끝나면 색종이를 뿌린다 (끝낸 순간과, 끝난 투표를 처음 열 때). 움직임 줄이기 설정이면 뿌리지 않는다
+const COLORS = ['#8B3DFF', '#B98CFF', '#FFC83D', '#FF5A7A', '#3DD6C6', '#FFFFFF']
+const confetti = ref([])
+let confettiTimer
+watch(() => picked.value?.app_id, (id) => {
+  if (!id || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const r = (a, b) => a + Math.random() * (b - a)
+  confetti.value = Array.from({ length: 110 }, (_, i) => ({ i, style: {
+    left: `${r(0, 100)}%`, background: COLORS[i % COLORS.length], width: `${r(6, 11)}px`, height: `${r(10, 18)}px`,
+    '--d': `${r(0, 0.9)}s`, '--t': `${r(2.6, 4.2)}s`, '--x': `${r(-180, 180)}px`, '--r': `${r(-900, 900)}deg`,
+  } }))
+  clearTimeout(confettiTimer)
+  confettiTimer = setTimeout(() => (confetti.value = []), 5500)
+}, { immediate: true })
 
 // 빠르게 여러 번 누르면 앞 요청이 끝난 뒤 마지막 상태를 보낸다
 let queue = Promise.resolve()
@@ -82,7 +96,7 @@ async function decide(id) {
     <div class="phero-in in">
       <p class="kick">파티 투표</p>
       <h1>{{ vote?.title || '파티 투표' }}</h1>
-      <p class="lede">같이 할 게임을 골라 주세요.</p>
+      <p class="lede">{{ picked ? '투표가 끝났어요. 이 게임으로 같이 해요!' : '같이 할 게임을 골라 주세요.' }}</p>
       <!-- 12/23: 시작한 사람이 지금 1위로 투표를 끝낸다 (게임마다 있던 "이 게임으로 정하기" 대신). 제목 바로 아래 -->
       <p v-if="vote && owner && !picked" class="vt-end">
         <button class="btn sm" :disabled="!board.length" @click="decide(board[0].g.app_id)">투표 끝내기</button>
@@ -91,15 +105,21 @@ async function decide(id) {
     </div>
   </section>
 
+  <div v-if="confetti.length" class="vt-confetti" aria-hidden="true"><i v-for="c in confetti" :key="c.i" :style="c.style" /></div>
   <p v-if="!vote" class="status-box">{{ error || '투표를 불러오는 중…' }}</p>
   <div v-else class="in vt">
-    <section v-if="picked" class="vt-picked" role="status">
-      <span class="vt-img"><GameImg :src="picked.header_image" :name="picked.name" :id="picked.app_id" /></span>
-      <div><small>투표가 끝났어요! 이 게임으로 정했어요</small><h2>{{ picked.name }}</h2>
-        <p class="vt-btns"><a class="btn white sm" :href="`https://store.steampowered.com/app/${picked.app_id}`" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
-          <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p></div>
+    <!-- 12/23: 끝나면 정한 게임만 크게 보여 주고 순위·이름·목록은 숨긴다 -->
+    <section v-if="picked" :key="picked.app_id" class="vt-picked" role="status">
+      <small class="vt-kick">🎉 투표 결과</small>
+      <h2>{{ picked.name }}</h2>
+      <RouterLink class="vt-img" :to="`/games/${picked.app_id}`"><GameImg :src="picked.header_image" :name="picked.name" :id="picked.app_id" /></RouterLink>
+      <p class="vt-sum">👍 {{ count(picked.app_id, 'like') }} · {{ vote.ballots.length }}명 참여 · {{ picked.is_free ? '무료' : won(now[picked.app_id] ?? picked.price_krw) }}</p>
+      <p class="vt-btns"><a class="btn white sm" :href="`https://store.steampowered.com/app/${picked.app_id}`" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
+        <RouterLink class="btn ghost sm" :to="`/games/${picked.app_id}`">게임 정보</RouterLink>
+        <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p>
     </section>
 
+    <template v-else>
     <section class="vt-top">
       <div class="vt-box">
         <h3>지금 순위 <small><RollText :text="`${vote.ballots.length}명 참여`" /></small></h3>
@@ -133,6 +153,7 @@ async function decide(id) {
         </div>
       </li>
     </ul>
+    </template>
   </div>
 </template>
 
@@ -140,10 +161,19 @@ async function decide(id) {
 .vt { display: grid; gap: 20px; padding-top: 12px; }
 .vt h3 { font: 700 21px/1.3 var(--font); }
 .vt-box, .vt-list li { background: var(--panel); border: 1px solid var(--chip); border-radius: 18px; }
-.vt-picked { display: flex; gap: 28px; align-items: center; padding: 24px 28px; border-radius: 18px; color: #fff; background: linear-gradient(170deg, #5A14AE, #3C0B7D); }
-.vt-picked .vt-img { width: 300px; }
-.vt-picked h2 { font: 700 30px/1.3 var(--font); margin: 4px 0 16px; }
-.vt-picked small, .vt-picked button.ghost:not(.btn) { color: #DCCAF4; }
+.vt-picked { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; padding: 40px 28px 36px; border-radius: 22px; color: #fff;
+  background: radial-gradient(120% 90% at 50% 0%, #7A2BE0, #3C0B7D 70%); animation: vt-pop .7s cubic-bezier(.2, 1.5, .4, 1) both; }
+.vt-picked .vt-kick { font-size: 15px; font-weight: 700; letter-spacing: .04em; color: #FFD66B; }
+.vt-picked h2 { font: 700 clamp(30px, 5vw, 46px)/1.2 var(--font); }
+.vt-picked .vt-img { width: min(560px, 100%); margin: 8px 0 4px; border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
+.vt-picked .vt-sum { font-size: 16px; color: #EDE2FB; }
+.vt-picked .vt-btns { justify-content: center; margin-top: 6px; }
+.vt-picked .btn.ghost { color: #fff; border-color: rgba(255, 255, 255, .45); }
+.vt-picked button.ghost:not(.btn) { color: #DCCAF4; }
+@keyframes vt-pop { from { opacity: 0; transform: scale(.86); } }
+.vt-confetti { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
+.vt-confetti i { position: absolute; top: -24px; border-radius: 2px; opacity: 0; animation: vt-fall var(--t) cubic-bezier(.3, .6, .5, 1) var(--d) forwards; }
+@keyframes vt-fall { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), 105vh) rotate(var(--r)); } }
 .vt-img { position: relative; display: block; flex: none; width: 200px; aspect-ratio: 460 / 215; border-radius: 10px; overflow: hidden; }
 .vt-img img, .vt-img .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
 .vt-top { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 20px; }
@@ -173,10 +203,9 @@ async function decide(id) {
 .vt-pick:disabled { cursor: default; opacity: .8; }
 @media (max-width: 1000px) {
   .vt-top { grid-template-columns: minmax(0, 1fr); }
-  .vt-list li, .vt-picked { flex-wrap: wrap; }
+  .vt-list li { flex-wrap: wrap; }
   .vt-list .vt-img { width: 120px; }
   .vt-list .vt-btns { width: 100%; }
   .vt-list .vt-pick { flex: 1; padding: 8px 6px; }
-  .vt-picked .vt-img { width: min(300px, 100%); }
 }
 </style>
