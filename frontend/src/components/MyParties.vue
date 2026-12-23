@@ -7,10 +7,9 @@ import { filterChips } from '../api'
 import { invited, openedId, parties, partyError, removeParty, wanted } from '../parties'
 
 // 저장한 결과와 친구가 보여 준 결과 목록. 12/23: "저장한 결과" 화면 (/saved)에만 나오고, 카드마다 1위 게임 그림과
-// 몇 명·언제·걸었던 조건·1~3위 게임을 보여 준다 (이름을 안 정했으면 저장할 때 닉네임을 이어 붙인 이름이 들어간다)
+// 언제·걸었던 조건·1~3위 게임을 보여 준다 (이름을 안 정했으면 저장할 때 닉네임을 이어 붙인 이름이 들어간다)
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) : '')
 const games = (p) => p.result?.games || []
-const crew = (p) => p.members?.length || p.result?.members?.length || 0
 const chips = (p) => (p.filters ? filterChips(p.filters).slice(0, 3) : [])
 const lists = computed(() => [{ mine: true, items: parties.value }, { mine: false, items: invited.value }])
 
@@ -46,7 +45,7 @@ async function remove(p) {
               <span class="pc-body">
                 <b class="pc-name clip">{{ p.name }}</b>
                 <small class="pc-meta">
-                  <span>{{ crew(p) > 1 ? `${crew(p)}명 파티` : '혼자' }}</span><span>{{ day(p.at) }}</span>
+                  <span>{{ day(p.at) }}</span>
                   <span v-if="l.mine && p.shared" class="pc-shared">친구에게 보이는 중</span>
                 </small>
                 <span v-if="chips(p).length" class="pc-chips"><i v-for="c in chips(p)" :key="c">{{ c }}</i></span>

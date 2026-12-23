@@ -9,7 +9,7 @@ import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
 import { useRoute, useRouter } from 'vue-router'
 import { createVote, defaultName, kept } from '../votes'
-import { changeParty, invited, openedId, parties, refreshParties, saveParty, starter, wanted } from '../parties'
+import { changeParty, openedId, refreshParties, saveParty, starter, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -371,8 +371,6 @@ async function submit() {
       <p class="kick">추천</p>
       <h1>같이 할 게임,<br />혼자 할 게임.</h1>
       <p class="lede">내 스팀 계정만 넣으면 나에게 맞는 게임을,<br />친구를 더하면 모두의 취향에 맞는 게임을 골라 드려요.</p>
-      <!-- 12/23: 맨 아래 목록 대신 저장한 결과 화면으로 가는 길 (로그인 안 해도 보이게) -->
-      <p v-if="parties.length || invited.length" class="hero-saved"><RouterLink to="/saved">저장한 결과 {{ parties.length + invited.length }}개 보기 ›</RouterLink></p>
     </div>
   </section>
 
@@ -540,9 +538,8 @@ async function submit() {
 
 <style>
 .party-hero { height: 400px; }
-.hero-saved { margin-top: 14px; }
-.hero-saved a, .res-info .to-saved { color: var(--violet-ink); font-weight: 500; }
-.hero-saved a:hover, .res-info .to-saved:hover { text-decoration: underline; text-underline-offset: 3px; }
+.res-info .to-saved { color: var(--violet-ink); font-weight: 500; }
+.res-info .to-saved:hover { text-decoration: underline; text-underline-offset: 3px; }
 .party-hero .phero-bg { left: auto; width: 80%; right: -120px; }
 .party-hero::after { background: linear-gradient(90deg, var(--bg) 30%, rgb(var(--bg-rgb) / .8) 46%, transparent 72%), linear-gradient(0deg, var(--bg) 4%, transparent 44%), linear-gradient(180deg, rgb(var(--bg-rgb) / .8), transparent 26%); }
 .party-hero .phero-in { padding-top: 122px; }
