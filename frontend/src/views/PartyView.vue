@@ -378,8 +378,7 @@ async function submit() {
         <div class="bh">
           <h3>누가 하나요?</h3>
           <small>혼자면 내 계정만, 친구를 더하면 파티 추천이에요.<template v-if="account && !account.steam_profile">
-            <RouterLink class="lk" to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template><template v-else-if="account === null">
-            <RouterLink class="lk" to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></small>
+            <RouterLink class="lk" to="/account">스팀 프로필 등록</RouterLink>하면 첫 칸이 채워져요.</template></small>
         </div>
         <div ref="memberBox" class="mem">
           <div v-for="(_, i) in members" :key="i">
