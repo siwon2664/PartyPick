@@ -470,8 +470,8 @@ async function submit() {
         <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></p>
       <!-- 12/23: 저장한 파티에만 붙는 설정이라 저장한 뒤 "저장했어요" 줄 아래에 둔다 -->
       <label v-if="opened && !opened.invited && account && result.members.length > 1" class="share">
-        <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
-        <span class="hint">켜면 이 파티가 파티원 계정의 "초대받은 파티"에도 떠요 (그 친구가 같은 스팀 프로필을 등록했을 때)</span></label>
+        <input v-model="share" type="checkbox" @change="toggleShare" /> 친구 계정에도 이 결과 보여 주기
+        <span class="hint">켜면 파티에 넣은 친구가 파티픽에 로그인했을 때 이 결과를 볼 수 있어요. 친구 계정에 같은 스팀 프로필이 등록돼 있어야 해요.</span></label>
       <p v-if="folded && loading" class="writing" role="status"><i aria-hidden="true" />스팀 기록을 읽고 게임을 고르는 중이에요.</p>
       <p v-else-if="writing" class="writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
       <p v-for="e in [voteError, saveError, folded && error].filter(Boolean)" :key="e" class="error" role="alert">{{ e }}</p>

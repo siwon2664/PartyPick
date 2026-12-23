@@ -63,6 +63,7 @@ const livePage = computed(() => ['/', '/trends', '/live', '/players'].includes(r
                 <RouterLink v-for="p in picks || []" :key="p.app_id" role="menuitem" :to="`/games/${p.app_id}`" class="pm-pick clip">{{ p.name || `게임 ${p.app_id}` }}</RouterLink>
               </span>
               <RouterLink role="menuitem" to="/account">내 계정</RouterLink>
+              <RouterLink role="menuitem" to="/saved">저장한 결과</RouterLink>
               <RouterLink role="menuitem" to="/party">내 계정으로 추천 받기</RouterLink>
               <button type="button" role="menuitem" @click="signOut">로그아웃</button>
             </span>

@@ -3,11 +3,10 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, CHAT_LEVELS, chatLevel, clock, headerImg, heroImg, num, posterImg, short, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import Icon from '../components/Icon.vue'
-import MyParties from '../components/MyParties.vue'
 import RollText from '../components/RollText.vue'
 import { useRouter } from 'vue-router'
 import { account } from '../account'
-import { invited, parties, starter } from '../parties'
+import { starter } from '../parties'
 
 // 홈 (12/22 새 디자인): 큰 배너 (지금 뜨는 게임 1~3위를 돌아가며) → 순위 포스터 줄 → 채팅이 가장 뜨거운 게임 → 방금 할인 시작 → 보라 띠 (많이 고른 게임)
 const { data, error, load } = useLive(() => '/api/v1/home')
@@ -141,8 +140,6 @@ function begin() {
     <button v-show="!atStart" class="strip-arr prev" aria-label="이전 게임들" @click="slide(-1)"><Icon name="prev" :size="22" /></button>
     <button v-show="!atEnd" class="strip-arr" aria-label="다음 게임들" @click="slide(1)"><Icon name="next" :size="22" /></button>
   </div>
-
-  <MyParties v-if="parties.length || invited.length" class="in" />
 
   <section v-if="chatTop.length" class="sec in">
     <div class="shead">

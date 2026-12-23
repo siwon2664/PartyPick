@@ -5,10 +5,10 @@ import { account } from '../account'
 import { invited, openedId, parties, partyError, removeParty, wanted } from '../parties'
 
 // 저장한 파티와 초대받은 파티 목록. 이름만 보여 준다 (이름을 안 정했으면 저장할 때 닉네임을 이어 붙인 이름이 들어간다).
-// 추천 화면 맨 아래와, 파티가 있으면 홈의 순위 아래에 나온다
+// 추천 화면 맨 아래와, 내 아이디 메뉴의 "저장한 결과" 화면 (/saved)에 나온다 (12/23 홈에서는 뺐다)
 const lists = computed(() => [{ mine: true, items: parties.value }, { mine: false, items: invited.value }])
 
-// 추천 화면이 wanted를 보고 연다. 홈에서 누르면 추천 화면으로 옮겨 간다
+// 추천 화면이 wanted를 보고 연다. 다른 화면에서 누르면 추천 화면으로 옮겨 간다
 const route = useRoute()
 const router = useRouter()
 function show(p) {

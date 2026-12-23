@@ -24,6 +24,7 @@ const router = createRouter({
     { path: '/vote/:token', component: () => import('./views/VoteView.vue') },
     { path: '/login', component: LoginView },
     { path: '/account', component: () => import('./views/AccountView.vue') },
+    { path: '/saved', component: () => import('./views/SavedView.vue') }, // 12/23: 저장한 결과 (내 아이디 메뉴에서). 홈에서는 뺐다
     { path: '/:rest(.*)*', component: () => import('./views/NotFoundView.vue') },
     { path: '/me', redirect: '/party' }, // 예전 '내 추천' 주소. 추천 화면이 하나로 합쳐졌다
   ],
