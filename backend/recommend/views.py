@@ -254,5 +254,5 @@ def profile(request):
             found = steam.summary(steam.resolve(text))
         except steam.SteamError as e:
             return bad(str(e), 502 if "연결" in str(e) else 404)
-        cache.set(key, found, limits.DAY)
+        cache.set(key, found, 3600)   # 12/23: 하루 → 1시간. 스팀에서 사진·이름을 바꾸면 1시간 안에 반영
     return JsonResponse(found, json_dumps_params={"ensure_ascii": False})

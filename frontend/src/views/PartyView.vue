@@ -96,9 +96,10 @@ watch([members, editing], () => members.value.forEach((m, i) => {
     .catch((e) => (problems.value[text] = e.message))
 }), { deep: true, immediate: true })
 
-// ── 12/23: 등록한 스팀 프로필의 친구 목록에서 골라 넣기 (친구 번호는 서버에 저장하지 않음) ──
+// ── 12/23: '나' 칸에 넣은 스팀 프로필의 친구 목록에서 골라 넣기. 로그인하지 않아도 된다 (친구 번호는 서버에 저장하지 않음) ──
 const friendsOpen = ref(false)
 const friends = ref(null) // { data: [{ steam_id, name, avatar, state, game, public }], meta: { status, count } }
+const friendsFor = ref('') // 이 목록을 부른 '나' 칸 글
 const friendsError = ref('')
 const friendQ = ref('')
 const profileOf = (f) => `https://steamcommunity.com/profiles/${f.steam_id}`
@@ -108,12 +109,24 @@ const friendList = computed(() => {
   return (friends.value?.data || []).filter((f) => !q || f.name.toLowerCase().includes(q))
 })
 const STATE_TEXT = { in_game: '게임 중', online: '온라인', offline: '오프라인' }
+const myProfile = computed(() => members.value[0]?.trim() || '')
+async function loadFriends() {
+  const me = myProfile.value
+  if (!me || (friends.value && friendsFor.value === me)) return
+  friends.value = null
+  friendsError.value = ''
+  friendsFor.value = me
+  try {
+    const d = await get(`/api/v1/account/friends?profile=${encodeURIComponent(me)}`)
+    if (friendsFor.value === me) friends.value = d
+  } catch (e) { if (friendsFor.value === me) friendsError.value = e.message }
+}
 async function toggleFriends() {
   friendsOpen.value = !friendsOpen.value
-  if (!friendsOpen.value || friends.value) return
-  friendsError.value = ''
-  try { friends.value = await get('/api/v1/account/friends') } catch (e) { friendsError.value = e.message }
+  if (friendsOpen.value) loadFriends()
 }
+// 목록을 연 채로 '나' 칸을 바꾸면 (칸을 벗어날 때) 새 친구 목록을 부른다
+watch(editing, (i, was) => { if (was === 0 && friendsOpen.value) loadFriends() })
 // 누르면 빈 친구 칸에 넣고, 없으면 칸을 더한다. 이미 넣은 친구를 다시 누르면 뺀다
 function pickFriend(f) {
   const text = profileOf(f)
@@ -385,11 +398,12 @@ async function submit() {
         </div>
         <div class="add">
           <button v-if="members.length < MAX_MEMBERS" type="button" @click="addMember">+ 친구 추가</button>
-          <button v-if="account?.steam_profile" type="button" :aria-expanded="friendsOpen" @click="toggleFriends">스팀 친구에서 고르기 {{ friendsOpen ? '▴' : '▾' }}</button>
+          <button type="button" :aria-expanded="friendsOpen" @click="toggleFriends">스팀 친구에서 고르기 {{ friendsOpen ? '▴' : '▾' }}</button>
           <button type="button" class="forget" title="이 브라우저에 기억해 둔 스팀 ID와 조건을 지워요" @click="forget">입력 지우기</button>
         </div>
         <div v-if="friendsOpen" class="fpick">
-          <p v-if="friendsError" class="error" role="alert">{{ friendsError }} <button type="button" @click="friends = null; friendsOpen = false; toggleFriends()">다시 시도</button></p>
+          <p v-if="!myProfile" class="sub">먼저 '나' 칸에 내 스팀 ID나 프로필 주소를 넣어 주세요. 로그인하지 않아도 돼요.</p>
+          <p v-else-if="friendsError" class="error" role="alert">{{ friendsError }} <button type="button" @click="friendsFor = ''; loadFriends()">다시 시도</button></p>
           <p v-else-if="!friends" class="sub">스팀 친구 목록을 불러오는 중…</p>
           <p v-else-if="friends.meta.status === 'friends_private'" class="sub">스팀 친구 목록이 비공개라 볼 수 없어요. 스팀 프로필 → 개인 정보 설정에서 '친구 목록'을 공개로 바꿔 주세요.</p>
           <p v-else-if="!friends.data.length" class="sub">스팀 친구가 없어요.</p>

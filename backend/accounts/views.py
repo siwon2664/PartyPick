@@ -5,7 +5,8 @@ POST /api/v1/account/signup   {"username", "password"}  → 만들고 바로 로
 POST /api/v1/account/login    {"username", "password"}
 POST /api/v1/account/logout
 POST /api/v1/account/steam    {"steam_profile": "https://steamcommunity.com/id/이름" | "7656…" | ""}  (빈 값 = 지우기)
-GET  /api/v1/account/friends  → 등록한 프로필의 스팀 친구 목록 (12/23). 추천 화면에서 친구 칸에 골라 넣는다
+GET  /api/v1/account/friends?profile=…  → 그 스팀 프로필의 친구 목록 (12/23). profile이 없으면 로그인한 계정에 등록한 프로필.
+                               로그인하지 않아도 된다 (추천 '나' 칸에 넣은 값). 추천 화면에서 친구 칸에 골라 넣는다
 
 POST는 쿠키 csrftoken 값을 X-CSRFToken 헤더로 보내야 한다 (로그인 세션을 남이 대신 쓰지 못하게).
 """
@@ -147,7 +148,7 @@ def picks(request):
 
 STEAM_API = "https://api.steampowered.com"
 FRIENDS_TTL = 300
-_friends_cache = {}   # user.id → (만든 시각, 프로필 글자, 응답)
+_friends_cache = {}   # 프로필 글자 → (만든 시각, 응답)
 
 
 def _steam(path, **params):
@@ -201,15 +202,17 @@ def build_friends(steam_profile):
 
 @require_GET
 def friends(request):
-    if not request.user.is_authenticated:
-        return bad("로그인이 필요해요", 401)
-    p = Profile.objects.filter(user=request.user).first()
-    text = p.steam_profile if p else ""
+    text = str(request.GET.get("profile", "")).strip()
+    if not text and request.user.is_authenticated:
+        p = Profile.objects.filter(user=request.user).first()
+        text = p.steam_profile if p else ""
     if not text:
         return JsonResponse({"data": [], "meta": {"status": "no_profile", "count": 0}})
-    hit = _friends_cache.get(request.user.id)
-    if hit and hit[1] == text and time.time() - hit[0] < FRIENDS_TTL:
-        return JsonResponse(hit[2], json_dumps_params={"ensure_ascii": False})
+    if len(text) > 200 or not STEAM.fullmatch(text):
+        return bad("스팀 프로필 주소나 ID 모양이 아니에요. 예: https://steamcommunity.com/id/이름")
+    hit = _friends_cache.get(text)
+    if hit and time.time() - hit[0] < FRIENDS_TTL:
+        return JsonResponse(hit[1], json_dumps_params={"ensure_ascii": False})
     from recommend.steam import SteamError
     try:
         out = build_friends(text)
@@ -218,5 +221,8 @@ def friends(request):
     except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
         log.warning("스팀 친구 목록 실패: %s %s", type(e).__name__, getattr(e, "code", ""))
         return JsonResponse({"error": {"code": "STEAM_UNAVAILABLE", "message": "스팀 친구 목록을 불러오지 못했어요"}}, status=503)
-    _friends_cache[request.user.id] = (time.time(), text, out)
+    if len(_friends_cache) > 1000:   # 메모리가 끝없이 늘지 않게 오래된 것부터 비운다
+        for k in sorted(_friends_cache, key=lambda k: _friends_cache[k][0])[:500]:
+            del _friends_cache[k]
+    _friends_cache[text] = (time.time(), out)
     return JsonResponse(out, json_dumps_params={"ensure_ascii": False})

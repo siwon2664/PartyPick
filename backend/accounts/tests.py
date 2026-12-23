@@ -93,9 +93,13 @@ class FriendsTest(TestCase):
                 {"steamid": C, "personaname": "bob", "personastate": 1, "gameextrainfo": "Dota 2", "communityvisibilitystate": 3}]}}
         return mock.patch("accounts.views._steam", side_effect=steam)
 
-    def test_needs_login_and_profile(self):
-        self.assertEqual(Client().get("/api/v1/account/friends").status_code, 401)
+    def test_profile_from_query_or_account(self):
+        self.assertEqual(Client().get("/api/v1/account/friends").json()["meta"]["status"], "no_profile")
         self.assertEqual(self.c.get("/api/v1/account/friends").json()["meta"]["status"], "no_profile")
+        self.assertEqual(Client().get("/api/v1/account/friends", {"profile": "a b/c"}).status_code, 400)
+        with self.fake():   # 로그인하지 않아도 '나' 칸에 넣은 프로필로 볼 수 있다
+            d = Client().get("/api/v1/account/friends", {"profile": "76561198000000009"}).json()
+        self.assertEqual(d["meta"]["count"], 3)
 
     def test_list_sorted_and_private(self):
         post(self.c, "/api/v1/account/steam", {"steam_profile": "76561198000000009"})

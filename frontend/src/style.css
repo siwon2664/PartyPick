@@ -75,6 +75,7 @@ button { cursor: pointer; }
   padding: 12px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 20px 50px #0006; z-index: 30; }
 .pmenu a, .pmenu button { text-align: left; background: none; border: 0; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; }
 .pmenu a:hover, .pmenu button:hover { background: var(--panel2); }
+.gnav .pmenu a.router-link-exact-active { box-shadow: none; }   /* 12/23: 계정 메뉴 안 링크에 위 메뉴 밑줄이 붙던 것 */
 .pm-who { padding: 6px 12px 10px; border-bottom: 1px solid var(--line); margin-bottom: 6px; display: flex; flex-direction: column; }
 .pm-who small { font-size: 12px; }
 .pm-picks { padding: 4px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; display: flex; flex-direction: column; }
