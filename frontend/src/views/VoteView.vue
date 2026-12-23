@@ -83,6 +83,11 @@ async function decide(id) {
       <p class="kick">파티 투표</p>
       <h1>{{ vote?.title || '파티 투표' }}</h1>
       <p class="lede">같이 할 게임을 골라 주세요.</p>
+      <!-- 12/23: 시작한 사람이 지금 1위로 투표를 끝낸다 (게임마다 있던 "이 게임으로 정하기" 대신). 제목 바로 아래 -->
+      <p v-if="vote && owner && !picked" class="vt-end">
+        <button class="btn sm" :disabled="!board.length" @click="decide(board[0].g.app_id)">투표 끝내기</button>
+        <small>{{ board.length ? `지금 1위 ${board[0].g.name}(으)로 정해요` : '좋아요가 하나 이상 있어야 끝낼 수 있어요' }}</small>
+      </p>
     </div>
   </section>
 
@@ -104,11 +109,6 @@ async function decide(id) {
             <b class="num">{{ i + 1 }}</b><RollText class="vt-name" :text="r.g.name" /><span>👍 <RollText :text="`${r.like}`" /></span>
           </li>
         </ol>
-        <!-- 12/23: 게임마다 있던 "이 게임으로 정하기" 대신, 시작한 사람이 지금 1위로 투표를 끝낸다 -->
-        <p v-if="owner && !picked" class="vt-end">
-          <button class="btn sm" :disabled="!board.length" @click="decide(board[0].g.app_id)">투표 끝내기</button>
-          <small>{{ board.length ? `지금 1위 ${board[0].g.name}(으)로 정해요` : '좋아요가 하나 이상 있어야 끝낼 수 있어요' }}</small>
-        </p>
       </div>
       <div class="vt-box">
         <label class="vt-me"><h3>내 이름</h3>
@@ -133,7 +133,6 @@ async function decide(id) {
         </div>
       </li>
     </ul>
-    <p class="hint">링크를 아는 사람은 누구나 볼 수 있어요. {{ new Date(vote.closes_at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) }}에 닫혀요.</p>
   </div>
 </template>
 
@@ -154,8 +153,8 @@ async function decide(id) {
 .vt-board li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; font-size: 17px; }
 .vt-board li:first-child { font-size: 24px; font-weight: 700; }
 .vt-board .num { color: var(--violet3); }
-.vt-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
-.vt-end small { color: var(--muted); }
+.vt-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 20px; }
+.vt-end small { color: var(--soft); }
 .vt-me { display: grid; gap: 8px; }
 .vt-me h3 { margin-bottom: 4px; }
 .vt-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 8px; }
