@@ -47,4 +47,4 @@ def summary(steamid: str) -> dict:
     players = _get("/ISteamUser/GetPlayerSummaries/v2/", steamids=steamid).get("response", {}).get("players", [])
     if not players:
         raise SteamError("스팀 프로필을 찾지 못했어요")
-    return {"nickname": players[0]["personaname"], "avatar": players[0].get("avatarmedium")}
+    return {"steam_id": steamid, "nickname": players[0]["personaname"], "avatar": players[0].get("avatarmedium")}

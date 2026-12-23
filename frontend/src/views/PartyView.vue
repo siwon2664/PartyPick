@@ -68,7 +68,8 @@ async function addMember() {
   await nextTick()
   ;[...(memberBox.value?.querySelectorAll('input') || [])].at(-1)?.focus()
 }
-const filled = computed(() => members.value.filter((m) => m.trim()).length)
+const people = computed(() => members.value.filter((m, i) => m.trim() && !repeated(i)).map((m) => m.trim())) // 빈 칸과 겹친 사람은 뺀다
+const filled = computed(() => people.value.length)
 const solo = computed(() => result.value?.members.length === 1)
 const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
 
@@ -87,6 +88,10 @@ const banner = computed(() => {
 const names = ref({}) // 넣은 글 → 닉네임 (못 찾으면 null, 그때는 넣은 글 그대로)
 const avatars = ref({}) // 넣은 글 → 프로필 사진 (저장한 파티의 닉네임만 있으면 없음)
 const problems = ref({}) // 넣은 글 → 못 찾은 이유
+// 같은 사람도 주소가 여러 가지다 (/id/이름, /profiles/번호, 번호만). 스팀 번호로 비교한다. 아직 모르면 넣은 글 그대로
+const steamIds = ref({}) // 넣은 글 → steamid64
+const idOf = (text) => steamIds.value[text.trim()] || text.match(/(?:^|\/profiles\/)(\d{17})\/?\s*$/)?.[1] || text.trim()
+const repeated = (i) => !!members.value[i].trim() && members.value.findIndex((m) => idOf(m) === idOf(members.value[i])) < i
 const editing = ref(null)
 const shown = (i) => (editing.value === i ? null : names.value[members.value[i].trim()])
 watch([members, editing], () => members.value.forEach((m, i) => {
@@ -94,7 +99,7 @@ watch([members, editing], () => members.value.forEach((m, i) => {
   if (!text || editing.value === i || text in names.value) return
   names.value[text] = null
   post('/api/recommend/profile/', { profile: text })
-    .then((d) => { names.value[text] = d.nickname; avatars.value[text] = d.avatar })
+    .then((d) => { names.value[text] = d.nickname; avatars.value[text] = d.avatar; steamIds.value[text] = d.steam_id })
     .catch((e) => (problems.value[text] = e.message))
 }), { deep: true, immediate: true })
 
@@ -105,7 +110,7 @@ const friendsFor = ref('') // 이 목록을 부른 '나' 칸 글
 const friendsError = ref('')
 const friendQ = ref('')
 const profileOf = (f) => `https://steamcommunity.com/profiles/${f.steam_id}`
-const inParty = computed(() => new Set(members.value.map((m) => m.trim())))
+const inParty = computed(() => new Set(members.value.map(idOf)))
 const friendList = computed(() => {
   const q = friendQ.value.trim().toLowerCase()
   return (friends.value?.data || []).filter((f) => !q || f.name.toLowerCase().includes(q))
@@ -131,9 +136,8 @@ async function toggleFriends() {
 watch(editing, (i, was) => { if (was === 0 && friendsOpen.value) loadFriends() })
 // 누르면 빈 친구 칸에 넣고, 없으면 칸을 더한다. 이미 넣은 친구를 다시 누르면 뺀다
 function pickFriend(f) {
+  if (inParty.value.has(f.steam_id)) return (members.value = members.value.filter((m, i) => i === 0 || idOf(m) !== f.steam_id))
   const text = profileOf(f)
-  const at = members.value.findIndex((m, i) => i > 0 && m.trim() === text)
-  if (at > 0) return members.value.splice(at, 1)
   names.value[text] = f.name
   avatars.value[text] = f.avatar
   const empty = members.value.findIndex((m, i) => i > 0 && !m.trim())
@@ -314,7 +318,10 @@ async function toggleShare() {
 const results = ref(null)
 async function open(p) {
   p = JSON.parse(JSON.stringify(p)) // 새 가격을 덧붙여도 저장한 값은 그대로 둔다
-  for (const m of p.members) if (m.nickname) names.value[m.profile] = m.nickname
+  p.members.forEach((m, i) => {
+    if (m.nickname) names.value[m.profile] = m.nickname
+    if (p.result.members[i]?.steam_id) steamIds.value[m.profile] = p.result.members[i].steam_id
+  })
   members.value = p.members.map((m) => m.profile)
   filters.value = { ...emptyFilters(), ...p.filters }
   asked.value = { members: [...members.value], filters: { ...filters.value } }
@@ -343,7 +350,7 @@ watch(openedId, (id) => { if (!id) opened.value = null })
 onBeforeUnmount(() => (openedId.value = null))
 
 async function submit() {
-  const ids = members.value.map((m) => m.trim()).filter(Boolean)
+  const ids = people.value
   if (!ids.length) return (error.value = '스팀 ID나 프로필 주소를 한 명 이상 넣어 주세요')
   loading.value = true
   error.value = ''
@@ -351,6 +358,7 @@ async function submit() {
     const used = { ...filters.value }
     result.value = await recommend(ids, used, skip.value.slice(-200))
     asked.value = { members: ids, filters: used }
+    members.value = [...ids] // 빈 칸과 겹친 칸을 정리해 결과의 파티원과 순서를 맞춘다
     if (opened.value) share.value = false // 저장한 파티에서 다시 받은 새 추천은 고르기 전까지 안 보인다
     ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
@@ -402,6 +410,7 @@ async function submit() {
               <button v-if="i > 0" type="button" class="x" :aria-label="`${who(i)} 삭제`" @click="members.splice(i, 1)">✕</button>
             </label>
             <p v-if="editing !== i && problems[members[i].trim()]" class="error row-error" role="alert">{{ problems[members[i].trim()] }}</p>
+            <p v-else-if="editing !== i && repeated(i)" class="error row-error" role="status">이미 넣은 사람이에요. 추천할 때는 한 번만 세요.</p>
           </div>
         </div>
         <div class="add">
@@ -422,12 +431,12 @@ async function submit() {
             </div>
             <ul class="flist">
               <li v-for="f in friendList" :key="f.steam_id">
-                <button type="button" :aria-pressed="inParty.has(profileOf(f))" :disabled="!inParty.has(profileOf(f)) && members.length >= MAX_MEMBERS && !members.some((m, i) => i > 0 && !m.trim())"
+                <button type="button" :aria-pressed="inParty.has(f.steam_id)" :disabled="!inParty.has(f.steam_id) && members.length >= MAX_MEMBERS && !members.some((m, i) => i > 0 && !m.trim())"
                   :title="f.public ? null : '프로필이 비공개라 이 친구의 게임 기록은 못 읽어요'" @click="pickFriend(f)">
                   <img v-if="f.avatar" :src="f.avatar" alt="" />
                   <span class="fn"><b class="clip">{{ f.name }}</b><small :class="f.state" class="clip">{{ f.state === 'in_game' && f.game ? `게임 중 · ${f.game}` : STATE_TEXT[f.state] }}</small></span>
                   <i v-if="!f.public" class="fprv">비공개</i>
-                  <i v-if="inParty.has(profileOf(f))" class="fon">✓</i>
+                  <i v-if="inParty.has(f.steam_id)" class="fon">✓</i>
                 </button>
               </li>
               <li v-if="!friendList.length" class="sub">'{{ friendQ }}' 이름의 친구가 없어요.</li>
@@ -443,7 +452,7 @@ async function submit() {
       @add="members.length < MAX_MEMBERS && addMember()" @fit="filters.players = filled">
       <template v-if="filled || opened" #top>
         <label class="party-name"><span>파티명</span>
-          <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
+          <input v-model="partyName" maxlength="40" :placeholder="nameOf(people)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
       </template>
       <button class="go" :disabled="loading" @click="submit">{{ loading ? '추천 중…' : '▶ 게임 추천 받기' }}</button>
       <small v-if="loading" class="go-note">스팀 기록을 읽고 게임을 고르는 중이에요.</small>

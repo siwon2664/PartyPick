@@ -25,7 +25,7 @@ members 원소 대신 {"owned": [{"app_id": 730, "playtime_forever": 600}, ...]}
 POST /api/recommend/parse/   {"query": "넷이서 할 만원 이하 협동 게임"}  → 위 filters 형식 + ignored (조건으로 못 담은 말)
 화면에서 변환된 조건을 보여 주고 사용자가 고친 뒤 party에 넘기는 흐름이라 두 API로 나눴다.
 
-POST /api/recommend/profile/ {"profile": "https://steamcommunity.com/id/이름"}  → {"nickname": "스팀 이름", "avatar": 사진 주소} (입력칸 표시용)
+POST /api/recommend/profile/ {"profile": "https://steamcommunity.com/id/이름"}  → {"steam_id", "nickname": "스팀 이름", "avatar": 사진 주소} (입력칸 표시용. steam_id로 같은 사람인지 본다)
 """
 import hashlib
 import json
