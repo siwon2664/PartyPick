@@ -452,18 +452,21 @@ async function submit() {
         <p class="k2">{{ forWhom }} 맞는 게임 {{ result.games.length }}개</p>
         <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
       </div>
-      <p v-if="result.games.length" class="res-btns">
-        <button v-if="!solo" class="btn sm" @click="startVote">투표 시작</button>
-        <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
-        <button class="btn ghost sm" @click="copy">{{ copied || '결과 복사' }}</button>
-      </p>
+      <div v-if="result.games.length" class="res-side">
+        <p class="res-btns">
+          <button v-if="!solo" class="btn sm" @click="startVote">투표 시작</button>
+          <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
+          <button class="btn ghost sm" @click="copy">{{ copied || '결과 복사' }}</button>
+        </p>
+        <!-- 12/23: 결과 제목 아래에서 저장 버튼 옆으로 옮김 -->
+        <label v-if="account && result.members.length > 1 && !opened?.invited" class="share">
+          <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
+          <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
+      </div>
     </div>
     <div class="res-info">
       <p v-if="opened" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
         <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></p>
-      <label v-if="account && result.members.length > 1 && !opened?.invited" class="share">
-        <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
-        <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
       <p v-if="folded && loading" class="writing" role="status"><i aria-hidden="true" />스팀 기록을 읽고 게임을 고르는 중이에요.</p>
       <p v-else-if="writing" class="writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
       <p v-for="e in [voteError, saveError, folded && error].filter(Boolean)" :key="e" class="error" role="alert">{{ e }}</p>
@@ -472,6 +475,22 @@ async function submit() {
         <span v-if="crewNote(asked?.filters.players, result.members.length)" class="note">{{ crewNote(asked.filters.players, result.members.length) }}</span>
       </p>
     </div>
+
+    <aside v-if="result.taste && result.games.length" class="taste">   <!-- 12/23: 1위와 2위 사이에서 결과 제목 아래로 옮김 -->
+      <div>
+        <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
+        <template v-if="result.taste.tags.length">
+          <small>{{ solo ? '많이 즐긴 장르' : '모두 즐기는 장르' }}</small>
+          <p class="tags"><span v-for="t in result.taste.tags" :key="t" class="chip">{{ t }}</span></p>
+        </template>
+        <p v-else class="hint">{{ result.members.every((m) => m.status === 'private') ? '플레이 기록이 공개되면 취향을 보여 드려요.' : '겹치는 장르를 찾지 못했어요.' }}</p>
+      </div>
+      <div v-if="!solo">
+        <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
+        <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in result.taste.together" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></p>
+        <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요. 총비용은 {{ crew }}명이 모두 살 때예요.</p>
+      </div>
+    </aside>
 
     <div v-if="!result.games.length" class="status-box">
       <p>조건에 맞는 게임이 없어요. {{ result.blockers?.length ? '이 조건 하나만 빼면 찾을 수 있어요.' : '여러 조건이 겹쳐서 그래요. 조건을 두 개 이상 풀어 보세요.' }}</p>
@@ -490,22 +509,7 @@ async function submit() {
         </GameCard>
 
         <!-- 1위 카드 바로 아래: 취향 요약과 정렬 -->
-        <li v-if="at === 0" class="under-top">
-          <aside v-if="result.taste" class="taste">
-            <div>
-              <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
-              <template v-if="result.taste.tags.length">
-                <small>{{ solo ? '많이 즐긴 장르' : '모두 즐기는 장르' }}</small>
-                <p class="tags"><span v-for="t in result.taste.tags" :key="t" class="chip">{{ t }}</span></p>
-              </template>
-              <p v-else class="hint">{{ result.members.every((m) => m.status === 'private') ? '플레이 기록이 공개되면 취향을 보여 드려요.' : '겹치는 장르를 찾지 못했어요.' }}</p>
-            </div>
-            <div v-if="!solo">
-              <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
-              <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in result.taste.together" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></p>
-              <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요. 총비용은 {{ crew }}명이 모두 살 때예요.</p>
-            </div>
-          </aside>
+        <li v-if="at === 0 && (cards.length > 1 || skip.length)" class="under-top">
           <div v-if="cards.length > 1 || skip.length" class="rest-bar">
             <div v-if="cards.length > 1" class="pills boxed sm" role="group" aria-label="정렬">
               <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
@@ -678,7 +682,11 @@ async function submit() {
 .party-name input:read-only { opacity: .7; }
 .hud .crew { margin-top: 14px; border-radius: 12px; background: #ffffff1f; padding: 10px 14px; font-size: 13.5px; }
 .hud .crew button { border: 0; background: none; padding: 4px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
-.res-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 460px; }
+.res-side .share { justify-content: flex-end; text-align: right; font-size: 14px; color: var(--soft); }
+.res-side .share .hint { font-size: 12.5px; }
+.res-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.taste { margin-bottom: 22px; }
 .results .shead { margin-bottom: 14px; }
 .res-info { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; color: var(--soft); }
 .res-info .mnotes { justify-content: flex-start; }
@@ -708,6 +716,9 @@ async function submit() {
   .mem, .fg { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  .res-side { align-items: flex-start; max-width: none; }
+  .res-btns { justify-content: flex-start; }
+  .res-side .share { justify-content: flex-start; text-align: left; }
   .party-hero .phero-bg { width: 100%; right: 0; }
   .party-hero h1 { font-size: 34px; }
   .rcards { grid-template-columns: minmax(0, 1fr); }
