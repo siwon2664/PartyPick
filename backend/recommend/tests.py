@@ -448,10 +448,11 @@ class ArtTest(SimpleTestCase):
         steam_says = lambda a: json.dumps({"response": {"store_items": [{"assets": a}]}}).encode()
         with patch("recommend.game.urllib.request.urlopen") as u:
             u.return_value.__enter__.return_value.read.return_value = steam_says(
-                {"asset_url_format": "steam/apps/7/${FILENAME}?t=1", "library_hero": "ab/library_hero.jpg"})
+                {"asset_url_format": "steam/apps/7/${FILENAME}?t=1", "library_hero": "ab/library_hero.jpg", "header": "cd/header_koreana.jpg"})
             r = get(7)
             self.assertEqual((r.status_code, r["Location"]),
                              (302, "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/7/ab/library_hero.jpg?t=1"))
+            self.assertIn("/apps/7/cd/header_koreana.jpg", get(7, "header")["Location"])
             self.assertEqual([get(7, "poster").status_code, get(7, "no").status_code, get(10**30).status_code], [404] * 3)
             self.assertEqual(u.call_count, 1)                            # 하루 동안 다시 묻지 않는다
             u.side_effect = TimeoutError

@@ -1,7 +1,7 @@
 """게임 상세 (README 5.2): GET /api/v1/games/{app_id} → 게임 정보, 지금 값, 추이 그래프, 가격 기록, 할인 시작 기록.
 
 Elasticsearch 연결·캐시·추이 계산은 트렌드 앱 (B)의 것을 그대로 불러 써서 트렌드 화면과 값이 같다.
-GET /api/v1/games/{app_id}/art/{hero|poster} → 스팀의 큰 그림 주소로 넘긴다 (302). 없으면 404
+GET /api/v1/games/{app_id}/art/{hero|poster|header} → 스팀의 큰 그림 주소로 넘긴다 (302). 없으면 404
 가격 기록은 Spark 일 집계 `game-daily` (12/20부터), 할인 시작은 Flink `alerts` (12/19부터)라 그 전 기록은 없다.
 """
 import json
@@ -102,13 +102,13 @@ def _media(app_id):
 
 
 # 새 게임은 큰 그림 주소에 게임마다 다른 글자가 들어 있어 (…/apps/번호/<글자>/library_hero.jpg) 번호만으로는 못 찾는다. 스팀에 물어본다
-ART = {"hero": "library_hero", "poster": "library_capsule_2x"}     # 1920×620, 600×900
+ART = {"hero": "library_hero", "poster": "library_capsule_2x", "header": "header"}     # 1920×620, 600×900, 460×215
 ART_BASE = "https://shared.akamai.steamstatic.com/store_item_assets/"
 ART_A_DAY = 5000
 
 
 def _art(app_id):
-    """→ {"hero": 주소, "poster": 주소}. 없는 것은 뺀다. 키 없이 쓰는 스팀 API다."""
+    """→ {"hero": 주소, "poster": 주소, "header": 주소}. 없는 것은 뺀다. 키 없이 쓰는 스팀 API다."""
     q = {"ids": [{"appid": app_id}], "context": {"language": "koreana", "country_code": "KR"}, "data_request": {"include_assets": True}}
     url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/?" + urllib.parse.urlencode({"input_json": json.dumps(q)})
     with urllib.request.urlopen(url, timeout=5) as r:
