@@ -327,6 +327,8 @@ async function open(p) {
 }
 async function showResults() {
   await nextTick()
+  // 12/23: 다른 화면 (저장한 결과)에서 열면 화면 이동의 '맨 위로'가 나중에 돌아서, 그 뒤에 내려간다
+  await new Promise((r) => setTimeout(r, 0))
   results.value?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 }
 
