@@ -218,11 +218,12 @@ const toggleSkip = (id) => (skip.value = skip.value.includes(id) ? skip.value.fi
 const sort = ref('rank')
 const SORTS = { rank: '추천순', price: '가격 낮은순', rating: '평가 높은순' }
 const cards = computed(() => {
-  const [first, ...list] = (result.value?.games || []).map((g, i) => ({ g, i }))
+  // 12/23: 정렬 버튼을 1위 위로 옮겨서 1위까지 같이 정렬한다 (추천순일 때만 1위를 큰 카드로)
+  const list = (result.value?.games || []).map((g, i) => ({ g, i }))
   const price = (g) => (g.is_free ? 0 : g.price_krw ?? Infinity)
   if (sort.value === 'price') list.sort((a, b) => (price(a.g) === price(b.g) ? a.i - b.i : price(a.g) - price(b.g)))
   if (sort.value === 'rating') list.sort((a, b) => (b.g.positive_pct ?? -1) - (a.g.positive_pct ?? -1) || a.i - b.i)
-  return first ? [first, ...list] : []
+  return list
 })
 
 // 투표 시작: 지금 결과로 투표를 만들고 그 화면으로 간다. 돌아오면 보던 추천을 되살리고, 같은 결과로는 다시 만들지 않는다
@@ -372,7 +373,7 @@ async function submit() {
   </section>
 
   <!-- 결과가 나오면 입력 칸을 한 줄로 접는다 -->
-  <div v-if="result && folded" ref="results" class="in folded">
+  <div v-if="result && folded" class="in folded">
     <p><b class="clip">{{ summary[0] }}</b><span v-for="c in summary.slice(1)" :key="c" class="tag">{{ c }}</span><span v-if="summary.length === 1" class="hint">조건 없음</span></p>
     <button class="btn ghost sm" :disabled="loading" @click="edit">조건 수정</button>
   </div>
@@ -446,7 +447,7 @@ async function submit() {
     </PartyHud>
   </div>
 
-  <section v-if="result" class="sec in results">
+  <section v-if="result" ref="results" class="sec in results">
     <div class="shead">
       <div>
         <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
@@ -487,7 +488,7 @@ async function submit() {
       <div v-if="!solo">
         <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
         <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in result.taste.together" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></p>
-        <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요. 총비용은 {{ crew }}명이 모두 살 때예요.</p>
+        <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요.</p>
       </div>
     </aside>
 
@@ -495,9 +496,19 @@ async function submit() {
       <p>조건에 맞는 게임이 없어요. {{ result.blockers?.length ? '이 조건 하나만 빼면 찾을 수 있어요.' : '여러 조건이 겹쳐서 그래요. 조건을 두 개 이상 풀어 보세요.' }}</p>
       <p v-for="b in result.blockers || []" :key="b.condition"><b>{{ b.condition }}</b>{{ b.count ? ` 빼면 ${b.count.toLocaleString()}개` : '' }}</p>
     </div>
-    <ol v-else class="rcards">
-      <template v-for="({ g, i }, at) in cards" :key="`${g.app_id}-${at === 0}`">
-        <GameCard :game="named(g)" :live="live[g.app_id]" :crew="crew" :feature="at === 0" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
+    <!-- 12/23: 1위와 2위 사이에 있어 목록이 잘린 것 같아 1위 위로 옮김 -->
+    <div v-if="result.games.length && (cards.length > 1 || skip.length)" class="rest-bar">
+      <div v-if="cards.length > 1" class="pills boxed sm" role="group" aria-label="정렬">
+        <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
+      </div>
+      <p v-if="skip.length">
+        <button v-if="pending" class="btn sm" :disabled="loading" @click="submit">{{ pending }}개 빼고 다시 추천</button>
+        <button class="ghost" @click="skip = []">뺀 게임 {{ skip.length }}개 모두 되돌리기</button>
+      </p>
+    </div>
+    <ol v-if="result.games.length" class="rcards">
+      <template v-for="({ g, i }, at) in cards" :key="`${g.app_id}-${at === 0 && sort === 'rank'}`">
+        <GameCard :game="named(g)" :live="live[g.app_id]" :crew="crew" :feature="at === 0 && sort === 'rank'" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
           <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
           <template #action>
             <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
@@ -506,19 +517,6 @@ async function submit() {
             <button class="ghost" :aria-pressed="skip.includes(g.app_id)" @click="toggleSkip(g.app_id)">{{ skip.includes(g.app_id) ? '빼기 취소' : '관심 없음' }}</button>
           </template>
         </GameCard>
-
-        <!-- 1위 카드 바로 아래: 취향 요약과 정렬 -->
-        <li v-if="at === 0 && (cards.length > 1 || skip.length)" class="under-top">
-          <div v-if="cards.length > 1 || skip.length" class="rest-bar">
-            <div v-if="cards.length > 1" class="pills boxed sm" role="group" aria-label="정렬">
-              <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
-            </div>
-            <p v-if="skip.length">
-              <button v-if="pending" class="btn sm" :disabled="loading" @click="submit">{{ pending }}개 빼고 다시 추천</button>
-              <button class="ghost" @click="skip = []">뺀 게임 {{ skip.length }}개 모두 되돌리기</button>
-            </p>
-          </div>
-        </li>
       </template>
     </ol>
     <p v-if="result.games.length" class="how" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "가장 많이 고른 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요. 고른 게임은 홈의 "가장 많이 고른 게임"에 모여요.' }}</p>
@@ -699,7 +697,7 @@ async function submit() {
 .taste .chip { font-size: 13.5px; padding: 4px 13px; }
 .taste a.chip:hover { color: var(--violet3); }
 .taste .hint { margin-top: 10px; }
-.rest-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rest-bar { margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .rest-bar > p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .rcard .key a { color: var(--violet-ink); font-weight: 500; }
 .rcard .key a:hover { text-decoration: underline; text-underline-offset: 3px; }
