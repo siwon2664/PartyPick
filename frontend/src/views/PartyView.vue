@@ -442,7 +442,7 @@ async function submit() {
           <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
       </template>
       <button class="go" :disabled="loading" @click="submit">{{ loading ? '추천 중…' : '▶ 게임 추천 받기' }}</button>
-      <small class="go-note">{{ loading ? '스팀 기록을 읽고 게임을 고르는 중이에요.' : '처음엔 20초쯤 걸려요' }}</small>
+      <small v-if="loading" class="go-note">스팀 기록을 읽고 게임을 고르는 중이에요.</small>
       <p v-if="error" class="error hud-err" role="alert">{{ error }}</p>
     </PartyHud>
   </div>
@@ -698,9 +698,10 @@ async function submit() {
 .writing i { width: 8px; height: 8px; border-radius: 50%; background: var(--violet2); animation: blink 1.2s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 .under-top { grid-column: 1 / -1; display: grid; gap: 18px; }
-.taste { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px 40px; background: var(--panel); border-radius: 18px; padding: 22px 28px; }
+.taste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 40px; background: var(--panel); border-radius: 18px; padding: 22px 28px; }
 .taste h4 { grid-column: 1 / -1; margin: 0 0 -8px; font: 700 18px/1.35 var(--font); }
 .taste small { display: block; }
+.taste > div:only-of-type { grid-column: 1 / -1; }   /* 12/23: 반반으로 나누고, 혼자일 때는 한 칸 전체 */
 .taste .tags { margin-top: 8px; }
 .taste .chip { font-size: 13.5px; padding: 4px 13px; }
 .taste a.chip:hover { color: var(--violet3); }
@@ -719,6 +720,7 @@ async function submit() {
   .mem, .fg { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
+  .taste { grid-template-columns: minmax(0, 1fr); }
   .res-side { justify-content: flex-start; }
   .res-btns { justify-content: flex-start; }
   .party-hero .phero-bg { width: 100%; right: 0; }
