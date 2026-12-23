@@ -82,7 +82,7 @@ async function decide(id) {
     <div class="phero-in in">
       <p class="kick">파티 투표</p>
       <h1>{{ vote?.title || '파티 투표' }}</h1>
-      <p class="lede">같이 할 게임을 골라 주세요. 로그인 없이 투표할 수 있어요.</p>
+      <p class="lede">같이 할 게임을 골라 주세요.</p>
     </div>
   </section>
 
@@ -90,7 +90,7 @@ async function decide(id) {
   <div v-else class="in vt">
     <section v-if="picked" class="vt-picked" role="status">
       <span class="vt-img"><GameImg :src="picked.header_image" :name="picked.name" :id="picked.app_id" /></span>
-      <div><small>이 게임으로 정했어요!</small><h2>{{ picked.name }}</h2>
+      <div><small>투표가 끝났어요! 이 게임으로 정했어요</small><h2>{{ picked.name }}</h2>
         <p class="vt-btns"><a class="btn white sm" :href="`https://store.steampowered.com/app/${picked.app_id}`" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
           <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p></div>
     </section>
@@ -104,13 +104,18 @@ async function decide(id) {
             <b class="num">{{ i + 1 }}</b><RollText class="vt-name" :text="r.g.name" /><span>👍 <RollText :text="`${r.like}`" /></span>
           </li>
         </ol>
+        <!-- 12/23: 게임마다 있던 "이 게임으로 정하기" 대신, 시작한 사람이 지금 1위로 투표를 끝낸다 -->
+        <p v-if="owner && !picked" class="vt-end">
+          <button class="btn sm" :disabled="!board.length" @click="decide(board[0].g.app_id)">투표 끝내기</button>
+          <small>{{ board.length ? `지금 1위 ${board[0].g.name}(으)로 정해요` : '좋아요가 하나 이상 있어야 끝낼 수 있어요' }}</small>
+        </p>
       </div>
       <div class="vt-box">
         <label class="vt-me"><h3>내 이름</h3>
           <span class="field-in"><input ref="nameBox" v-model="name" maxlength="20" placeholder="친구들에게 보일 이름" :disabled="!!picked" @change="send" /></span>
           <small v-if="say" role="status">{{ say }}</small></label>
         <p class="vt-invite"><button class="btn ghost sm" @click="copyLink">친구 초대 주소 복사</button><small v-if="invite" role="status">{{ invite }}</small></p>
-        <p class="hint">{{ owner ? (account ? '스팀 프로필을 등록한 파티원에게는 사이트 아래쪽에 이 투표가 떠요.' : '로그인하고 시작하면 파티원 계정에도 투표가 떠요.') : '함께 할 친구를 더 부를 수 있어요.' }} 가입하지 않은 친구는 주소로 부르세요.</p>
+        <p class="hint">{{ owner ? (account ? '가입한 친구는 스팀 프로필을 등록해 두면 화면 아래 알림으로 초대돼요.' : '로그인하고 시작하면 파티원 계정에도 투표가 떠요.') : '함께 할 친구를 더 부를 수 있어요.' }} 가입하지 않은 친구에게는 초대 주소를 보내 주세요.</p>
       </div>
     </section>
 
@@ -125,7 +130,6 @@ async function decide(id) {
         <div class="vt-btns" role="group" :aria-label="`${g.name} 투표`">
           <button v-for="(label, k) in KINDS" :key="k" :class="['vt-pick', k]" :aria-pressed="choices[g.app_id] === k" :disabled="!!picked" @click="choose(g.app_id, k)">
             {{ label }} <RollText class="num" :text="`${count(g.app_id, k)}`" /></button>
-          <button v-if="owner && !picked" class="btn sm" @click="decide(g.app_id)">이 게임으로 정하기</button>
         </div>
       </li>
     </ul>
@@ -150,6 +154,8 @@ async function decide(id) {
 .vt-board li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; font-size: 17px; }
 .vt-board li:first-child { font-size: 24px; font-weight: 700; }
 .vt-board .num { color: var(--violet3); }
+.vt-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); }
+.vt-end small { color: var(--muted); }
 .vt-me { display: grid; gap: 8px; }
 .vt-me h3 { margin-bottom: 4px; }
 .vt-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 8px; }
