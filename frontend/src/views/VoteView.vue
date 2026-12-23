@@ -113,7 +113,6 @@ async function decide(id) {
       <small class="vt-kick">🎉 투표 결과</small>
       <h2>{{ picked.name }}</h2>
       <RouterLink class="vt-img" :to="`/games/${picked.app_id}`"><GameImg :src="picked.header_image" :name="picked.name" :id="picked.app_id" /></RouterLink>
-      <p class="vt-sum">👍 {{ count(picked.app_id, 'like') }} · {{ vote.ballots.length }}명 참여</p>
       <p class="vt-btns"><RouterLink class="btn white sm" :to="`/games/${picked.app_id}`">게임 정보 보기</RouterLink>
         <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p>
     </section>
@@ -165,7 +164,6 @@ async function decide(id) {
 .vt-picked .vt-kick { font-size: 15px; font-weight: 700; letter-spacing: .04em; color: #FFD66B; }
 .vt-picked h2 { font: 700 clamp(30px, 5vw, 46px)/1.2 var(--font); }
 .vt-picked .vt-img { width: min(560px, 100%); margin: 8px 0 4px; border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
-.vt-picked .vt-sum { font-size: 16px; color: #EDE2FB; }
 .vt-picked .vt-btns { justify-content: center; margin-top: 6px; }
 .vt-picked button.ghost:not(.btn) { color: #DCCAF4; }
 @keyframes vt-pop { from { opacity: 0; transform: scale(.86); } }
