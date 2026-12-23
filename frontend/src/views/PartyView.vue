@@ -77,9 +77,13 @@ const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
 // 결과 제목 위 작은 글: '셋에게 맞는 게임 10개'
 const COUNT = ['', '나에게', '둘에게', '셋에게', '넷에게', '다섯에게', '여섯에게', '일곱에게', '여덟에게']
 const forWhom = computed(() => COUNT[result.value?.members.length] || '모두에게')
-// 배너 그림: 추천 1위, 아직 없으면 이번 주 많이 고른 게임 → 지금 뜨는 게임 1위
+// 배너 그림: 이번 주 많이 고른 게임 → 지금 뜨는 게임 1위.
+// 12/23: 추천 1위로 바꾸면 바로 아래 1위 큰 카드와 같은 그림이 두 번 보여서, 결과가 나와도 1위와 다른 게임을 쓴다
 const { data: home } = useLive(() => '/api/v1/home')
-const banner = computed(() => result.value?.games[0] || home.value?.data.picks[0] || home.value?.data.trending[0])
+const banner = computed(() => {
+  const top = result.value?.games[0]?.app_id
+  return [...(home.value?.data.picks || []), ...(home.value?.data.trending || [])].find((g) => g.app_id !== top)
+})
 
 // 넣은 스팀 주소를 닉네임으로 보여 준다. members에는 넣은 그대로 두고, 칸을 누르면 다시 주소가 보여 고칠 수 있다
 const names = ref({}) // 넣은 글 → 닉네임 (못 찾으면 null, 그때는 넣은 글 그대로)
@@ -618,8 +622,8 @@ async function submit() {
 .mnotes { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .note { font-size: 14px; color: var(--gold); background: #F0B04F1a; border-radius: 30px; padding: 6px 16px; }
 .rcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
-.rcard { position: relative; height: 520px; border-radius: 18px; overflow: hidden; background: var(--panel); }
-.rcard.feat { grid-column: 1 / -1; height: 500px; border-radius: 22px; margin-bottom: 2px; }
+.rcard { position: relative; min-height: 520px; display: flex; flex-direction: column; justify-content: flex-end; border-radius: 18px; overflow: hidden; background: var(--panel); }   /* 12/23: 높이 고정 → 최소 높이 (추천 이유가 … 으로 잘리던 것) */
+.rcard.feat { grid-column: 1 / -1; min-height: 500px; border-radius: 22px; margin-bottom: 2px; }
 .rc-img { position: absolute; inset: 0; }
 .rc-img img, .rc-img .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0%; aspect-ratio: auto; }
 .rcard.feat .rc-img img { object-position: 50% 30%; }
@@ -635,7 +639,8 @@ async function submit() {
 .feat .tp em { font-size: 19px; padding: 9px 16px; }
 .feat .tp .off { font-size: 20px; }
 .ov { position: absolute; z-index: 2; left: 22px; right: 22px; bottom: 22px; }
-.feat .ov { left: 44px; bottom: 42px; right: auto; width: min(560px, 100% - 88px); }
+.rcard .ov { position: relative; left: auto; right: auto; bottom: auto; margin: 0 22px 22px; padding-top: 72px; }   /* 12/23: 결과 카드만 글 길이만큼 늘어나게 */
+.rcard.feat .ov { margin: 0 0 42px 44px; width: min(560px, 100% - 88px); }
 .ov .lab { color: var(--violet-ink); font-weight: 500; }
 .nm { font: 700 24px/1.25 var(--font); }
 .nm a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -648,8 +653,8 @@ async function submit() {
 .tg { display: flex; gap: 6px; flex-wrap: wrap; }
 .tg i { font-style: normal; font-size: 12.5px; background: var(--chip); backdrop-filter: blur(4px); border-radius: 20px; padding: 2px 11px; color: var(--soft); }
 .feat .tg { margin: 14px 0 16px; }
-.ov .why { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 12px 0 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.feat .ov .why { font-size: 17px; line-height: 1.7; border-left: 3px solid var(--violet2); padding-left: 16px; -webkit-line-clamp: 4; }
+.ov .why { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 12px 0 16px; }
+.feat .ov .why { font-size: 17px; line-height: 1.7; border-left: 3px solid var(--violet2); padding-left: 16px; }
 .rc-act { display: flex; flex-wrap: wrap; gap: 10px; }
 .pick { flex: 1; border: 0; text-align: center; border-radius: 30px; padding: 10px; font-weight: 500; font-size: 14.5px; background: var(--chip); color: var(--ink); backdrop-filter: blur(4px); }
 .pick:hover { box-shadow: inset 0 0 0 1px var(--line2); }
@@ -706,9 +711,9 @@ async function submit() {
   .party-hero .phero-bg { width: 100%; right: 0; }
   .party-hero h1 { font-size: 34px; }
   .rcards { grid-template-columns: minmax(0, 1fr); }
-  .rcard.feat { height: 600px; }
+  .rcard.feat { min-height: 600px; }
   .feat .nm { font-size: 32px; }
-  .feat .ov { left: 22px; width: auto; right: 22px; bottom: 22px; }
+  .rcard.feat .ov { margin: 0 22px 22px; width: auto; }
   .ask { flex-direction: column; }
 }
 </style>
