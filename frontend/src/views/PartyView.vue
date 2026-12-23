@@ -463,7 +463,7 @@ async function submit() {
 
 <style>
 .party-hero { height: 400px; }
-.party-hero .phero-bg { left: auto; width: min(1100px, 80%); right: -120px; }
+.party-hero .phero-bg { left: auto; width: 80%; right: -120px; }
 .party-hero::after { background: linear-gradient(90deg, var(--bg) 30%, rgb(var(--bg-rgb) / .8) 46%, transparent 72%), linear-gradient(0deg, var(--bg) 4%, transparent 44%), linear-gradient(180deg, rgb(var(--bg-rgb) / .8), transparent 26%); }
 .party-hero .phero-in { padding-top: 122px; }
 .party-hero h1 { font-size: 48px; line-height: 1.25; }

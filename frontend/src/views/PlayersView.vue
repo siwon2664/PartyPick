@@ -148,7 +148,7 @@ function step(dir) {
 .tot { position: absolute; right: 0; bottom: 110px; text-align: right; display: flex; flex-direction: column; }
 .tot small { font-size: 14px; color: var(--soft); }
 .tot b { font: 700 44px/1.1 var(--font); letter-spacing: -.01em; }
-.tot b span { font-size: 20px; margin-left: 4px; }
+.tot b > span:not(.roll) { font-size: 20px; margin-left: 4px; }
 .gtick { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 88px; display: flex; color: #fff;
   background: linear-gradient(90deg, #4B12A8, #7A2BEA 40%, #6A22D6); border-top: 2px solid #FFC94D; overflow: hidden; }
 .tl { flex: none; width: max(340px, calc((100% - 1200px) / 2 + 220px)); padding-left: max(24px, calc((100% - 1200px) / 2)); display: flex; flex-direction: column; justify-content: center;

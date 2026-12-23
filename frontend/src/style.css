@@ -144,12 +144,10 @@ button.ghost:not(.btn):hover { color: var(--ink); text-decoration: underline; te
 .phero .meta { margin-top: 12px; font-size: 14px; color: var(--muted); }
 .phero .meta b { color: var(--ink); }
 
-/* 그림이 오른쪽에만 있는 배너: 그림의 왼쪽 끝을 흐려서, 아주 넓은 화면에서도 잘린 자국이 보이지 않게 */
-@media (min-width: 721px) { .sub-hero .phero-bg, .party-hero .phero-bg { -webkit-mask: linear-gradient(90deg, transparent, #000 40%); mask: linear-gradient(90deg, transparent, #000 40%); } }
 /* 급상승·방송·동접 화면의 낮은 배너: 그림은 오른쪽에 */
 .sub-hero { height: 330px; }
-.sub-hero .phero-bg { left: auto; right: -60px; width: min(1100px, 85%); }
-.sub-hero .phero-bg img { object-position: 60% 35%; }
+.sub-hero .phero-bg { left: auto; right: -60px; width: 85%; }
+.sub-hero .phero-bg img { object-position: 60% 18%; }
 .sub-hero::after { background: linear-gradient(90deg, var(--bg) 30%, rgb(var(--bg-rgb) / .8) 46%, transparent 74%), linear-gradient(0deg, var(--bg) 6%, transparent 50%), linear-gradient(180deg, rgb(var(--bg-rgb) / .8), transparent 30%); }
 .sub-hero .phero-in { padding-top: 122px; padding-bottom: 0; }
 .sub-hero .kick { margin-bottom: 6px; }
