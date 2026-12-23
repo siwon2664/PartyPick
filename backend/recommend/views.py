@@ -12,7 +12,7 @@ filters.players를 넣으면 최대 인원을 모르는 게임은 뒤로 간다.
 "이 조건 하나만 빼면 몇 개"를 준다: [{"condition": "태그 '축구'", "count": 12}]
 
 exclude_apps: [app_id, ...]를 넣으면 그 게임을 빼고 고른다 ("빼고 다시 추천", 최대 200개).
-taste: {"tags": 모두가 좋아하는 태그, "together": 둘 이상이 가진 게임, "together_count"}
+taste: {"tags": 모두가 좋아하는 태그, "together": 둘 이상이 가진 게임 (많이 겹치는 순 50개까지, 12/23 5 → 50), "together_count"}
 
 GET /api/recommend/tags/ → {"tags": [...]} (자동완성), GET /api/recommend/similar/{app_id}/ → {"games": [...]}
 
@@ -101,7 +101,7 @@ def _taste(rec: Recommender, inputs) -> dict:
     both = rec.meta[rec.meta.app_id.isin(owners[owners > 1].index)]
     both = both.assign(n=both.app_id.map(owners)).sort_values(["n", "review_count"], ascending=False)
     return {"tags": rec.taste(inputs), "together_count": len(both),
-            "together": [{"app_id": int(a), "name": n} for a, n in zip(both.app_id[:5], both["name"][:5])]}
+            "together": [{"app_id": int(a), "name": n} for a, n in zip(both.app_id[:50], both["name"][:50])]}
 
 
 @require_GET

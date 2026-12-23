@@ -217,6 +217,7 @@ const toggleSkip = (id) => (skip.value = skip.value.includes(id) ? skip.value.fi
 // 1위는 크게, 나머지는 고른 순서로. 등수 (#2…)는 추천 순서 그대로 둔다
 const sort = ref('rank')
 const SORTS = { rank: '추천순', price: '가격 낮은순', rating: '평가 높은순' }
+const allTogether = ref(false) // 12/23: 함께 가진 게임을 처음엔 5개만, 누르면 다
 const cards = computed(() => {
   // 12/23: 정렬 버튼을 1위 위로 옮겨서 1위까지 같이 정렬한다 (추천순일 때만 1위를 큰 카드로)
   const list = (result.value?.games || []).map((g, i) => ({ g, i }))
@@ -230,7 +231,7 @@ const cards = computed(() => {
 const router = useRouter()
 const voteError = ref('')
 let voteToken = ''
-watch(result, () => ([voteToken, voteError.value] = ['', '']))
+watch(result, () => ([voteToken, voteError.value, allTogether.value] = ['', '', false]))
 async function startVote() {
   voteError.value = ''
   try {
@@ -453,6 +454,9 @@ async function submit() {
         <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
       </div>
       <div v-if="result.games.length" class="res-side">
+        <div v-if="cards.length > 1" class="pills boxed sm res-sort" role="group" aria-label="정렬">
+        <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
+      </div>
         <p class="res-btns">
           <button v-if="!solo" class="btn sm" @click="startVote">투표 시작</button>
           <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
@@ -487,8 +491,8 @@ async function submit() {
       </div>
       <div v-if="!solo">
         <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
-        <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in result.taste.together" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></p>
-        <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요.</p>
+        <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in allTogether ? result.taste.together : result.taste.together.slice(0, 5)" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink>
+                <button v-if="result.taste.together.length > 5" type="button" class="chip more" :aria-expanded="allTogether" @click="allTogether = !allTogether">{{ allTogether ? '접기' : `+${result.taste.together.length - 5}개 더 보기` }}</button></p>
       </div>
     </aside>
 
@@ -497,10 +501,7 @@ async function submit() {
       <p v-for="b in result.blockers || []" :key="b.condition"><b>{{ b.condition }}</b>{{ b.count ? ` 빼면 ${b.count.toLocaleString()}개` : '' }}</p>
     </div>
     <!-- 12/23: 1위와 2위 사이에 있어 목록이 잘린 것 같아 1위 위로 옮김 -->
-    <div v-if="result.games.length && (cards.length > 1 || skip.length)" class="rest-bar">
-      <div v-if="cards.length > 1" class="pills boxed sm" role="group" aria-label="정렬">
-        <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
-      </div>
+    <div v-if="result.games.length && skip.length" class="rest-bar">
       <p v-if="skip.length">
         <button v-if="pending" class="btn sm" :disabled="loading" @click="submit">{{ pending }}개 빼고 다시 추천</button>
         <button class="ghost" @click="skip = []">뺀 게임 {{ skip.length }}개 모두 되돌리기</button>
@@ -649,6 +650,7 @@ async function submit() {
 .ov .key { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; color: var(--soft); font-size: 13.5px; margin: 6px 0 10px; }
 .feat .ov .key { font-size: 16px; }
 .ov .key b { color: var(--ink); font-weight: 500; }
+.ov .key .tail { display: inline-flex; gap: 10px; white-space: nowrap; }
 .lvt { color: #FF8A9B; }
 :root[data-theme='light'] .lvt { color: #D0153A; }
 .tg { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -681,6 +683,9 @@ async function submit() {
 .hud .crew button { border: 0; background: none; padding: 4px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 460px; }
 .res-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.res-side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; max-width: none; }
+.taste .chip.more { border: 0; cursor: pointer; color: var(--violet-ink); }
+.taste .tags { align-items: center; }
 .taste { margin-bottom: 22px; }
 .results .shead { margin-bottom: 14px; }
 .res-info { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; color: var(--soft); }
@@ -711,7 +716,7 @@ async function submit() {
   .mem, .fg { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  .res-side { align-items: flex-start; max-width: none; }
+  .res-side { justify-content: flex-start; }
   .res-btns { justify-content: flex-start; }
   .party-hero .phero-bg { width: 100%; right: 0; }
   .party-hero h1 { font-size: 34px; }
