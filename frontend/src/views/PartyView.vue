@@ -8,7 +8,7 @@ import GameImg from '../components/GameImg.vue'
 import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
 import { useRoute, useRouter } from 'vue-router'
-import { createVote, kept } from '../votes'
+import { createVote, defaultName, kept } from '../votes'
 import MyParties from '../components/MyParties.vue'
 import { changeParty, openedId, refreshParties, saveParty, starter, wanted } from '../parties'
 
@@ -237,6 +237,7 @@ async function startVote() {
     const title = partyName.value.trim() || nameOf(asked.value.members)
     const token = voteToken || await createVote(title, result.value.games.map((g) => g.app_id), result.value.members.map((m) => m.steam_id))
     kept.value = { result: result.value, asked: asked.value, runId: runId.value, chosen: chosen.value, opened: opened.value, token }
+    defaultName(names.value[asked.value.members[0]]) // 투표 화면의 '내 이름' 기본값 = '나' 칸의 스팀 닉네임
     router.push(`/vote/${token}`)
   } catch (e) { voteError.value = e.message }
 }

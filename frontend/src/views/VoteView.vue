@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { account } from '../account'
-import { get, heroImg, maxPlayers, useLive, won } from '../api'
+import { get, heroImg, maxPlayers, post, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import RollText from '../components/RollText.vue'
 import { castVote, me, mine, pickGame } from '../votes'
@@ -12,6 +12,11 @@ const token = useRoute().params.token
 const { data, error } = useLive(() => `/api/v1/votes/${token}`, 2500)
 const vote = computed(() => data.value?.data)
 const name = ref(me().name)
+// 12/23: 이름이 비어 있으면 로그인한 계정에 등록한 스팀 프로필의 닉네임을 넣어 둔다
+watch(account, (a) => {
+  if (name.value || !a?.steam_profile) return
+  post('/api/recommend/profile/', { profile: a.steam_profile }).then((d) => { if (!name.value && d.nickname) name.value = d.nickname }).catch(() => {})
+}, { immediate: true })
 const choices = ref(mine(token).choices || {})
 const owner = !!mine(token).owner
 const say = ref('')
@@ -103,7 +108,7 @@ async function decide(id) {
       <div class="vt-box">
         <label class="vt-me"><h3>내 이름</h3>
           <span class="field-in"><input ref="nameBox" v-model="name" maxlength="20" placeholder="친구들에게 보일 이름" :disabled="!!picked" @change="send" /></span>
-          <small role="status">{{ say || '고르면 바로 저장돼요.' }}</small></label>
+          <small v-if="say" role="status">{{ say }}</small></label>
         <p class="vt-invite"><button class="btn ghost sm" @click="copyLink">친구 초대 주소 복사</button><small v-if="invite" role="status">{{ invite }}</small></p>
         <p class="hint">{{ owner ? (account ? '스팀 프로필을 등록한 파티원에게는 사이트 아래쪽에 이 투표가 떠요.' : '로그인하고 시작하면 파티원 계정에도 투표가 떠요.') : '함께 할 친구를 더 부를 수 있어요.' }} 가입하지 않은 친구는 주소로 부르세요.</p>
       </div>

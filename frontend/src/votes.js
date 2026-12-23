@@ -8,6 +8,8 @@ export const newId = () => crypto.randomUUID?.() ?? '10000000-1000-4000-8000-100
   (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16))
 
 export const me = () => { const v = read(); return { name: v.name || '' } }
+// 12/23: 이름을 아직 안 넣었으면 내 스팀 닉네임을 기본으로 둔다
+export const defaultName = (n) => { const v = read(); if (!v.name && n) write({ ...v, name: n }) }
 export const mine = (token) => read()[token] || {}
 const keep = (token, change) => { const v = read(); write({ ...v, [token]: { ...v[token], ...change } }) }
 
