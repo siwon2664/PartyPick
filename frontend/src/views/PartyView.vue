@@ -660,6 +660,7 @@ async function submit() {
 .ov .why { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 12px 0 16px; }
 .feat .ov .why { font-size: 17px; line-height: 1.7; border-left: 3px solid var(--violet2); padding-left: 16px; }
 .rc-act { display: flex; flex-wrap: wrap; gap: 10px; }
+.rcard .rc-act { margin-top: 14px; }   /* 12/23: 추천 이유를 쓰는 동안 (이유 없음) 태그와 버튼이 붙던 것 */
 .pick { flex: 1; border: 0; text-align: center; border-radius: 30px; padding: 10px; font-weight: 500; font-size: 14.5px; background: var(--chip); color: var(--ink); backdrop-filter: blur(4px); }
 .pick:hover { box-shadow: inset 0 0 0 1px var(--line2); }
 .pick.on { background: var(--violet); color: #fff; }

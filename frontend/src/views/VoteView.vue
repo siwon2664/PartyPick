@@ -113,9 +113,8 @@ async function decide(id) {
       <small class="vt-kick">🎉 투표 결과</small>
       <h2>{{ picked.name }}</h2>
       <RouterLink class="vt-img" :to="`/games/${picked.app_id}`"><GameImg :src="picked.header_image" :name="picked.name" :id="picked.app_id" /></RouterLink>
-      <p class="vt-sum">👍 {{ count(picked.app_id, 'like') }} · {{ vote.ballots.length }}명 참여 · {{ picked.is_free ? '무료' : won(now[picked.app_id] ?? picked.price_krw) }}</p>
-      <p class="vt-btns"><a class="btn white sm" :href="`https://store.steampowered.com/app/${picked.app_id}`" target="_blank" rel="noopener noreferrer">스팀에서 보기</a>
-        <RouterLink class="btn ghost sm" :to="`/games/${picked.app_id}`">게임 정보</RouterLink>
+      <p class="vt-sum">👍 {{ count(picked.app_id, 'like') }} · {{ vote.ballots.length }}명 참여</p>
+      <p class="vt-btns"><RouterLink class="btn white sm" :to="`/games/${picked.app_id}`">게임 정보 보기</RouterLink>
         <button v-if="owner" class="ghost" @click="decide(null)">다시 투표하기</button></p>
     </section>
 
@@ -168,7 +167,6 @@ async function decide(id) {
 .vt-picked .vt-img { width: min(560px, 100%); margin: 8px 0 4px; border-radius: 14px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); }
 .vt-picked .vt-sum { font-size: 16px; color: #EDE2FB; }
 .vt-picked .vt-btns { justify-content: center; margin-top: 6px; }
-.vt-picked .btn.ghost { color: #fff; border-color: rgba(255, 255, 255, .45); }
 .vt-picked button.ghost:not(.btn) { color: #DCCAF4; }
 @keyframes vt-pop { from { opacity: 0; transform: scale(.86); } }
 .vt-confetti { position: fixed; inset: 0; z-index: 60; overflow: hidden; pointer-events: none; }
