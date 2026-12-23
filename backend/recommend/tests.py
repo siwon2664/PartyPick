@@ -232,6 +232,44 @@ class LimitTest(TestCase):      # 세션을 DB에도 쓴다
         self.assertEqual(d.status_code, 200)
         r.assert_not_called()
 
+    def test_login(self):
+        get_user_model().objects.create_user("owner", password="party-pick-2026")
+        go = lambda pw, ip="1.1.1.1": self.client.post("/api/v1/account/login", json.dumps({"username": "owner", "password": pw}),
+                                                       content_type="application/json", REMOTE_ADDR=ip).status_code
+        self.assertEqual([go("x") for _ in range(9)] + [go("party-pick-2026")], [401] * 9 + [200])       # 맞으면 다시 센다
+        self.assertEqual([go("x") for _ in range(11)], [401] * 10 + [429])
+        self.assertEqual(go("party-pick-2026"), 429)                     # 막힌 동안은 맞아도 안 된다
+        self.assertEqual(go("party-pick-2026", "2.2.2.2"), 200)          # 다른 곳에 있는 주인은 들어온다
+
+    @patch("events.kafka.send", return_value=True)
+    def test_signup_and_events(self, send):
+        up = lambda n: self.client_class().post("/api/v1/account/signup", json.dumps({"username": n, "password": "party-pick-2026"}),
+                                                content_type="application/json").status_code
+        with patch("recommend.limits.SIGNUPS_PER_IP", 1):
+            self.assertEqual([up("one"), up("a!"), up("two")], [201, 400, 429])
+        pick = lambda c, app=730: c.post("/api/v1/events", json.dumps({"type": "final_pick", "run_id": "0" * 8 + "-0000-0000-0000-" + "0" * 12, "app_id": app}),
+                                         content_type="application/json").status_code
+        with patch("recommend.limits.EVENTS_PER_SESSION", 2), patch("recommend.limits.EVENTS_PER_IP", 3):
+            self.assertEqual([pick(self.client) for _ in range(3)], [201, 201, 429])
+            self.assertEqual([pick(self.client_class()) for _ in range(2)], [201, 429])      # 쿠키를 지워도 걸린다
+        self.assertEqual(send.call_count, 3)
+
+    def test_friends(self):
+        with patch("accounts.views.build_friends", return_value={"data": [], "meta": {}}) as build, \
+             patch("recommend.limits.FRIENDS_PER_IP", 1), patch.dict("accounts.views._friends_cache", clear=True):
+            ask = lambda p: self.client.get("/api/v1/account/friends", {"profile": p}).status_code
+            self.assertEqual([ask("aaa"), ask("aaa"), ask("bbb")], [200, 200, 429])          # 캐시에 있으면 세지 않는다
+        self.assertEqual(build.call_count, 1)
+
+    def test_odd_input_is_400(self):
+        raw = lambda u, b: self.client.post(u, b, content_type="application/json").status_code
+        deep = "[" * 200_000
+        for u in ("/api/recommend/party/", "/api/recommend/parse/", "/api/v1/account/login", "/api/v1/events"):
+            self.assertEqual(raw(u, deep), 400, u)
+        for b in ('{"members": [{"owned": [{"app_id": 1%s}]}]}' % ("0" * 30), '{"members": [{"owned": []}], "k": Infinity}',
+                  '{"members": [{"owned": []}], "filters": [1]}'):
+            self.assertEqual(raw("/api/recommend/party/", b), 400, b[:60])
+
 
 class SavedPartyTest(TestCase):
     URL = "/api/v1/saved-parties"

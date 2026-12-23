@@ -140,6 +140,7 @@ def party(request):
         members = body["members"]
         assert isinstance(members, list) and 1 <= len(members) <= MAX_MEMBERS
         f = body.get("filters") or {}
+        assert isinstance(f, dict)
         k = int(body.get("k", 10))
         assert 1 <= k <= 20
         max_price = None if f.get("max_price") is None else int(f["max_price"])

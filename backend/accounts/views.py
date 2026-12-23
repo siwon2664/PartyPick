@@ -26,6 +26,8 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
+from recommend import limits
+
 from .models import Profile
 
 log = logging.getLogger(__name__)
@@ -73,6 +75,8 @@ def signup(request):
         return bad(" ".join(e.messages))
     if User.objects.filter(username__iexact=username).exists():
         return bad("이미 있는 아이디예요", 409)
+    if not limits.take_signup(request):
+        return bad("오늘은 더 가입할 수 없어요. 내일 다시 시도해 주세요", 429)
     try:
         with transaction.atomic():          # 같은 아이디로 동시에 가입할 때
             user = User.objects.create_user(username=username, password=password)
@@ -86,9 +90,13 @@ def signup(request):
 @require_POST
 def login_view(request):
     b = body(request)
-    user = authenticate(request, username=str(b.get("username", "")).strip(), password=str(b.get("password", "")))
+    username = str(b.get("username", "")).strip()
+    if not limits.take_login(request, username):
+        return bad("로그인을 여러 번 틀렸어요. 10분 뒤에 다시 시도해 주세요", 429)
+    user = authenticate(request, username=username, password=str(b.get("password", "")))
     if user is None:
         return bad("아이디나 비밀번호가 맞지 않아요", 401)   # 어느 쪽이 틀렸는지는 알려 주지 않는다
+    limits.forget_login(request, username)
     login(request, user)
     return JsonResponse(me(user))
 
@@ -213,6 +221,8 @@ def friends(request):
     hit = _friends_cache.get(text)
     if hit and time.time() - hit[0] < FRIENDS_TTL:
         return JsonResponse(hit[1], json_dumps_params={"ensure_ascii": False})
+    if not limits.take_friends(request):
+        return bad("오늘 불러올 수 있는 친구 목록 횟수를 넘었어요. 친구 ID를 직접 넣어 주세요", 429)
     from recommend.steam import SteamError
     try:
         out = build_friends(text)
