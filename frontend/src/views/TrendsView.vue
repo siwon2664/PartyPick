@@ -132,7 +132,7 @@ const maxRise = computed(() => Math.max(...rest.value.map((g) => g.trend.rise_ra
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .trends .toolbar { margin-top: 6px; }
 .fwrap { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; margin-top: 30px; }
-.tfeat { position: relative; height: 440px; border-radius: 22px; overflow: hidden; background: var(--panel); }
+.tfeat { position: relative; min-height: 440px; border-radius: 22px; overflow: hidden; background: var(--panel); }
 .tfeat > img, .tfeat > .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 40%; aspect-ratio: auto; }
 .tfeat::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(var(--bg-rgb) / .95) 0%, rgb(var(--bg-rgb) / .88) 40%, transparent 72%), linear-gradient(0deg, rgb(var(--bg-rgb) / .8), transparent 42%); }
 .fi { position: absolute; z-index: 2; left: 40px; top: 36px; bottom: 38px; width: min(520px, 100% - 80px); display: flex; flex-direction: column; }
@@ -149,7 +149,8 @@ const maxRise = computed(() => Math.max(...rest.value.map((g) => g.trend.rise_ra
 .pc b { color: var(--ink); font-weight: 500; }
 .fchart { background: var(--panel); border-radius: 22px; padding: 8px 4px 24px; display: flex; flex-direction: column; min-width: 0; }
 .fchart .chart { flex: 1; background: none; }
-.fchart .plot { height: auto; flex: 1; min-height: 160px; }
+.fchart .plot { height: auto; flex: 1; min-height: 200px; }
+.fchart .plot svg { position: absolute; inset: 0; }   /* 그래프가 제 비율대로 칸을 밀어 늘리지 않고, 왼쪽 칸 높이에 맞춰 남는 자리만 쓴다 */
 .fbtn { display: flex; gap: 8px; margin: 0 20px; }
 .fbtn .btn { flex: 1; font-size: 15px; padding: 12px 10px; }
 .trends .shead { align-items: baseline; margin-bottom: 18px; }
