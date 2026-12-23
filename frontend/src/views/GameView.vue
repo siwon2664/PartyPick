@@ -1,10 +1,11 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CHAT_LEVELS, chatLevel, clock, heroImg, num, PLATFORM_NAMES, useLive, won } from '../api'
+import { CHAT_LEVELS, chatLevel, clock, get, headerImg, heroImg, maxPlayers, num, PLATFORM_NAMES, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import GameMedia from '../components/GameMedia.vue'
 import LineChart from '../components/LineChart.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
@@ -110,9 +111,20 @@ const priceChanged = computed(() => new Set(priceList.value.map((p) => p.price_k
 const days = computed(() => priceList.value.length)
 const firstDay = computed(() => date(priceList.value[0]?.at))
 const lowestNow = computed(() => lowest.value && g.value?.price_krw != null && g.value.price_krw <= lowest.value.price_krw)
-const players = (x) => (x.max_players ? `최대 ${x.max_players}명` : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
+const players = (x) => (x.max_players ? maxPlayers(x.max_players) : x.online_coop || x.online_pvp || x.local_multi ? '여럿이' : '혼자')
 const modes = (x) => [x.online_coop && '온라인 협동', x.online_pvp && '온라인 PvP', x.local_multi && '로컬 멀티'].filter(Boolean).join(' · ') || '-'
 const store = computed(() => `https://store.steampowered.com/app/${id.value}`)
+// 비슷한 게임: 추천 점수 재료로 고른다 (GET /api/recommend/similar). 실패하면 칸을 숨긴다
+const similar = ref([])
+watch(id, async (now) => {
+  similar.value = []
+  if (!now) return
+  const { games } = await get(`/api/recommend/similar/${now}/`).catch(() => ({ games: [] }))
+  if (id.value === now) similar.value = games
+}, { immediate: true })
+// "이런 게임으로 파티 추천": 이 게임의 대표 태그 두 개를 조건으로 넣고 추천 화면을 연다
+const partyTags = computed(() => (g.value?.tags || []).filter((t) => !['무료 플레이', '싱글 플레이어', '멀티플레이어'].includes(t)).slice(0, 2).join(', '))
+const OS = { windows: 'Windows', mac: 'macOS', linux: 'Linux' }
 const PCOLOR = { twitch: '#9146FF', chzzk: '#00C389', soop: '#2F6BFF' }
 const plats = computed(() => (d.value?.live?.platforms || []).filter((p) => p.viewers_now))
 const platSum = computed(() => plats.value.reduce((a, p) => a + p.viewers_now, 0) || 1)
@@ -164,6 +176,7 @@ const streamLimit = ref(4)
             <span><s v-if="initial">{{ won(initial) }}</s><b class="num">{{ won(g.price_krw) }}</b></span>
           </div>
           <a class="btn steam" :href="store" target="_blank" rel="noopener noreferrer">스팀 상점에서 보기</a>
+          <RouterLink v-if="partyTags" class="btn ghost like" :to="{ path: '/party', query: { tags: partyTags } }">이런 게임으로 파티 추천</RouterLink>
           <p v-if="lowest && priceChanged" class="low">모은 기간 최저가 <b>{{ won(lowest.price_krw) }}</b>{{ lowestNow ? ' · 지금이 최저가예요' : '' }}</p>
         </div>
       </div>
@@ -174,7 +187,7 @@ const streamLimit = ref(4)
         <li class="go-streams" role="button" tabindex="0" aria-label="방송 시청자, 누르면 지금 방송으로 내려가요"
           @click="toStreams" @keydown.enter.prevent="toStreams" @keydown.space.prevent="toStreams">
           <small>방송 시청자<span class="jump-hint">방송 보기 ↓</span></small>
-          <b class="num">{{ num(d.live?.trend.viewers_now) }}</b>
+          <b class="num"><RollText :text="num(d.live?.trend.viewers_now)" /></b>
           <template v-if="plats.length">
             <span class="stk" aria-hidden="true"><i v-for="p in plats" :key="p.platform" :style="{ flex: p.viewers_now / platSum, background: PCOLOR[p.platform] }" /></span>
             <span class="splats"><span v-for="p in plats" :key="p.platform">{{ PLATFORM_NAMES[p.platform] }} <b class="num">{{ num(p.viewers_now) }}</b></span></span>
@@ -183,7 +196,7 @@ const streamLimit = ref(4)
         </li>
         <li>
           <small>스팀 동접</small>
-          <b class="num">{{ num(d.live?.trend.players_now) }}</b>
+          <b class="num"><RollText :text="num(d.live?.trend.players_now)" /></b>
           <p v-if="d.live?.trend.player_ratio != null"><span :class="d.live.trend.player_ratio >= 1 ? 'up' : 'down'">평소의 {{ d.live.trend.player_ratio.toFixed(1) }}배</span></p>
         </li>
         <li>
@@ -215,7 +228,7 @@ const streamLimit = ref(4)
               <dt>한국어</dt><dd :class="{ good: g.korean }">{{ g.korean ? '지원' : '미지원' }}</dd>
               <dt>평가</dt><dd>{{ g.positive_ratio == null ? '-' : `${pct(g.positive_ratio)} 좋아요` }} <small>({{ num(g.review_count) }}개)</small>
                 <span v-if="g.positive_ratio != null" class="rv"><s :style="{ width: pct(g.positive_ratio) }" /></span></dd>
-              <dt>플랫폼</dt><dd>{{ (g.platforms || []).join(', ') || '-' }}</dd>
+              <dt>플랫폼</dt><dd>{{ (g.platforms || []).map((p) => OS[p] || p).join(', ') || '-' }}</dd>
             </dl>
           </div>
           <div v-if="g.tags?.length" class="gcard">
@@ -260,6 +273,17 @@ const streamLimit = ref(4)
             </ul>
           </div>
         </div>
+      </section>
+
+      <section v-if="similar.length" class="gsec">
+        <div class="gsh"><h2>비슷한 게임</h2></div>
+        <ul class="gsim">
+          <li v-for="x in similar" :key="x.app_id"><RouterLink :to="`/games/${x.app_id}`">
+            <span class="pic"><GameImg :src="headerImg(x)" :name="x.name" :id="x.app_id" /></span>
+            <b class="clip">{{ x.name }}</b>
+            <small>{{ x.is_free ? '무료' : won(x.price_krw) }}<template v-if="x.positive_pct != null"> · 평가 {{ x.positive_pct }}%</template></small>
+          </RouterLink></li>
+        </ul>
       </section>
 
       <section ref="streams" class="gsec gstreams">
@@ -312,6 +336,7 @@ const streamLimit = ref(4)
 .pr s { color: var(--soft); font-size: 15px; }
 .pr b { font: 700 40px/1.1 var(--font); }
 .steam { display: flex; margin-top: 18px; width: 100%; font-size: 16px; padding: 11px; box-shadow: 0 6px 20px #0006; }
+.buy .like { display: flex; margin-top: 10px; font-size: 15px; padding: 10px; }
 .low { margin-top: 10px; font-size: 13px; color: var(--soft); }
 .low b { color: var(--gold); font-weight: 500; }
 
@@ -375,6 +400,11 @@ const streamLimit = ref(4)
 .gsales li > span:last-child { display: flex; gap: 8px; align-items: center; }
 .gsales .o { background: var(--red); color: #fff; font-weight: 500; padding: 2px 8px; border-radius: 6px; font-size: 13px; }
 .gsales .p { font: 700 18px var(--font); }
+.gsim { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 18px 16px; }
+.gsim .pic { display: block; border-radius: 12px; overflow: hidden; margin-bottom: 10px; }
+.gsim .pic img, .gsim .pic .ph { width: 100%; aspect-ratio: 460 / 215; object-fit: cover; }
+.gsim b { display: block; font-size: 15px; font-weight: 500; }
+.gsim a:hover b { color: var(--violet3); }
 .ld { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--red); margin-right: 12px; box-shadow: 0 0 0 5px #FF274733; }
 .gstreams { scroll-margin-top: 24px; }
 @media (max-width: 1000px) {

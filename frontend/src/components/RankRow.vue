@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { chatLevel } from '../api'
 import GameImg from './GameImg.vue'
+import RollText from './RollText.vue'
 
 // 순위 줄 공통 모양: [순위][그림][이름+태그+줄] [1위 대비 막대] [큰 숫자 + 어제 대비]
 // 바깥 (button·RouterLink, class="rank") 은 쓰는 쪽에서 정한다
@@ -34,7 +35,7 @@ const vs = computed(() => {
   </span>
   <span class="rbar track"><i :style="{ width: `${Math.max(0, Math.min(1, bar ?? 0)) * 100}%` }" /></span>
   <span class="big">
-    <template v-if="big"><b class="num">{{ big }}</b><small v-if="bigLabel">{{ bigLabel }}</small></template>
+    <template v-if="big"><b class="num"><RollText :text="big" /></b><small v-if="bigLabel">{{ bigLabel }}</small></template>
     <small v-if="vs" class="vs" :class="vs.cls">{{ vs.text }}</small>
   </span>
   <span v-if="chat" class="big chatcol" :title="g.chat_channels ? `Twitch 방송 ${g.chat_channels}개에서 센 값` : '채팅을 세는 방송이 없어요'">

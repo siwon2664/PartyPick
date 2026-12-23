@@ -21,8 +21,10 @@ const router = createRouter({
     { path: '/players', component: () => import('./views/PlayersView.vue') },
     { path: '/ranking', redirect: '/players' }, // 잠깐 있던 랭킹 주소
     { path: '/games/:id(\\d+)', component: () => import('./views/GameView.vue') },
+    { path: '/vote/:token', component: () => import('./views/VoteView.vue') },
     { path: '/login', component: LoginView },
     { path: '/account', component: () => import('./views/AccountView.vue') },
+    { path: '/:rest(.*)*', component: () => import('./views/NotFoundView.vue') },
     { path: '/me', redirect: '/party' }, // 예전 '내 추천' 주소. 추천 화면이 하나로 합쳐졌다
   ],
   // 다른 화면으로 가면 맨 위에서 시작한다 (아래쪽 게임을 눌러도 상세가 중간부터 보이지 않게).

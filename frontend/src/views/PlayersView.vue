@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { chatLevel, CHAT_LEVELS, clock, heroImg, num, short, useLive } from '../api'
 import GameImg from '../components/GameImg.vue'
 import RankRow from '../components/RankRow.vue'
+import RollText from '../components/RollText.vue'
 
 // 동접 (12/22 새 디자인): 배너 아래 보라 띠에 장르별 접속자가 방송 자막처럼 흐른다 → 1~3위 큰 카드 → 4~12위 줄 → 13~30위는 버튼으로
 const onSale = ref(false)
@@ -61,7 +62,7 @@ function step(dir) {
       <p class="kick">동접</p>
       <h1>지금 스팀에서 많이 하는 게임.</h1>
       <p class="lede">스팀 동시 접속자 기준이에요. 1분마다 새로 고쳐요.</p>
-      <p v-if="genres?.meta.players_total" class="tot"><small>지금 스팀에서 게임 중</small><b class="num">{{ num(genres.meta.players_total) }}<span>명</span></b></p>
+      <p v-if="genres?.meta.players_total" class="tot"><small>지금 스팀에서 게임 중</small><b class="num"><RollText :text="num(genres.meta.players_total)" /><span>명</span></b></p>
     </div>
     <div v-if="gens.length" class="gtick">
       <div class="tl"><p class="lv0"><span class="pd" />LIVE</p><p class="lt">장르별 접속자</p><p class="ls">더하면 100%를 넘어요</p></div>
@@ -114,7 +115,7 @@ function step(dir) {
             <span class="tp"><em>{{ i + 1 }}위</em><u v-if="g.discount_pct > 0">-{{ Math.round(g.discount_pct * 100) }}%</u></span>
             <span class="ov">
               <b class="nm">{{ g.name || '이름 확인 중' }}</b>
-              <span class="pn num">{{ num(g.trend.players_now) }}<small>명이 게임 중</small></span>
+              <span class="pn num"><RollText :text="num(g.trend.players_now)" /><small>명이 게임 중</small></span>
               <span class="mt">
                 <small v-if="vs(g)" class="vs" :class="vs(g).cls">{{ vs(g).text }}</small><span v-else />
                 <span v-if="chatLevel(g.chat_per_min)" class="cl"><i class="lv" :class="chatLevel(g.chat_per_min).cls">{{ chatLevel(g.chat_per_min).label }}</i><small>분당 {{ num(g.chat_per_min) }}개</small></span>

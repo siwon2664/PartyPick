@@ -3,6 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { BASELINE, CHAT_LEVELS, chatLevel, clock, headerImg, heroImg, num, posterImg, short, useLive, won } from '../api'
 import GameImg from '../components/GameImg.vue'
 import Icon from '../components/Icon.vue'
+import MyParties from '../components/MyParties.vue'
+import RollText from '../components/RollText.vue'
+import { useRouter } from 'vue-router'
+import { account } from '../account'
+import { invited, parties, starter } from '../parties'
 
 // 홈 (12/22 새 디자인): 큰 배너 (지금 뜨는 게임 1~3위를 돌아가며) → 순위 포스터 줄 → 채팅이 가장 뜨거운 게임 → 방금 할인 시작 → 보라 띠 (많이 고른 게임)
 const { data, error, load } = useLive(() => '/api/v1/home')
@@ -39,6 +44,10 @@ const onSale = ref(false)
 const multi = ref(false)
 watch(view, (v) => v === 'players' && (platform.value = 'all'))   // 동접은 플랫폼 구분이 없다
 const { data: row } = useLive(() => `/api/v1/trends?window=1h&sort=${view.value}&platform=${platform.value}&limit=12&on_sale=${onSale.value}&multi=${multi.value}`)
+// 10초마다 1위부터 차례로 이름이 넘어간다 (실시간 검색어처럼). 순위 값은 1분마다 새로 받고, 그대로여도 넘어간다
+const tick = ref(0)
+const roll = setInterval(() => document.hidden || tick.value++, 10_000)
+onBeforeUnmount(() => clearInterval(roll))
 const strip = ref(null)
 const atStart = ref(true)
 const atEnd = ref(true)
@@ -63,6 +72,14 @@ const chatMax = computed(() => chatTop.value[0]?.chat_per_min || 1)
 
 const pct = (v) => `-${Math.round(v * 100)}%`
 const picks = computed(() => data.value?.data.picks || [])
+
+// 배너에서 넣은 스팀 ID를 추천 화면 첫 칸에 넣어 준다 (주소에는 남기지 않는다)
+const router = useRouter()
+const steamId = ref('')
+function begin() {
+  starter.value = steamId.value.trim()
+  router.push('/party')
+}
 </script>
 
 <template>
@@ -76,12 +93,13 @@ const picks = computed(() => data.value?.data.picks || [])
       <p v-if="cur" class="kick"><span class="badge">지금 {{ cur.rank ?? at + 1 }}위</span>{{ cur.name || '이름 확인 중' }} · {{ why(cur) }}</p>
       <h1>오늘 같이 할<br />게임을 한 번에.</h1>
       <p class="lede">혼자 또는 친구 2~8명, 스팀 플레이 기록으로<br />모두에게 맞는 게임을 골라 드려요.</p>
-      <p v-if="totals?.meta.players_total" class="meta">지금 스팀에서 <b class="num">{{ num(totals.meta.players_total) }}</b>명이 게임 중,
-        방송은 <b class="num">{{ num(totals.meta.viewers_total) }}</b>명이 보고 있어요.</p>
-      <div class="hero-btns">
-        <RouterLink class="btn" to="/party">게임 찾기</RouterLink>
+      <p v-if="totals?.meta.players_total" class="meta">지금 스팀에서 <b class="num"><RollText :text="num(totals.meta.players_total)" /></b>명이 게임 중,
+        방송은 <b class="num" style="--i: 1"><RollText :text="num(totals.meta.viewers_total)" /></b>명이 보고 있어요.</p>
+      <form class="hero-btns" @submit.prevent="begin">
+        <span v-if="!account?.steam_profile" class="field-in"><input v-model="steamId" maxlength="200" aria-label="내 스팀 ID 또는 프로필 주소" placeholder="내 스팀 ID 또는 프로필 주소" /></span>
+        <button class="btn">게임 찾기</button>
         <RouterLink v-if="cur" class="btn ghost" :to="`/games/${cur.app_id}`">지금 {{ cur.rank ?? at + 1 }}위 보기</RouterLink>
-      </div>
+      </form>
       <p v-if="error && !data" class="error" role="alert">{{ error }} <button @click="load">다시 시도</button></p>
     </div>
     <div v-if="slides.length > 1" class="dots" role="group" aria-label="배너 넘기기">
@@ -108,14 +126,14 @@ const picks = computed(() => data.value?.data.picks || [])
   <div class="strip-wrap in">
     <p v-if="row && !row.data.length" class="sub">{{ view === 'trend' ? '지금 눈에 띄게 오르는 게임이 없어요.' : '보여 줄 게임이 없어요.' }}</p>
     <ol ref="strip" class="posters" @scroll.passive="edges">
-      <li v-for="g in row?.data || []" :key="g.app_id">
+      <li v-for="(g, i) in row?.data || []" :key="g.app_id" :style="{ '--i': i }">
         <RouterLink :to="`/games/${g.app_id}`" class="poster">
           <span v-tilt class="pimg"><GameImg :src="posterImg(g)" :name="g.name" :id="g.app_id" /><u v-if="g.discount_pct > 0" class="poff">{{ pct(g.discount_pct) }}</u></span>
-          <b class="clip"><em>{{ g.rank }}</em>{{ g.name || '이름 확인 중' }}</b>
+          <b class="pname"><em>{{ g.rank }}</em><RollText :text="g.name || '이름 확인 중'" :tick="view === 'trend' ? tick : 0" /></b>
           <span class="pmeta">
             <span v-if="view === 'trend' && ratioOf(g.trend) != null" class="gold">{{ ratioOf(g.trend).toFixed(1) }}배</span>
-            <span v-if="g.trend.viewers_now" title="방송 시청자"><Icon name="eye" :size="15" />{{ short(g.trend.viewers_now) }}</span>
-            <span v-if="g.trend.players_now != null" title="스팀 동접"><Icon name="man" :size="14" />{{ short(g.trend.players_now) }}</span>
+            <span v-if="g.trend.viewers_now" title="방송 시청자"><Icon name="eye" :size="15" /><RollText :text="short(g.trend.viewers_now)" /></span>
+            <span v-if="g.trend.players_now != null" title="스팀 동접"><Icon name="man" :size="14" /><RollText :text="short(g.trend.players_now)" /></span>
           </span>
         </RouterLink>
       </li>
@@ -123,6 +141,8 @@ const picks = computed(() => data.value?.data.picks || [])
     <button v-show="!atStart" class="strip-arr prev" aria-label="이전 게임들" @click="slide(-1)"><Icon name="prev" :size="22" /></button>
     <button v-show="!atEnd" class="strip-arr" aria-label="다음 게임들" @click="slide(1)"><Icon name="next" :size="22" /></button>
   </div>
+
+  <MyParties v-if="parties.length || invited.length" class="in" />
 
   <section v-if="chatTop.length" class="sec in">
     <div class="shead">
@@ -195,6 +215,8 @@ const picks = computed(() => data.value?.data.picks || [])
 .home-hero h1 { font-size: 56px; line-height: 1.24; margin-top: 6px; }
 .home-hero .lede { margin-top: 20px; }
 .hero-btns { display: flex; gap: 12px; margin-top: 30px; flex-wrap: wrap; }
+/* 배너의 스팀 ID 칸: 그림 위라 반투명하게 */
+.hero-btns .field-in { width: min(330px, 100%); background: rgb(var(--bg-rgb) / .72); backdrop-filter: blur(6px); }
 .dots { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; gap: 10px; justify-content: center; }
 .dots button { width: 42px; height: 5px; padding: 0; border: 0; border-radius: 4px; background: var(--line2); }
 .dots button.a { background: var(--ink); }
@@ -217,6 +239,9 @@ const picks = computed(() => data.value?.data.picks || [])
 .pimg img, .pimg .ph { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; aspect-ratio: auto; }
 .poff { position: absolute; right: 10px; top: 10px; background: var(--red); color: #fff; font-weight: 500; font-size: 14px; padding: 2px 9px; border-radius: 6px; text-decoration: none; }
 .poster b { display: block; font-size: 17px; font-weight: 500; }
+.poster .pname { display: flex; }
+.pname .roll { flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.pname .roll > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poster em { font-style: normal; font-weight: 700; color: var(--violet3); margin-right: 8px; }
 .poster:hover b { color: var(--violet3); }
 .pmeta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--muted); margin-top: 5px; }

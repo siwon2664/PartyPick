@@ -13,17 +13,21 @@ export const get = (url) => request(url)
 // Django가 준 CSRF 쿠키를 헤더로 돌려보낸다 (로그인 API가 확인함. 추천 API는 확인하지 않음)
 const csrf = () => document.cookie.match(/(?:^|; )csrftoken=([^;]*)/)?.[1] ?? ''
 
-export const post = (url, body) => request(url, {
-  method: 'POST',
+const send = (method) => (url, body) => request(url, {
+  method,
   headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
   body: JSON.stringify(body ?? {}),
 })
+export const post = send('POST')
+export const patch = send('PATCH')
+
+export const del = (url) => request(url, { method: 'DELETE', headers: { 'X-CSRFToken': csrf() } })
 
 // 주소별 마지막 응답. 화면에 다시 들어오면 이걸 먼저 보여 주고 뒤에서 새로 받는다 (메뉴를 옮겨도 깜빡이지 않게)
 const last = new Map()
 
 // 주소를 1분마다 다시 불러온다 (서버 값이 1분마다 바뀜). 주소가 바뀌면 바로 부르고, 늦게 온 옛 응답은 버린다
-export function useLive(url) {
+export function useLive(url, every = 60_000) {
   const data = ref(null)
   const error = ref('')
   let seq = 0
@@ -39,7 +43,7 @@ export function useLive(url) {
     }
   }
   watch(url, (u) => { data.value = last.get(u) ?? null; load() }, { immediate: true })
-  const timer = setInterval(() => document.hidden || load(), 60_000)
+  const timer = setInterval(() => document.hidden || load(), every)
   onUnmounted(() => { seq++; clearInterval(timer) })
   return { data, error, load }
 }
@@ -54,8 +58,28 @@ export const emptyFilters = () => ({ players: null, korean: false, max_price: nu
 
 const splitTags = (s) => s.split(',').map((t) => t.trim()).filter(Boolean)
 
+// 걸린 조건을 칩 글자로 (상태 패널, 조건이 바뀌었을 때 안내)
+export const filterChips = (f) => [
+  f.players && `${f.players}인`,
+  f.max_price != null && f.max_price !== '' && `${won(f.max_price)} 이하`,
+  f.free_only && '무료만',
+  f.korean && '한국어',
+  ...splitTags(f.tags).map((t) => `+${t}`),
+  ...splitTags(f.exclude_tags).map((t) => `−${t}`),
+].filter(Boolean)
+
+// 조건의 인원과 넣은 사람 수가 다를 때 안내
+export function crewNote(players, count) {
+  if (!players || !count || players === count) return ''
+  return players > count ? `조건은 ${players}명인데 ${count}명만 넣었어요. 나머지 ${players - count}명은 취향 없이 추천돼요.`
+    : `조건은 ${players}명인데 ${count}명을 넣었어요. ${count}명이 할 수 있는 게임으로 찾아요.`
+}
+
+// 스팀 정보의 99명, 1000명 이상은 실제 인원이 아니라 '제한 없음' 표시다 (CS2 99)
+export const maxPlayers = (n, unit = '명') => (n === 99 || n >= 1000 ? '여럿이' : `최대 ${n}${unit}`)
+
 // 화면 입력값(빈칸 = '') → API 형식
-export function recommend(members, f) {
+export function recommend(members, f, skip = []) {
   return post('/api/recommend/party/', {
     members,
     filters: {
@@ -66,6 +90,8 @@ export function recommend(members, f) {
       tags: splitTags(f.tags),
       exclude_tags: splitTags(f.exclude_tags),
     },
+    exclude_apps: skip, // "빼고 다시 추천"에서 뺀 게임
+    reasons: 'later', // 추천을 먼저 받고 이유는 /reasons/에서 따로 받는다
   })
 }
 

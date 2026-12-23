@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { post } from '../api'
+import { computed, ref, watch } from 'vue'
+import { filterChips, get, post } from '../api'
 
 const filters = defineModel({ required: true })
 const query = ref('')
@@ -41,12 +41,46 @@ function cycle(t) {
   f.exclude_tags = exc.join(', ')
 }
 
+// 목록에 없는 태그 찾기: 세부 조건을 처음 열 때 스팀 태그 이름을 한 번 받아 자동완성으로 보여 준다
+const allTags = ref([])
+const find = ref('')
+const unknown = ref('')
+watch(open, (v) => { if (v && !allTags.value.length) get('/api/recommend/tags/').then((d) => (allTags.value = d.tags)).catch(() => {}) })
+function addTag() {
+  const t = find.value.trim()
+  unknown.value = t && allTags.value.length && !allTags.value.includes(t) ? t : ''
+  if (!t || unknown.value) return
+  if (stateOf(t) !== 'in') {
+    filters.value.exclude_tags = split(filters.value.exclude_tags).filter((x) => x !== t).join(', ')
+    filters.value.tags = [...split(filters.value.tags), t].join(', ')
+  }
+  find.value = ''
+}
+
+// 문장에서 조건으로 못 담은 말 (ignored)과 문장으로 바뀌면서 빠진 전 조건 (removed)
+const note = ref(null)
+// 전 조건도 함께: 새 문장에 없는 값만 전 것으로 채우고 태그는 합친다
+function combine() {
+  const f = filters.value
+  const b = note.value.before
+  const out = [...new Set([...split(b.exclude_tags), ...split(f.exclude_tags)])]
+  const inc = [...new Set([...split(b.tags), ...split(f.tags)])].filter((t) => !split(f.exclude_tags).includes(t))
+  Object.assign(f, { players: f.players ?? b.players, korean: f.korean || b.korean, free_only: f.free_only || b.free_only,
+    max_price: f.max_price ?? b.max_price, tags: inc.join(', '), exclude_tags: out.filter((t) => !inc.includes(t)).join(', ') })
+  note.value = { ...note.value, applied: filterChips(f), removed: [] }
+}
+function undo() {
+  Object.assign(filters.value, note.value.before)
+  note.value = null
+}
+
 // 자연어 → 조건 칸 채우기. 사용자가 확인하고 고친 뒤 추천을 누르는 흐름
 async function parse() {
   loading.value = true
   error.value = ''
   try {
-    const { filters: f } = await post('/api/recommend/parse/', { query: query.value })
+    const { filters: f, ignored = [] } = await post('/api/recommend/parse/', { query: query.value })
+    const before = { ...filters.value }
     open.value = true // 채운 조건을 바로 보이게
     Object.assign(filters.value, {
       players: f.players ?? null,
@@ -56,6 +90,8 @@ async function parse() {
       tags: (f.tags || []).join(', '),
       exclude_tags: (f.exclude_tags || []).join(', '),
     })
+    const now = filterChips(filters.value)
+    note.value = { applied: now, ignored, removed: filterChips(before).filter((c) => !now.includes(c)), before }
   } catch (e) {
     error.value = e.message
   } finally {
@@ -75,6 +111,14 @@ async function parse() {
       <button class="btn ghost" :disabled="!query.trim() || loading">{{ loading ? '해석 중…' : '조건으로 바꾸기' }}</button>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <div v-if="note" class="ask-notes" role="status">
+      <p v-if="note.applied.length">반영했어요: <b>{{ note.applied.join(', ') }}</b></p>
+      <p v-else>조건으로 바꿀 말을 찾지 못했어요.</p>
+      <p v-if="note.ignored.length" class="warn">반영하지 못했어요: <b>{{ note.ignored.join(', ') }}</b>. 이런 조건은 아직 없어요.</p>
+      <p v-if="note.removed.length">전에 걸린 조건이 빠졌어요: <b>{{ note.removed.join(', ') }}</b>
+        <button type="button" class="ghost" @click="combine">전 조건도 함께 쓰기</button>
+        <button type="button" class="ghost" @click="undo">되돌리기</button></p>
+    </div>
     <details class="cond" :open="open" @toggle="open = $event.target.open">
       <summary><b>세부 조건<template v-if="active"> · {{ active }}개 걸림</template></b><small>{{ open ? '· 접기' : '· 열기' }}</small></summary>
       <div class="fg">
@@ -99,6 +143,9 @@ async function parse() {
           {{ stateOf(t) === 'in' ? '+' : stateOf(t) === 'out' ? '−' : '' }}{{ t }}
         </button>
       </div>
+      <form class="field-in tag-find" @submit.prevent="addTag"><input v-model="find" list="all-tags" aria-label="다른 태그 찾기" placeholder="다른 태그 찾기" @change="addTag" /></form>
+      <datalist id="all-tags"><option v-for="t in allTags" :key="t" :value="t" /></datalist>
+      <p v-if="unknown" class="error row-error" role="alert">스팀에 없는 태그예요: {{ unknown }}</p>
       <p class="hint">태그를 한 번 누르면 <b>포함</b>, 두 번 누르면 <b>제외</b>, 세 번 누르면 해제돼요.</p>
     </details>
   </section>

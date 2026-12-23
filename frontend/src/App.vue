@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { get } from './api'
 import { account, loadAccount, logout } from './account'
+import VoteBar from './components/VoteBar.vue'
 
 // 12/22 새 디자인: 머리줄은 화면 맨 위 이미지 배너 위에 겹치고, 오른쪽 '최근 소식' 칸은 뺐다 (RecentSide.vue는 남겨 둠)
 const dark = ref(document.documentElement.dataset.theme !== 'light')
@@ -74,6 +75,8 @@ const livePage = computed(() => ['/', '/trends', '/live', '/players'].includes(r
   </header>
 
   <main class="page"><RouterView /></main>
+
+  <VoteBar />
 
   <footer class="gf">
     <div class="in">

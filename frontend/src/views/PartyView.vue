@@ -1,12 +1,17 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { account, loadAccount } from '../account'
-import { emptyFilters, get, heroImg, post, recommend, STATUS, useLive } from '../api'
+import { crewNote, emptyFilters, filterChips, get, heroImg, post, recommend, STATUS, useLive } from '../api'
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import GameImg from '../components/GameImg.vue'
 import Icon from '../components/Icon.vue'
 import PartyHud from '../components/PartyHud.vue'
+import { withNames } from '../names'
+import { useRoute, useRouter } from 'vue-router'
+import { createVote, kept } from '../votes'
+import MyParties from '../components/MyParties.vue'
+import { changeParty, openedId, refreshParties, saveParty, starter, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -17,10 +22,10 @@ loadAccount().then(() => {
   if (mine && !members.value[0].trim()) members.value[0] = mine
 })
 const filters = ref(emptyFilters())
+const formKey = ref(0) // 올리면 조건 칸을 새로 그려서 써 둔 문장과 안내를 비운다
 
 // 12/22 시험: 넣은 스팀 ID와 조건을 이 브라우저에만 기억했다가 다음에 채운다 (서버로 보내지 않음)
 const SAVED = 'partypick.party'
-// 오른쪽 칸 높이를 '혼자·조건 없음' 화면으로 잰 다음에 채운다 (아래 onMounted)
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem(SAVED) || 'null')
@@ -35,12 +40,26 @@ function forget() {
   localStorage.removeItem(SAVED)
   members.value = [account.value?.steam_profile || '']
   filters.value = emptyFilters()
+  partyName.value = ''
+  formKey.value++
 }
 
-// 12/22 새 디자인: 오른쪽 보라 칸은 왼쪽 두 칸 높이에 맞춰 늘어난다 (CSS grid stretch). 기억해 둔 값은 화면이 뜬 뒤 채운다
-onMounted(restore)
+// 게임 상세의 "이런 게임으로 파티 추천": /party?tags=협동,생존
+const route = useRoute()
+function fromGame() {
+  if (typeof route.query.tags === 'string') filters.value = { ...emptyFilters(), tags: route.query.tags }
+}
+
+// 순서대로: 기억해 둔 값 → 홈에서 넣은 내 스팀 ID → 게임 상세에서 고른 태그 → 투표에서 돌아왔거나 목록에서 누른 파티
+onMounted(() => {
+  if (account.value) refreshParties()
+  restore()
+  if (starter.value) [members.value[0], starter.value] = [starter.value, '']
+  fromGame()
+  reopen()
+  openWanted()
+})
 const result = ref(null)
-const resultTop = ref(null)
 const loading = ref(false)
 const error = ref('')
 
@@ -54,12 +73,28 @@ async function addMember() {
 const filled = computed(() => members.value.filter((m) => m.trim()).length)
 const solo = computed(() => result.value?.members.length === 1)
 const who = (i) => (i === 0 ? '나' : `친구 ${i}`)
+
 // 결과 제목 위 작은 글: '셋에게 맞는 게임 10개'
 const COUNT = ['', '나에게', '둘에게', '셋에게', '넷에게', '다섯에게', '여섯에게', '일곱에게', '여덟에게']
 const forWhom = computed(() => COUNT[result.value?.members.length] || '모두에게')
 // 배너 그림: 추천 1위, 아직 없으면 이번 주 많이 고른 게임 → 지금 뜨는 게임 1위
 const { data: home } = useLive(() => '/api/v1/home')
 const banner = computed(() => result.value?.games[0] || home.value?.data.picks[0] || home.value?.data.trending[0])
+
+// 넣은 스팀 주소를 닉네임으로 보여 준다. members에는 넣은 그대로 두고, 칸을 누르면 다시 주소가 보여 고칠 수 있다
+const names = ref({}) // 넣은 글 → 닉네임 (못 찾으면 null, 그때는 넣은 글 그대로)
+const avatars = ref({}) // 넣은 글 → 프로필 사진 (저장한 파티의 닉네임만 있으면 없음)
+const problems = ref({}) // 넣은 글 → 못 찾은 이유
+const editing = ref(null)
+const shown = (i) => (editing.value === i ? null : names.value[members.value[i].trim()])
+watch([members, editing], () => members.value.forEach((m, i) => {
+  const text = m.trim()
+  if (!text || editing.value === i || text in names.value) return
+  names.value[text] = null
+  post('/api/recommend/profile/', { profile: text })
+    .then((d) => { names.value[text] = d.nickname; avatars.value[text] = d.avatar })
+    .catch((e) => (problems.value[text] = e.message))
+}), { deep: true, immediate: true })
 
 // 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
 const rankLabel = (g) => (g.rank <= 100 ? `내 취향 ${g.rank}위` : `내 취향 상위 ${g.top_pct < 1 ? g.top_pct.toFixed(1) : Math.round(g.top_pct)}%`)
@@ -98,10 +133,162 @@ async function addLive(r) {
   try {
     const { data } = await get(`/api/v1/games/live?ids=${games.map((g) => g.app_id).join(',')}`)
     const by = Object.fromEntries(data.map((x) => [x.app_id, x]))
-    for (const g of games) if (by[g.app_id]?.discount_pct != null) g.discount_pct = by[g.app_id].discount_pct
+    for (const g of games) for (const k of ['discount_pct', 'price_krw']) if (by[g.app_id]?.[k] != null) g[k] = by[g.app_id][k]
     live.value = by
   } catch { /* 없어도 됨 */ }
 }
+
+// 추천 이유는 결과를 먼저 보여 준 뒤 따로 받는다. 그 사이 다시 추천받으면 늦게 온 이유는 버린다
+const writing = ref(false)
+async function addReasons(r) {
+  writing.value = !!r.reasons_id
+  if (!r.reasons_id) return
+  try {
+    const { reasons } = await post('/api/recommend/reasons/', { id: r.reasons_id })
+    for (const g of r.games) g.reason = reasons[g.app_id] || ''
+  } catch { /* 이유는 덤이라 없어도 된다 */ }
+  delete r.reasons_id
+  if (result.value === r) writing.value = false
+}
+const personOf = (i) => names.value[asked.value?.members[i]] || (i < (result.value?.members.length ?? 0) ? who(i) : null)
+const named = (g) => (g.reason && !solo.value ? { ...g, reason: withNames(g.reason, personOf) } : g)
+
+// 결과가 나오면 입력 칸을 한 줄로 접는다. "조건 수정"으로 다시 편다
+const folded = ref(false)
+const summary = computed(() => [nameOf(asked.value?.members || []), ...filterChips(asked.value?.filters || emptyFilters())])
+const crew = computed(() => (solo.value ? 1 : Math.max(result.value?.members.length || 1, asked.value?.filters.players || 0)))
+function edit() {
+  folded.value = false
+  nextTick(() => scrollTo({ top: 0, behavior: 'smooth' }))
+}
+
+// 관심 없음: 눌러 둔 게임을 빼고 다시 추천받는다. 다시 받아도 뺀 게임은 계속 빠져 있다
+const skip = ref([])
+const pending = computed(() => (result.value?.games || []).filter((g) => skip.value.includes(g.app_id)).length)
+const toggleSkip = (id) => (skip.value = skip.value.includes(id) ? skip.value.filter((x) => x !== id) : [...skip.value, id])
+
+// 1위는 크게, 나머지는 고른 순서로. 등수 (#2…)는 추천 순서 그대로 둔다
+const sort = ref('rank')
+const SORTS = { rank: '추천순', price: '가격 낮은순', rating: '평가 높은순' }
+const cards = computed(() => {
+  const [first, ...list] = (result.value?.games || []).map((g, i) => ({ g, i }))
+  const price = (g) => (g.is_free ? 0 : g.price_krw ?? Infinity)
+  if (sort.value === 'price') list.sort((a, b) => (price(a.g) === price(b.g) ? a.i - b.i : price(a.g) - price(b.g)))
+  if (sort.value === 'rating') list.sort((a, b) => (b.g.positive_pct ?? -1) - (a.g.positive_pct ?? -1) || a.i - b.i)
+  return first ? [first, ...list] : []
+})
+
+// 투표 시작: 지금 결과로 투표를 만들고 그 화면으로 간다. 돌아오면 보던 추천을 되살리고, 같은 결과로는 다시 만들지 않는다
+const router = useRouter()
+const voteError = ref('')
+let voteToken = ''
+watch(result, () => ([voteToken, voteError.value] = ['', '']))
+async function startVote() {
+  voteError.value = ''
+  try {
+    const title = partyName.value.trim() || nameOf(asked.value.members)
+    const token = voteToken || await createVote(title, result.value.games.map((g) => g.app_id), result.value.members.map((m) => m.steam_id))
+    kept.value = { result: result.value, asked: asked.value, runId: runId.value, chosen: chosen.value, opened: opened.value, token }
+    router.push(`/vote/${token}`)
+  } catch (e) { voteError.value = e.message }
+}
+async function reopen() {
+  const k = kept.value
+  kept.value = null
+  if (!k || wanted.value || route.query.tags) return
+  ;[result.value, asked.value, runId.value, chosen.value, folded.value] = [k.result, k.asked, k.runId, k.chosen, true]
+  if (k.opened) [opened.value, openedId.value, partyName.value, share.value] = [k.opened, k.opened.id, k.opened.name, !!k.opened.shared]
+  await nextTick()
+  voteToken = k.token
+}
+
+// 결과 복사: 단톡방에 붙여 넣을 글
+const copied = ref('')
+async function copy() {
+  const lines = result.value.games.map((g, i) => `${i + 1}. ${g.name} https://store.steampowered.com/app/${g.app_id}`)
+  try {
+    await navigator.clipboard.writeText([`파티픽 추천 (${summary.value.slice(1).join(', ') || '조건 없음'})`, ...lines].join('\n'))
+    copied.value = '✓ 복사했어요'
+  } catch { copied.value = '복사하지 못했어요' }
+  setTimeout(() => (copied.value = ''), 2000)
+}
+
+// 파티 저장: 지금 보이는 결과를 받을 때 쓴 파티원·조건과 함께 둔다 (그 뒤에 입력칸을 고쳐도 섞이지 않게)
+const asked = ref(null) // { members: [넣은 글], filters }
+const opened = ref(null) // 저장한 파티를 열어 보는 중이면 그 파티
+const partyName = ref('') // 비우면 닉네임을 이어 붙인 이름
+const share = ref(false) // 파티원에게도 보이기 (회원만). 저장한 파티를 보는 중이면 바로 바꾼다
+const saving = ref('') // '' | 'busy' | 'done'
+const saveError = ref('')
+const askedMembers = computed(() => (asked.value?.members || []).map((profile) => ({ profile, nickname: names.value[profile] ?? null })))
+const nameOf = (list) => list.map((m) => m.trim()).filter(Boolean).map((m, i) => names.value[m] || who(i)).join(', ').slice(0, 40)
+const day = (iso) => new Date(iso).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' })
+
+async function save() {
+  saving.value = 'busy'
+  saveError.value = ''
+  try {
+    const p = await saveParty({ name: partyName.value.trim() || nameOf(asked.value.members), members: askedMembers.value, filters: asked.value.filters,
+      result: result.value, at: new Date().toISOString(),
+      shared: !!account.value && share.value })
+    ;[opened.value, openedId.value, partyName.value, saving.value] = [p, p.id, p.name, 'done']
+  } catch (e) {
+    saveError.value = e.message
+    saving.value = ''
+  }
+}
+
+// 저장한 파티를 보는 중에 이름을 고치면 저장한 이름도 바꾼다
+async function rename() {
+  const name = partyName.value.trim() || nameOf(asked.value?.members || members.value)
+  if (!opened.value || opened.value.invited || name === opened.value.name) return
+  saveError.value = ''
+  try {
+    await changeParty(opened.value.id, { name })
+    ;[opened.value, partyName.value] = [{ ...opened.value, name }, name]
+  } catch (e) { saveError.value = e.message }
+}
+
+async function toggleShare() {
+  if (!opened.value) return
+  saveError.value = ''
+  try {
+    await changeParty(opened.value.id, { shared: share.value })
+    opened.value = { ...opened.value, shared: share.value }
+  } catch (e) {
+    share.value = !share.value
+    saveError.value = e.message
+  }
+}
+
+const results = ref(null)
+async function open(p) {
+  p = JSON.parse(JSON.stringify(p)) // 새 가격을 덧붙여도 저장한 값은 그대로 둔다
+  for (const m of p.members) if (m.nickname) names.value[m.profile] = m.nickname
+  members.value = p.members.map((m) => m.profile)
+  filters.value = { ...emptyFilters(), ...p.filters }
+  asked.value = { members: [...members.value], filters: { ...filters.value } }
+  ;[result.value, opened.value, error.value, runId.value, chosen.value] = [p.result, p, '', uuid(), null]
+  ;[partyName.value, openedId.value, saving.value, saveError.value, share.value] = [p.name, p.id, '', '', !!p.shared]
+  formKey.value++
+  writing.value = false
+  ;[folded.value, skip.value, sort.value] = [true, [], 'rank']
+  addLive(result.value)
+  showResults()
+}
+async function showResults() {
+  await nextTick()
+  results.value?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+
+// 목록 (오른쪽 칸이나 맨 아래)에서 누른 파티를 연다. 지우면 보던 추천은 저장 안 한 상태로 돌아간다
+function openWanted() {
+  const p = wanted.value
+  if (p) { wanted.value = null; open(p) }
+}
+watch(wanted, openWanted)
+watch(openedId, (id) => { if (!id) opened.value = null })
+onBeforeUnmount(() => (openedId.value = null))
 
 async function submit() {
   const ids = members.value.map((m) => m.trim()).filter(Boolean)
@@ -109,10 +296,16 @@ async function submit() {
   loading.value = true
   error.value = ''
   try {
-    result.value = await recommend(ids, filters.value)
+    const used = { ...filters.value }
+    result.value = await recommend(ids, used, skip.value.slice(-200))
+    asked.value = { members: ids, filters: used }
+    if (opened.value) share.value = false // 저장한 파티에서 다시 받은 새 추천은 고르기 전까지 안 보인다
+    ;[openedId.value, opened.value, saving.value, saveError.value] = [null, null, '', '']
     ;[runId.value, chosen.value] = [uuid(), null]
     addLive(result.value)
-    resultTop.value?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    addReasons(result.value)
+    folded.value = true
+    showResults()
   } catch (e) {
     error.value = e.message
   } finally {
@@ -131,7 +324,12 @@ async function submit() {
     </div>
   </section>
 
-  <div class="in forge">
+  <!-- 결과가 나오면 입력 칸을 한 줄로 접는다 -->
+  <div v-if="result && folded" ref="results" class="in folded">
+    <p><b class="clip">{{ summary[0] }}</b><span v-for="c in summary.slice(1)" :key="c" class="tag">{{ c }}</span><span v-if="summary.length === 1" class="hint">조건 없음</span></p>
+    <button class="btn ghost sm" :disabled="loading" @click="edit">조건 수정</button>
+  </div>
+  <div v-show="!result || !folded" class="in forge">
     <div class="forge-main">
       <section class="pbox">
         <div class="bh">
@@ -141,13 +339,19 @@ async function submit() {
             <RouterLink class="lk" to="/login">로그인</RouterLink>하면 첫 칸이 채워져요.</template></small>
         </div>
         <div ref="memberBox" class="mem">
-          <label v-for="(_, i) in members" :key="i" class="mi" :class="{ me: i === 0, warn: STATUS[result?.members[i]?.status] }">
-            <em>{{ who(i) }}</em>
-            <input v-model="members[i]" :aria-label="`${who(i)} 스팀 ID 또는 프로필 주소`" placeholder="스팀 ID 또는 프로필 주소" />
-            <small v-if="result?.members[i]?.status === 'playtime_hidden'" class="mwarn">시간 비공개</small>
-            <small v-else-if="result?.members[i]?.status === 'private'" class="mwarn">비공개</small>
-            <button v-if="i > 0" type="button" class="x" :aria-label="`${who(i)} 삭제`" @click="members.splice(i, 1)">✕</button>
-          </label>
+          <div v-for="(_, i) in members" :key="i">
+            <label class="mi" :class="{ me: i === 0, warn: STATUS[result?.members[i]?.status] }">
+              <em>{{ who(i) }}</em>
+              <img v-if="shown(i) && avatars[members[i].trim()]" class="steam-pic" :src="avatars[members[i].trim()]" alt="" />
+              <input :value="shown(i) ?? members[i]" :class="{ named: shown(i) }" :title="shown(i) ? members[i] : null"
+                :aria-label="`${who(i)} 스팀 ID 또는 프로필 주소`" placeholder="스팀 ID 또는 프로필 주소"
+                @focus="editing = i" @blur="editing = null" @input="members[i] = $event.target.value" @keydown.enter="$event.target.blur()" />
+              <small v-if="result?.members[i]?.status === 'playtime_hidden'" class="mwarn">시간 비공개</small>
+              <small v-else-if="result?.members[i]?.status === 'private'" class="mwarn">비공개</small>
+              <button v-if="i > 0" type="button" class="x" :aria-label="`${who(i)} 삭제`" @click="members.splice(i, 1)">✕</button>
+            </label>
+            <p v-if="editing !== i && problems[members[i].trim()]" class="error row-error" role="alert">{{ problems[members[i].trim()] }}</p>
+          </div>
         </div>
         <div class="add">
           <button v-if="members.length < MAX_MEMBERS" type="button" @click="addMember">+ 친구 추가</button>
@@ -155,36 +359,92 @@ async function submit() {
         </div>
       </section>
 
-      <FilterForm v-model="filters" />
+      <FilterForm :key="formKey" v-model="filters" />
     </div>
 
-    <PartyHud :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS">
+    <PartyHud :title="filled > 1 ? '파티 상태' : '혼자 찾기'" :filters="filters" :count="filled" :max="MAX_MEMBERS"
+      @add="members.length < MAX_MEMBERS && addMember()" @fit="filters.players = filled">
+      <template v-if="filled || opened" #top>
+        <label class="party-name"><span>파티명</span>
+          <input v-model="partyName" maxlength="40" :placeholder="nameOf(members)" :readonly="opened?.invited" @change="rename" @keydown.enter="$event.target.blur()" /></label>
+      </template>
       <button class="go" :disabled="loading" @click="submit">{{ loading ? '추천 중…' : '▶ 게임 추천 받기' }}</button>
-      <small class="go-note">{{ loading ? 'AI가 고르는 중이에요. 처음엔 20초쯤 걸려요.' : '처음엔 20초쯤 걸려요' }}</small>
+      <small class="go-note">{{ loading ? '스팀 기록을 읽고 게임을 고르는 중이에요.' : '처음엔 20초쯤 걸려요' }}</small>
       <p v-if="error" class="error hud-err" role="alert">{{ error }}</p>
     </PartyHud>
   </div>
 
-  <section v-if="result" ref="resultTop" class="sec in results">
+  <section v-if="result" class="sec in results">
     <div class="shead">
       <div>
         <p class="k2">{{ forWhom }} 맞는 게임 {{ result.games.length }}개</p>
         <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
       </div>
-      <p class="mnotes">
-        <template v-for="(m, i) in result.members" :key="i"><span v-if="STATUS[m.status]" class="note">{{ who(i) }} · {{ STATUS[m.status] }}</span></template>
+      <p v-if="result.games.length" class="res-btns">
+        <button v-if="!solo" class="btn sm" @click="startVote">투표 시작</button>
+        <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
+        <button class="btn ghost sm" @click="copy">{{ copied || '결과 복사' }}</button>
       </p>
     </div>
-    <p v-if="!result.games.length" class="status-box">조건에 맞는 게임이 없어요. 조건을 조금 풀어 보세요.</p>
+    <div class="res-info">
+      <p v-if="opened" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
+        <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></p>
+      <label v-if="account && result.members.length > 1 && !opened?.invited" class="share">
+        <input v-model="share" type="checkbox" @change="toggleShare" /> 파티원에게도 보이기
+        <span class="hint">같은 스팀 프로필을 등록한 친구의 "초대받은 파티"에 떠요. 파티명, 파티원, 추천 게임이 보여요.</span></label>
+      <p v-if="folded && loading" class="writing" role="status"><i aria-hidden="true" />스팀 기록을 읽고 게임을 고르는 중이에요.</p>
+      <p v-else-if="writing" class="writing" role="status"><i aria-hidden="true" />AI가 추천 이유를 쓰는 중이에요. 게임은 먼저 보셔도 돼요.</p>
+      <p v-for="e in [voteError, saveError, folded && error].filter(Boolean)" :key="e" class="error" role="alert">{{ e }}</p>
+      <p class="mnotes">
+        <template v-for="(m, i) in result.members" :key="i"><span v-if="STATUS[m.status]" class="note">{{ personOf(i) }} · {{ STATUS[m.status] }}</span></template>
+        <span v-if="crewNote(asked?.filters.players, result.members.length)" class="note">{{ crewNote(asked.filters.players, result.members.length) }}</span>
+      </p>
+    </div>
+
+    <div v-if="!result.games.length" class="status-box">
+      <p>조건에 맞는 게임이 없어요. {{ result.blockers?.length ? '이 조건 하나만 빼면 찾을 수 있어요.' : '여러 조건이 겹쳐서 그래요. 조건을 두 개 이상 풀어 보세요.' }}</p>
+      <p v-for="b in result.blockers || []" :key="b.condition"><b>{{ b.condition }}</b>{{ b.count ? ` 빼면 ${b.count.toLocaleString()}개` : '' }}</p>
+    </div>
     <ol v-else class="rcards">
-      <GameCard v-for="(g, i) in result.games" :key="g.app_id" :game="g" :live="live[g.app_id]" :feature="i === 0" :class="{ chosen: chosen === g.app_id }">
-        <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
-        <template #action>
-          <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
-            {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
-          </button>
-        </template>
-      </GameCard>
+      <template v-for="({ g, i }, at) in cards" :key="`${g.app_id}-${at === 0}`">
+        <GameCard :game="named(g)" :live="live[g.app_id]" :crew="crew" :feature="at === 0" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
+          <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
+          <template #action>
+            <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
+              {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
+            </button>
+            <button class="ghost" :aria-pressed="skip.includes(g.app_id)" @click="toggleSkip(g.app_id)">{{ skip.includes(g.app_id) ? '빼기 취소' : '관심 없음' }}</button>
+          </template>
+        </GameCard>
+
+        <!-- 1위 카드 바로 아래: 취향 요약과 정렬 -->
+        <li v-if="at === 0" class="under-top">
+          <aside v-if="result.taste" class="taste">
+            <div>
+              <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
+              <template v-if="result.taste.tags.length">
+                <small>{{ solo ? '많이 즐긴 장르' : '모두 즐기는 장르' }}</small>
+                <p class="tags"><span v-for="t in result.taste.tags" :key="t" class="chip">{{ t }}</span></p>
+              </template>
+              <p v-else class="hint">{{ result.members.every((m) => m.status === 'private') ? '플레이 기록이 공개되면 취향을 보여 드려요.' : '겹치는 장르를 찾지 못했어요.' }}</p>
+            </div>
+            <div v-if="!solo">
+              <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
+              <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in result.taste.together" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink></p>
+              <p class="hint">추천은 파티원 누구도 없는 게임에서만 골라요. 총비용은 {{ crew }}명이 모두 살 때예요.</p>
+            </div>
+          </aside>
+          <div v-if="cards.length > 1 || skip.length" class="rest-bar">
+            <div v-if="cards.length > 1" class="pills boxed sm" role="group" aria-label="정렬">
+              <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
+            </div>
+            <p v-if="skip.length">
+              <button v-if="pending" class="btn sm" :disabled="loading" @click="submit">{{ pending }}개 빼고 다시 추천</button>
+              <button class="ghost" @click="skip = []">뺀 게임 {{ skip.length }}개 모두 되돌리기</button>
+            </p>
+          </div>
+        </li>
+      </template>
     </ol>
     <p v-if="result.games.length" class="how" role="status">{{ chosen ? '골랐어요! 다시 누르면 취소돼요. 고른 게임은 홈의 "가장 많이 고른 게임"에 모여요.' : '할 게임을 정하면 "이 게임으로 할게요"를 눌러 주세요. 고른 게임은 홈의 "가장 많이 고른 게임"에 모여요.' }}</p>
   </section>
@@ -197,6 +457,8 @@ async function submit() {
       <GameCard v-for="g in result.backlog" :key="g.app_id" :game="g" :live="live[g.app_id]" />
     </ol>
   </section>
+
+  <MyParties class="in" />
 </template>
 
 <style>
@@ -302,13 +564,52 @@ async function submit() {
 .feat .tg { margin: 14px 0 16px; }
 .ov .why { font-size: 14px; line-height: 1.6; color: var(--soft); margin: 12px 0 16px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .feat .ov .why { font-size: 17px; line-height: 1.7; border-left: 3px solid var(--violet2); padding-left: 16px; -webkit-line-clamp: 4; }
-.rc-act { display: flex; gap: 10px; }
+.rc-act { display: flex; flex-wrap: wrap; gap: 10px; }
 .pick { flex: 1; border: 0; text-align: center; border-radius: 30px; padding: 10px; font-weight: 500; font-size: 14.5px; background: var(--chip); color: var(--ink); backdrop-filter: blur(4px); }
 .pick:hover { box-shadow: inset 0 0 0 1px var(--line2); }
 .pick.on { background: var(--violet); color: #fff; }
 .feat .pick { flex: none; padding: 13px 28px; font-size: 16px; background: var(--violet); color: #fff; }
 .feat .pick.on { background: #5A14AE; }
 .how { text-align: center; color: var(--muted); margin-top: 34px; font-size: 14px; }
+
+/* 12/23: 닉네임·파티 저장·투표·취향 요약·관심 없음 */
+.mi .steam-pic { flex: none; width: 30px; height: 30px; border-radius: 6px; }
+.mi input.named { font-weight: 500; }
+.row-error { margin-top: 6px; padding-left: 16px; font-size: 13px; }
+.folded { margin-top: -20px; position: relative; z-index: 3; scroll-margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px; background: var(--panel); border-radius: 18px; padding: 16px 20px 16px 28px; }
+.folded p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.folded b { font-size: 17px; font-weight: 500; max-width: 100%; margin-right: 6px; }
+.folded .btn { flex: none; }
+.folded + .forge + .results { padding-top: 48px; }
+.party-name { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 15px; white-space: nowrap; }
+.party-name input { flex: 1; min-width: 0; border: 0; border-radius: 12px; background: #ffffff26; padding: 9px 14px; font-weight: 500; }
+.party-name input::placeholder { color: #DCCAF4; font-weight: 300; }
+.party-name input:read-only { opacity: .7; }
+.hud .crew { margin-top: 14px; border-radius: 12px; background: #ffffff1f; padding: 10px 14px; font-size: 13.5px; }
+.hud .crew button { border: 0; background: none; padding: 4px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.res-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.results .shead { margin-bottom: 14px; }
+.res-info { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; color: var(--soft); }
+.res-info .mnotes { justify-content: flex-start; }
+.res-info .mnotes:empty { display: none; }
+.share { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.writing { display: flex; align-items: center; gap: 9px; }
+.writing i { width: 8px; height: 8px; border-radius: 50%; background: var(--violet2); animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .25; } }
+.under-top { grid-column: 1 / -1; display: grid; gap: 18px; }
+.taste { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px 40px; background: var(--panel); border-radius: 18px; padding: 22px 28px; }
+.taste h4 { margin: 0 0 6px; font: 700 18px/1.35 var(--font); }
+.taste .tags { margin-top: 8px; }
+.taste .chip { font-size: 13.5px; padding: 4px 13px; }
+.taste a.chip:hover { color: var(--violet3); }
+.taste .hint { margin-top: 10px; }
+.rest-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.rest-bar > p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.rcard .key a { color: var(--violet-ink); font-weight: 500; }
+.rcard .key a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rcard.skipped { opacity: .45; }
+.ask-notes { margin-top: 14px; display: grid; gap: 6px; border-radius: 12px; background: var(--panel2); padding: 12px 16px; font-size: 13.5px; color: var(--soft); }
+.tag-find { margin-top: 12px; max-width: 320px; min-height: 44px; }
 
 @media (max-width: 1000px) {
   .forge { grid-template-columns: minmax(0, 1fr); }
@@ -319,7 +620,7 @@ async function submit() {
   .party-hero .phero-bg { width: 100%; right: 0; }
   .party-hero h1 { font-size: 34px; }
   .rcards { grid-template-columns: minmax(0, 1fr); }
-  .rcard.feat { height: 560px; }
+  .rcard.feat { height: 600px; }
   .feat .nm { font-size: 32px; }
   .feat .ov { left: 22px; width: auto; right: 22px; bottom: 22px; }
   .ask { flex-direction: column; }

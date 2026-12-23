@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { CHAT_LEVELS, clock, heroImg, num, PLATFORM_NAMES, useLive } from '../api'
 import GameImg from '../components/GameImg.vue'
 import RankRow from '../components/RankRow.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 
 // 방송 (12/22 새 디자인): 플랫폼 하나를 고르면 위 (시청자 많은 게임 TOP 10)와 아래 (지금 방송 채널)가 같이 바뀐다.
@@ -95,7 +96,7 @@ const LEGEND = [...CHAT_LEVELS]
             @click="pick(g)" @keydown.enter.self.prevent="pick(g)" @keydown.space.self.prevent="pick(g)">
             <RankRow :g="g" :name-to="`/games/${g.app_id}`" :bar="viewers(g) / (viewers(data.data[0]) || 1)" :big="num(viewers(g))" chat>
               <span v-if="platform === 'all'" class="plats">
-                <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip" :class="p.platform">{{ PLATFORMS[p.platform] }} <b class="num">{{ num(p.viewers_now) }}</b></span>
+                <span v-for="p in g.platforms.filter((p) => p.viewers_now != null)" :key="p.platform" class="chip" :class="p.platform">{{ PLATFORMS[p.platform] }} <b class="num"><RollText :text="num(p.viewers_now)" /></b></span>
               </span>
             </RankRow>
           </div>

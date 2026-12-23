@@ -5,6 +5,7 @@ import { BASELINE, clock, heroImg, num, PLATFORM_NAMES, trendLine, useLive } fro
 import GameImg from '../components/GameImg.vue'
 import LineChart from '../components/LineChart.vue'
 import RankRow from '../components/RankRow.vue'
+import RollText from '../components/RollText.vue'
 import StreamList from '../components/StreamList.vue'
 import TrendBadge from '../components/TrendBadge.vue'
 
@@ -73,7 +74,7 @@ const maxRise = computed(() => Math.max(...rest.value.map((g) => g.trend.rise_ra
           <p v-if="top.tags?.length" class="tg"><i v-for="t in top.tags" :key="t">{{ t }}</i></p>
           <p v-if="showViewers(top)" class="pcs">
             <span v-for="p in top.platforms.filter((p) => p.viewers_now)" :key="p.platform" class="pc">
-              {{ PLATFORMS[p.platform] }} <b class="num">{{ num(p.viewers_now) }}</b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
+              {{ PLATFORMS[p.platform] }} <b class="num"><RollText :text="num(p.viewers_now)" /></b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
             </span>
           </p>
         </div>
@@ -109,7 +110,7 @@ const maxRise = computed(() => Math.max(...rest.value.map((g) => g.trend.rise_ra
           <div v-if="open === g.app_id" class="det">
             <p v-if="showViewers(g)" class="pcs">
               <span v-for="p in g.platforms.filter((p) => p.viewers_now)" :key="p.platform" class="pc">
-                {{ PLATFORMS[p.platform] }} <b class="num">{{ num(p.viewers_now) }}</b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
+                {{ PLATFORMS[p.platform] }} <b class="num"><RollText :text="num(p.viewers_now)" /></b><template v-if="p.viewer_ratio != null"> · {{ p.viewer_ratio.toFixed(1) }}배</template>
               </span>
             </p>
             <div class="pair">
