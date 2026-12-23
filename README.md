@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/icon.svg" width="110" alt="파티픽 로고">
-
-# 파티픽 PartyPick
+<a href="https://desktop-vgbkitc.tailf18467.ts.net"><img src="docs/images/title.svg" width="420" alt="파티픽 PartyPick"></a>
 
 **오늘 같이 할 게임을 한 번에.**
 
@@ -11,7 +9,7 @@
 
 **추천 후보 게임 24,274개 · 혼자부터 최대 8명 · 방송 플랫폼 3곳과 스팀**
 
-[실행 방법](#실행-방법) · [기획서](docs/기획서.md) · [배포](docs/배포.md)
+**[서비스 바로가기](https://desktop-vgbkitc.tailf18467.ts.net)** · [실행 방법](#실행-방법) · [기획서](docs/기획서.md) · [배포](docs/배포.md)
 
 <img src="docs/images/demo.svg" width="800" alt="말로 조건을 쓰고 스팀 프로필 두 개로 추천을 받는 장면">
 
