@@ -218,7 +218,7 @@ const sort = ref('rank')
 const SORTS = { rank: '추천순', price: '가격 낮은순', rating: '평가 높은순' }
 const allTogether = ref(false) // 12/23: 함께 가진 게임을 처음엔 5개만, 누르면 다
 const cards = computed(() => {
-  // 12/23: 정렬 버튼을 1위 위로 옮겨서 1위까지 같이 정렬한다 (추천순일 때만 1위를 큰 카드로)
+  // 12/23: 정렬하면 1위까지 같이 바꾸고, 맨 앞 게임을 큰 카드로 둔다. 순위 표시도 바뀐 순서대로 1위, 2위…
   const list = (result.value?.games || []).map((g, i) => ({ g, i }))
   const price = (g) => (g.is_free ? 0 : g.price_krw ?? Infinity)
   if (sort.value === 'price') list.sort((a, b) => (price(a.g) === price(b.g) ? a.i - b.i : price(a.g) - price(b.g)))
@@ -508,9 +508,9 @@ async function submit() {
       </p>
     </div>
     <ol v-if="result.games.length" class="rcards">
-      <template v-for="({ g, i }, at) in cards" :key="`${g.app_id}-${at === 0 && sort === 'rank'}`">
-        <GameCard :game="named(g)" :live="live[g.app_id]" :crew="crew" :feature="at === 0 && sort === 'rank'" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
-          <template #badge>{{ solo ? rankLabel(g) : `#${i + 1}` }}</template>
+      <template v-for="({ g, i }, at) in cards" :key="`${g.app_id}-${at === 0}`">
+        <GameCard :game="named(g)" :live="live[g.app_id]" :crew="crew" :feature="at === 0" :class="{ chosen: chosen === g.app_id, skipped: skip.includes(g.app_id) }">
+          <template #badge>{{ sort !== 'rank' ? `${at + 1}위` : solo ? rankLabel(g) : `#${at + 1}` }}</template>
           <template #action>
             <button class="pick" :class="{ on: chosen === g.app_id }" :aria-pressed="chosen === g.app_id" :disabled="choosing" @click="choose(g)">
               {{ chosen === g.app_id ? '✓ 이 게임으로 정했어요' : '이 게임으로 할게요' }}
