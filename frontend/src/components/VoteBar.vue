@@ -7,7 +7,7 @@ import { hideVote, keepOwner, localVotes, mine } from '../votes'
 
 // 진행 중인 투표를 모든 화면 아래에 떠 있는 알림으로 보여 준다: 내가 시작했거나, 내 스팀 프로필이 파티원인 것
 const route = useRoute()
-const { data, load } = useLive(() => '/api/v1/votes', 10_000)
+const { data, load } = useLive(() => '/api/v1/votes', 3000)
 watch(() => account.value && `${account.value.username} ${account.value.steam_profile}`, () => load())
 const changed = ref(0) // 브라우저에 둔 값은 화면이 바뀔 때와 닫을 때 다시 읽는다
 watch(() => route.path, () => { changed.value++; load() })

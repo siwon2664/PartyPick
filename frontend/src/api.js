@@ -45,8 +45,11 @@ export function useLive(url, every = 60_000) {
     }
   }
   watch(url, (u) => { data.value = last.get(u) ?? null; load() }, { immediate: true })
-  const timer = setInterval(() => document.hidden || url() === gone || load(), every)
-  onUnmounted(() => { seq++; clearInterval(timer) })
+  // 안 보이는 동안은 쉬고, 다시 보이면 다음 차례를 기다리지 않고 바로 부른다
+  const tick = () => document.hidden || url() === gone || load()
+  const timer = setInterval(tick, every)
+  document.addEventListener('visibilitychange', tick)
+  onUnmounted(() => { seq++; clearInterval(timer); document.removeEventListener('visibilitychange', tick) })
   return { data, error, load }
 }
 
