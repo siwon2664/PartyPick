@@ -5,7 +5,6 @@ import { crewNote, emptyFilters, filterChips, get, heroImg, post, recommend, STA
 import FilterForm from '../components/FilterForm.vue'
 import GameCard from '../components/GameCard.vue'
 import GameImg from '../components/GameImg.vue'
-import Icon from '../components/Icon.vue'
 import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
 import { useRoute, useRouter } from 'vue-router'
@@ -450,16 +449,17 @@ async function submit() {
 
   <section v-if="result" ref="results" class="sec in results">
     <div class="shead">
-      <div>
-        <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}<Icon class="arrow-ne" name="ne" :size="17" /></h2>
+      <!-- 12/23: 제목 옆 화살표는 빼고, 정렬은 제목 바로 오른쪽 -->
+      <div class="res-title">
+        <h2>{{ solo ? '새로 해 볼 만한 게임' : '추천 결과' }}</h2>
+        <div v-if="cards.length > 1" class="pills boxed sm res-sort" role="group" aria-label="정렬">
+          <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
+        </div>
       </div>
       <div v-if="result.games.length" class="res-side">
-        <div v-if="cards.length > 1" class="pills boxed sm res-sort" role="group" aria-label="정렬">
-        <button v-for="(n, k) in SORTS" :key="k" :aria-pressed="sort === k" @click="sort = k">{{ n }}</button>
-      </div>
         <p class="res-btns">
           <button v-if="!solo" class="btn sm" @click="startVote">투표 시작</button>
-          <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">파티 저장</button>
+          <button v-if="!opened" class="btn ghost sm" :disabled="saving === 'busy' || writing" @click="save">결과 저장</button>
           <button class="btn ghost sm" @click="copy">{{ copied || '결과 복사' }}</button>
         </p>
       </div>
@@ -481,8 +481,8 @@ async function submit() {
     </div>
 
     <aside v-if="result.taste && result.games.length" class="taste">   <!-- 12/23: 1위와 2위 사이에서 결과 제목 아래로 옮김 -->
+      <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
       <div>
-        <h4>{{ solo ? '내 취향 요약' : '파티 취향 요약' }}</h4>
         <template v-if="result.taste.tags.length">
           <small>{{ solo ? '많이 즐긴 장르' : '모두 즐기는 장르' }}</small>
           <p class="tags"><span v-for="t in result.taste.tags" :key="t" class="chip">{{ t }}</span></p>
@@ -492,7 +492,7 @@ async function submit() {
       <div v-if="!solo">
         <small>함께 가진 게임 {{ result.taste.together_count }}개</small>
         <p v-if="result.taste.together.length" class="tags"><RouterLink v-for="t in allTogether ? result.taste.together : result.taste.together.slice(0, 5)" :key="t.app_id" class="chip" :to="`/games/${t.app_id}`">{{ t.name }}</RouterLink>
-                <button v-if="result.taste.together.length > 5" type="button" class="chip more" :aria-expanded="allTogether" @click="allTogether = !allTogether">{{ allTogether ? '접기' : `+${result.taste.together.length - 5}개 더 보기` }}</button></p>
+          <button v-if="result.taste.together.length > 5" type="button" class="chip more" :aria-expanded="allTogether" @click="allTogether = !allTogether">{{ allTogether ? '접기' : `+${result.taste.together.length - 5}개 더 보기` }}</button></p>
       </div>
     </aside>
 
@@ -683,9 +683,11 @@ async function submit() {
 .hud .crew button { border: 0; background: none; padding: 4px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
 .res-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; max-width: 460px; }
 .res-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.res-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; }
+.results .shead { align-items: center; }
 .res-side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 16px; max-width: none; }
-.taste .chip.more { border: 0; cursor: pointer; color: var(--violet-ink); }
-.taste .tags { align-items: center; }
+.taste .chip.more { border: 0; margin: 0; cursor: pointer; color: var(--violet-ink); }   /* 다른 규칙의 위 여백 24px이 붙어 줄 간격이 벌어졌음 */
+.taste .tags { align-items: center; align-content: flex-start; }
 .taste { margin-bottom: 22px; }
 .results .shead { margin-bottom: 14px; }
 .res-info { display: grid; gap: 10px; margin-bottom: 22px; font-size: 14px; color: var(--soft); }
@@ -697,11 +699,12 @@ async function submit() {
 @keyframes blink { 50% { opacity: .25; } }
 .under-top { grid-column: 1 / -1; display: grid; gap: 18px; }
 .taste { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px 40px; background: var(--panel); border-radius: 18px; padding: 22px 28px; }
-.taste h4 { margin: 0 0 6px; font: 700 18px/1.35 var(--font); }
+.taste h4 { grid-column: 1 / -1; margin: 0 0 -8px; font: 700 18px/1.35 var(--font); }
+.taste small { display: block; }
 .taste .tags { margin-top: 8px; }
 .taste .chip { font-size: 13.5px; padding: 4px 13px; }
 .taste a.chip:hover { color: var(--violet3); }
-.taste .hint { margin-top: 10px; }
+.taste .hint { margin-top: 0; }
 .rest-bar { margin-bottom: 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .rest-bar > p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
 .rcard .key a { color: var(--violet-ink); font-weight: 500; }

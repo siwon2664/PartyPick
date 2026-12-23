@@ -32,7 +32,7 @@ async function remove(p) {
       <template v-if="l.mine || l.items.length">
         <h3>{{ l.mine ? '내 파티' : '초대받은 파티' }} <span v-if="l.items.length" class="hint">{{ l.items.length }}개</span></h3>
         <p v-if="l.mine && partyError" class="error" role="alert">{{ partyError }}</p>
-        <p v-if="!l.items.length" class="hint">추천을 받고 "파티 저장"을 누르면 여기에 모여요.</p>
+        <p v-if="!l.items.length" class="hint">추천을 받고 "결과 저장"을 누르면 여기에 모여요.</p>
         <ul v-else class="parties">
           <li v-for="p in l.items" :key="p.id" :class="{ on: openedId === p.id }">
             <button class="party" :title="p.name" @click="show(l.mine ? p : { ...p, invited: true })">
