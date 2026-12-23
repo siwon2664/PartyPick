@@ -233,7 +233,9 @@ watch(result, () => ([voteToken, voteError.value, allTogether.value] = ['', '', 
 async function startVote() {
   voteError.value = ''
   try {
-    const title = partyName.value.trim() || nameOf(asked.value.members)
+    // 투표는 주소만 알면 누구나 볼 수 있어서, 파티명을 직접 정하지 않았으면 닉네임 대신 인원으로 부른다
+    const own = partyName.value.trim()
+    const title = own && own !== nameOf(asked.value.members) ? own : `${asked.value.members.length}인 파티`
     const token = voteToken || await createVote(title, result.value.games.map((g) => g.app_id), result.value.members.map((m) => m.steam_id))
     kept.value = { result: result.value, asked: asked.value, runId: runId.value, chosen: chosen.value, opened: opened.value, token }
     defaultName(names.value[asked.value.members[0]]) // 투표 화면의 '내 이름' 기본값 = '나' 칸의 스팀 닉네임

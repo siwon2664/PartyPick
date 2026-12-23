@@ -14,6 +14,7 @@ import os
 import sys
 from pathlib import Path
 
+from django.utils.csp import CSP
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -71,6 +72,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
+    'config.middleware.security_headers',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -78,6 +81,23 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+# 12/23: 우리 파일과 아래 주소만 불러온다. 새 그림·영상 주소를 쓰게 되면 여기에 더해야 화면에 나온다
+STEAM_CDN = 'https://*.steamstatic.com'
+SECURE_CSP = {
+    'default-src': [CSP.SELF],
+    'img-src': [CSP.SELF, 'data:', STEAM_CDN,
+                'https://*.jtvnw.net',                                    # 트위치
+                'https://*.pstatic.net', 'https://*.akamaized.net',       # 치지직
+                'https://*.sooplive.com', 'https://*.sooplive.co.kr'],    # SOOP
+    'media-src': [CSP.SELF, 'blob:', STEAM_CDN],      # 트레일러 (hls.js가 조각을 받아 blob으로 튼다)
+    'connect-src': [CSP.SELF, STEAM_CDN],
+    'worker-src': [CSP.SELF, 'blob:'],
+    'object-src': [CSP.NONE],
+    'base-uri': [CSP.NONE],
+    'form-action': [CSP.SELF],
+    'frame-ancestors': [CSP.NONE],
+}
 
 ROOT_URLCONF = 'config.urls'
 

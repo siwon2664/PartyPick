@@ -388,6 +388,11 @@ class SpaTest(SimpleTestCase):
                 for u in ("/", "/party", "/trends?game=1"):
                     self.assertEqual(body(get(u)), b"vue")
                 self.assertEqual(body(get("/assets/a.js")), b"js")
+                h = get("/").headers
+                self.assertIn("default-src 'self'", h["Content-Security-Policy"])
+                self.assertNotIn("unsafe", h["Content-Security-Policy"])
+                self.assertIn("camera=()", h["Permissions-Policy"])
+                self.assertIn("max-age=", h["Strict-Transport-Security"])
                 self.assertEqual(get("/assets/no.js").status_code, 404)
                 self.assertEqual(get("/api/no").status_code, 404)
                 for u in ("/../secret.txt", "/%2e%2e/secret.txt", "/..%5csecret.txt"):
