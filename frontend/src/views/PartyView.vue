@@ -646,7 +646,7 @@ async function submit() {
 .nm { font: 700 24px/1.25 var(--font); }
 .nm a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .feat .nm { font-size: 46px; line-height: 1.2; margin: 6px 0 12px; letter-spacing: -.02em; }
-.ov .key { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; color: var(--soft); font-size: 13.5px; margin: 6px 0 10px; }
+.ov .key { display: flex; gap: 4px 10px; align-items: center; flex-wrap: wrap; color: var(--soft); font-size: 13.5px; margin: 6px 0 10px; }
 .feat .ov .key { font-size: 16px; }
 .ov .key b { color: var(--ink); font-weight: 500; }
 .lvt { color: #FF8A9B; }

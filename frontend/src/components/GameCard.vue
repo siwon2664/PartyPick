@@ -4,6 +4,7 @@ import { heroImg, maxPlayers, posterImg } from '../api'
 import GameImg from './GameImg.vue'
 
 // 추천 결과 카드 (12/22 새 디자인): 큰 그림 위에 글자를 얹는다. feature = 1위 큰 가로 카드
+// 12/23: 정보 줄 끝의 "스팀 ↗"가 혼자 다음 줄로 떨어져서 뺐다 (스팀 상점은 게임 상세에서 간다)
 // live: 지금 방송 값 ({ viewers_now }), 없으면 안 씀. crew: 함께 할 사람 수
 const { game: g, live, feature, crew } = defineProps({ game: { type: Object, required: true }, live: Object, feature: Boolean, crew: Number })
 // 저장한 추천을 열면 카드를 그린 뒤에 새 가격이 온다
@@ -28,7 +29,6 @@ const total = computed(() => (crew > 1 && !g.is_free && g.price_krw ? `${crew}�
         <span v-if="g.korean">한국어</span>
         <span v-if="g.positive_pct != null">평가 {{ g.positive_pct }}%</span>
         <span v-if="live?.viewers_now" class="lvt">● 방송 중 {{ live.viewers_now.toLocaleString() }}명</span>
-        <a :href="`https://store.steampowered.com/app/${g.app_id}`" target="_blank" rel="noopener noreferrer" :aria-label="`${g.name} 스팀 상점`">스팀 ↗</a>
       </p>
       <p v-if="g.tags?.length" class="tg"><i v-for="t in g.tags.slice(0, feature ? 5 : 3)" :key="t">{{ t }}</i></p>
       <p v-if="g.reason" class="why">{{ g.reason }}</p>
