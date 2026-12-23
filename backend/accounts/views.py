@@ -5,11 +5,17 @@ POST /api/v1/account/signup   {"username", "password"}  → 만들고 바로 로
 POST /api/v1/account/login    {"username", "password"}
 POST /api/v1/account/logout
 POST /api/v1/account/steam    {"steam_profile": "https://steamcommunity.com/id/이름" | "7656…" | ""}  (빈 값 = 지우기)
+GET  /api/v1/account/friends  → 등록한 프로필의 스팀 친구 목록 (12/23). 추천 화면에서 친구 칸에 골라 넣는다
 
 POST는 쿠키 csrftoken 값을 X-CSRFToken 헤더로 보내야 한다 (로그인 세션을 남이 대신 쓰지 못하게).
 """
 import json
+import logging
 import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from django.contrib.auth import authenticate, get_user_model, login, logout
 from django.contrib.auth.password_validation import validate_password
@@ -20,6 +26,8 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST
 
 from .models import Profile
+
+log = logging.getLogger(__name__)
 
 USERNAME = re.compile(r"[A-Za-z0-9_]{3,30}")
 # recommend/steam.py resolve와 같은 모양만 받는다 (저장할 때는 스팀에 묻지 않음, 추천할 때 확인)
@@ -131,3 +139,84 @@ def picks(request):
     return JsonResponse({"data": [{"app_id": e.app_id, "name": names.get(e.app_id),
                                    "picked_at": e.created_at.isoformat()} for e in rows]},
                         json_dumps_params={"ensure_ascii": False})
+
+
+# ---------- 12/23: 스팀 친구 목록 ----------
+# 친구의 스팀 번호는 DB·로그에 남기지 않는다 (화면에 보내고 이 프로세스 메모리에만 5분 둔다).
+# 친구 목록이 비공개면 스팀이 401을 준다 → status "friends_private"
+
+STEAM_API = "https://api.steampowered.com"
+FRIENDS_TTL = 300
+_friends_cache = {}   # user.id → (만든 시각, 프로필 글자, 응답)
+
+
+def _steam(path, **params):
+    from reco.env import env
+    url = f"{STEAM_API}{path}?" + urllib.parse.urlencode({"key": env("STEAM_API_KEY"), "format": "json", **params})
+    return json.load(urllib.request.urlopen(url, timeout=10))   # 주소에 키가 있어 오류 메시지에 주소를 남기지 않는다
+
+
+def _friend_list(steamid):
+    """→ 친구 steamid64 목록. 친구 목록 비공개면 None."""
+    try:
+        r = _steam("/ISteamUser/GetFriendList/v1/", steamid=steamid, relationship="friend")
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return None
+        raise
+    return [f["steamid"] for f in r.get("friendslist", {}).get("friends", [])]
+
+
+STATE = {0: "offline", 1: "online", 2: "online", 3: "online", 4: "online", 5: "online", 6: "online"}
+
+
+def _summaries(ids):
+    """GetPlayerSummaries는 한 번에 100명까지."""
+    out = []
+    for i in range(0, len(ids), 100):
+        r = _steam("/ISteamUser/GetPlayerSummaries/v2/", steamids=",".join(ids[i:i + 100]))
+        out += r.get("response", {}).get("players", [])
+    return out
+
+
+def build_friends(steam_profile):
+    from recommend import steam as S
+    me_id = S.resolve(steam_profile)
+    ids = _friend_list(me_id)
+    if ids is None:
+        return {"data": [], "meta": {"status": "friends_private", "count": 0}}
+    people = []
+    for p in _summaries(ids):
+        game = p.get("gameextrainfo")
+        people.append({
+            "steam_id": p["steamid"], "name": p.get("personaname") or "이름 없음", "avatar": p.get("avatarmedium"),
+            "state": "in_game" if game else STATE.get(p.get("personastate", 0), "online"),
+            "game": game,
+            "public": p.get("communityvisibilitystate") == 3,   # 3 = 공개. 아니면 추천에 쓸 보유 게임을 못 읽는다
+        })
+    order = {"in_game": 0, "online": 1, "offline": 2}
+    people.sort(key=lambda x: (order[x["state"]], not x["public"], x["name"].lower()))
+    return {"data": people, "meta": {"status": "ok", "count": len(people)}}
+
+
+@require_GET
+def friends(request):
+    if not request.user.is_authenticated:
+        return bad("로그인이 필요해요", 401)
+    p = Profile.objects.filter(user=request.user).first()
+    text = p.steam_profile if p else ""
+    if not text:
+        return JsonResponse({"data": [], "meta": {"status": "no_profile", "count": 0}})
+    hit = _friends_cache.get(request.user.id)
+    if hit and hit[1] == text and time.time() - hit[0] < FRIENDS_TTL:
+        return JsonResponse(hit[2], json_dumps_params={"ensure_ascii": False})
+    from recommend.steam import SteamError
+    try:
+        out = build_friends(text)
+    except SteamError as e:
+        return bad(str(e), 400)
+    except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
+        log.warning("스팀 친구 목록 실패: %s %s", type(e).__name__, getattr(e, "code", ""))
+        return JsonResponse({"error": {"code": "STEAM_UNAVAILABLE", "message": "스팀 친구 목록을 불러오지 못했어요"}}, status=503)
+    _friends_cache[request.user.id] = (time.time(), text, out)
+    return JsonResponse(out, json_dumps_params={"ensure_ascii": False})

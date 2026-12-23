@@ -46,7 +46,7 @@ defineExpose({ picks })
 .auth-card { align-self: start; border-radius: 30px; padding: 30px 38px 24px; background: linear-gradient(160deg, rgb(var(--panel-rgb) / .85), rgb(var(--panel-rgb) / .92));
   border: 1px solid var(--chip); backdrop-filter: blur(18px); box-shadow: 0 30px 80px #0006; }
 .auth-card h2 { font: 700 32px/1.25 var(--font); text-align: center; }
-.auth-card .sub { text-align: center; color: var(--muted); font-size: 14.5px; margin-top: 6px; }
+.auth-card .sub { text-align: center; color: var(--muted); font-size: 14.5px; margin: 6px -16px 0; }   /* 12/23: 회원가입 안내가 한 줄에 들어가게 카드 안쪽 여백을 조금 씀 */
 .seg { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg); border-radius: 40px; padding: 5px; margin: 24px auto 4px; width: 260px; }
 .seg button { border: 0; background: none; padding: 7px; border-radius: 40px; font-weight: 500; font-size: 14.5px; color: var(--soft); }
 .seg button[aria-pressed='true'] { background: var(--violet); color: #fff; }

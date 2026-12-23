@@ -96,6 +96,36 @@ watch([members, editing], () => members.value.forEach((m, i) => {
     .catch((e) => (problems.value[text] = e.message))
 }), { deep: true, immediate: true })
 
+// ── 12/23: 등록한 스팀 프로필의 친구 목록에서 골라 넣기 (친구 번호는 서버에 저장하지 않음) ──
+const friendsOpen = ref(false)
+const friends = ref(null) // { data: [{ steam_id, name, avatar, state, game, public }], meta: { status, count } }
+const friendsError = ref('')
+const friendQ = ref('')
+const profileOf = (f) => `https://steamcommunity.com/profiles/${f.steam_id}`
+const inParty = computed(() => new Set(members.value.map((m) => m.trim())))
+const friendList = computed(() => {
+  const q = friendQ.value.trim().toLowerCase()
+  return (friends.value?.data || []).filter((f) => !q || f.name.toLowerCase().includes(q))
+})
+const STATE_TEXT = { in_game: '게임 중', online: '온라인', offline: '오프라인' }
+async function toggleFriends() {
+  friendsOpen.value = !friendsOpen.value
+  if (!friendsOpen.value || friends.value) return
+  friendsError.value = ''
+  try { friends.value = await get('/api/v1/account/friends') } catch (e) { friendsError.value = e.message }
+}
+// 누르면 빈 친구 칸에 넣고, 없으면 칸을 더한다. 이미 넣은 친구를 다시 누르면 뺀다
+function pickFriend(f) {
+  const text = profileOf(f)
+  const at = members.value.findIndex((m, i) => i > 0 && m.trim() === text)
+  if (at > 0) return members.value.splice(at, 1)
+  names.value[text] = f.name
+  avatars.value[text] = f.avatar
+  const empty = members.value.findIndex((m, i) => i > 0 && !m.trim())
+  if (empty > 0) members.value[empty] = text
+  else if (members.value.length < MAX_MEMBERS) members.value.push(text)
+}
+
 // 후보가 2.4만 개라 상위권은 %가 0.0x로 뭉개진다: 100위 안은 등수, 밖은 %
 const rankLabel = (g) => (g.rank <= 100 ? `내 취향 ${g.rank}위` : `내 취향 상위 ${g.top_pct < 1 ? g.top_pct.toFixed(1) : Math.round(g.top_pct)}%`)
 
@@ -355,7 +385,32 @@ async function submit() {
         </div>
         <div class="add">
           <button v-if="members.length < MAX_MEMBERS" type="button" @click="addMember">+ 친구 추가</button>
+          <button v-if="account?.steam_profile" type="button" :aria-expanded="friendsOpen" @click="toggleFriends">스팀 친구에서 고르기 {{ friendsOpen ? '▴' : '▾' }}</button>
           <button type="button" class="forget" title="이 브라우저에 기억해 둔 스팀 ID와 조건을 지워요" @click="forget">입력 지우기</button>
+        </div>
+        <div v-if="friendsOpen" class="fpick">
+          <p v-if="friendsError" class="error" role="alert">{{ friendsError }} <button type="button" @click="friends = null; friendsOpen = false; toggleFriends()">다시 시도</button></p>
+          <p v-else-if="!friends" class="sub">스팀 친구 목록을 불러오는 중…</p>
+          <p v-else-if="friends.meta.status === 'friends_private'" class="sub">스팀 친구 목록이 비공개라 볼 수 없어요. 스팀 프로필 → 개인 정보 설정에서 '친구 목록'을 공개로 바꿔 주세요.</p>
+          <p v-else-if="!friends.data.length" class="sub">스팀 친구가 없어요.</p>
+          <template v-else>
+            <div class="fhead">
+              <small>친구 {{ friends.meta.count }}명 · 누르면 친구 칸에 들어가요{{ members.length >= MAX_MEMBERS ? ' (8명이 다 찼어요)' : '' }}</small>
+              <input v-if="friends.data.length > 8" v-model="friendQ" class="fsearch" placeholder="이름으로 찾기" aria-label="스팀 친구 이름으로 찾기" />
+            </div>
+            <ul class="flist">
+              <li v-for="f in friendList" :key="f.steam_id">
+                <button type="button" :aria-pressed="inParty.has(profileOf(f))" :disabled="!inParty.has(profileOf(f)) && members.length >= MAX_MEMBERS && !members.some((m, i) => i > 0 && !m.trim())"
+                  :title="f.public ? null : '프로필이 비공개라 이 친구의 게임 기록은 못 읽어요'" @click="pickFriend(f)">
+                  <img v-if="f.avatar" :src="f.avatar" alt="" />
+                  <span class="fn"><b class="clip">{{ f.name }}</b><small :class="f.state" class="clip">{{ f.state === 'in_game' && f.game ? `게임 중 · ${f.game}` : STATE_TEXT[f.state] }}</small></span>
+                  <i v-if="!f.public" class="fprv">비공개</i>
+                  <i v-if="inParty.has(profileOf(f))" class="fon">✓</i>
+                </button>
+              </li>
+              <li v-if="!friendList.length" class="sub">'{{ friendQ }}' 이름의 친구가 없어요.</li>
+            </ul>
+          </template>
         </div>
       </section>
 
@@ -490,6 +545,24 @@ async function submit() {
 .add button { border: 0; background: none; padding: 0; font-weight: 500; color: var(--violet3); }
 .add .forget { margin-left: auto; color: var(--muted); font-weight: 300; }
 .add button:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* 12/23 스팀 친구에서 고르기 */
+.fpick { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.fhead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px; }
+.fsearch { width: 200px; background: var(--panel2); border: 1px solid transparent; border-radius: 10px; padding: 7px 12px; font-size: 14px; outline: none; }
+.fsearch:focus { border-color: var(--violet2); }
+.flist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 8px; max-height: 236px; overflow-y: auto; scrollbar-width: thin; }
+.flist button { position: relative; width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; background: var(--panel2); text-align: left; }
+.flist button:hover:not(:disabled) { border-color: var(--line2); }
+.flist button[aria-pressed='true'] { border-color: var(--violet2); background: rgb(154 85 255 / .12); }
+.flist button:disabled { opacity: .45; cursor: default; }
+.flist img { flex: none; width: 36px; height: 36px; border-radius: 8px; }
+.fn { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.fn b { font-weight: 500; font-size: 14.5px; }
+.fn small { font-size: 12px; }
+.fn small.in_game { color: var(--green-ink); }
+.fn small.online { color: var(--sky); }
+.fprv { flex: none; font-style: normal; font-size: 11.5px; color: var(--muted); border: 1px solid var(--line2); border-radius: 6px; padding: 1px 6px; }
+.fon { flex: none; font-style: normal; font-weight: 700; color: var(--violet3); }
 
 .ask { display: flex; gap: 10px; }
 .ask .field-in { flex: 1; background: var(--panel2); border-color: transparent; }

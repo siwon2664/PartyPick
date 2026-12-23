@@ -9,4 +9,5 @@ urlpatterns = [
     path("api/v1/account/logout", views.logout_view),
     path("api/v1/account/steam", views.steam),
     path("api/v1/account/picks", views.picks),
+    path("api/v1/account/friends", views.friends),
 ]

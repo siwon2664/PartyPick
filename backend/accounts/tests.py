@@ -66,3 +66,47 @@ class PicksTest(TestCase):
                        content_type="application/json")
             data = c.get("/api/v1/account/picks").json()["data"]
         self.assertEqual([(d["app_id"], d["name"]) for d in data], [(730, "CS2")])
+
+
+class FriendsTest(TestCase):
+    """12/23 스팀 친구 목록. 스팀 호출은 가짜로 바꾼다 (키·네트워크 없이)."""
+    def setUp(self):
+        from accounts import views
+        views._friends_cache.clear()
+        self.c = Client()
+        self.c.get("/api/v1/account")
+        post(self.c, "/api/v1/account/signup", {"username": "friendtest", "password": "party-pick-2026"})
+
+    def fake(self, private=False):
+        import urllib.error
+        from unittest import mock
+        A, B, C = "76561198000000001", "76561198000000002", "76561198000000003"
+
+        def steam(path, **p):
+            if "GetFriendList" in path:
+                if private:
+                    raise urllib.error.HTTPError("x", 401, "Unauthorized", {}, None)
+                return {"friendslist": {"friends": [{"steamid": A}, {"steamid": B}, {"steamid": C}]}}
+            return {"response": {"players": [
+                {"steamid": A, "personaname": "zed", "personastate": 0, "communityvisibilitystate": 3},
+                {"steamid": B, "personaname": "amy", "personastate": 1, "communityvisibilitystate": 1},
+                {"steamid": C, "personaname": "bob", "personastate": 1, "gameextrainfo": "Dota 2", "communityvisibilitystate": 3}]}}
+        return mock.patch("accounts.views._steam", side_effect=steam)
+
+    def test_needs_login_and_profile(self):
+        self.assertEqual(Client().get("/api/v1/account/friends").status_code, 401)
+        self.assertEqual(self.c.get("/api/v1/account/friends").json()["meta"]["status"], "no_profile")
+
+    def test_list_sorted_and_private(self):
+        post(self.c, "/api/v1/account/steam", {"steam_profile": "76561198000000009"})
+        with self.fake():
+            d = self.c.get("/api/v1/account/friends").json()
+        self.assertEqual(d["meta"], {"status": "ok", "count": 3})
+        self.assertEqual([f["name"] for f in d["data"]], ["bob", "amy", "zed"])   # 게임 중 → 온라인 → 오프라인
+        self.assertEqual(d["data"][0]["state"], "in_game")
+        self.assertFalse(d["data"][1]["public"])
+        from accounts import views
+        views._friends_cache.clear()
+        with self.fake(private=True):
+            d = self.c.get("/api/v1/account/friends").json()
+        self.assertEqual(d["meta"]["status"], "friends_private")
