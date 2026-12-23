@@ -65,9 +65,12 @@ class Recommender:
             self.vec = v
             self.cand_vec = v[self.vrow[self.cand_ids].to_numpy()]   # 후보는 모두 문서가 있다 (embed.py 대상)
 
-        # 같이 하는 게임: 보유 게임 A × 후보 B, 값 = pct·log2(lift) (batch/coplay.py, 학습용 사용자만)
+        # 같이 하는 게임: 보유 게임 A × 후보 B, 값 = pct·log2(lift) (학습용 사용자만).
+        # Spark로 계산한 것 (reco/coplay_spark.py로 받음)을 쓰고, 없으면 pandas로 계산한 것 (batch/coplay.py). 두 규칙은 같다
         self.cop = None
-        cp = data / "clean/coplay/coplay.parquet"
+        cp = data / "cache/coplay_spark.parquet"
+        if not cp.exists():
+            cp = data / "clean/coplay/coplay.parquet"
         if cp.exists():
             c = pd.read_parquet(cp, columns=["app_id", "other_app_id", "pct", "lift"])
             cpos = pd.Series(np.arange(len(self.cand_ids)), index=self.cand_ids)
