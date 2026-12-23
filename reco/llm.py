@@ -105,6 +105,8 @@ class Reranker:
                    f"잘 모르는 게임이라는 이유로 빼지는 마세요. ")
         else:
             candidates = list(candidates)[:k]
+            if len(members) > 1:      # 화면에서 "그룹원 1"을 닉네임으로 바꾼다. 이름은 LLM에 보내지 않는다
+                why += '그룹원은 "그룹원 1"처럼 번호까지 쓰고, 여러 명이면 "그룹원 1과 그룹원 2"처럼 한 명씩 다 써 주세요.\n'
             cands = "\n".join(self._game_line(a) for a in candidates)
             ask = f"아래 {k}개 게임은 이미 이 순서로 추천됐어요. 순서는 바꾸지 말고 게임마다 이 그룹에 추천하는 이유를 써 주세요. "
         prompt = f"{head}후보 게임 [app_id] 이름 | 태그 | 인원 | 설명:\n{cands}\n\n{ask}{why}{fmt}"
@@ -132,13 +134,15 @@ class Reranker:
 PARSE_SYSTEM = (
     "너는 스팀 게임 검색 문장을 검색 필터 JSON으로 바꾸는 변환기다. 문장에 없는 조건은 지어내지 않는다.\n"
     'JSON 형식: {"players": 정수 또는 null, "korean": true/false, "max_price": 원 단위 정수 또는 null, '
-    '"free_only": true/false, "tags": [태그], "exclude_tags": [태그]}\n'
+    '"free_only": true/false, "tags": [태그], "exclude_tags": [태그], "ignored": [문장의 일부]}\n'
     "규칙:\n"
     "- players: 같이 할 사람 수. '친구 셋이랑' = 4, '둘이서' = 2. 언급이 없으면 null\n"
     "- korean: 한국어·한글 지원을 원할 때만 true\n"
     "- max_price: '만 원 이하' = 10000, '2만원대' = 29999. 무료만 원하면 free_only를 true로 하고 max_price는 null\n"
     "- tags / exclude_tags: 아래 태그 목록에 있는 이름만 글자 그대로 쓴다. 원하는 것은 tags, '빼고·말고·싫어'는 exclude_tags.\n"
     "  문장에 분명히 나온 장르·분위기만 넣고 최대 3개까지. 목록에 맞는 태그가 없으면 넣지 않는다.\n"
+    "- ignored: 위 항목으로 담지 못한 요구를 문장에 나온 말로 짧게 넣는다 (최대 5개, 다 담았으면 []).\n"
+    "  플레이 시간, PC 사양, 특정 게임과 비슷한 것, 평점, 출시일은 조건이 없어서 늘 여기에 넣는다. 예: '두 시간 안에 끝나는'\n"
     "태그 목록: {tags}"
 )
 
@@ -149,7 +153,7 @@ def tag_names() -> tuple[str, ...]:
 
 
 def parse_query(query: str) -> dict:
-    """'4명이서 할 무료 협동 게임' → {"players": 4, "free_only": true, "tags": ["협동"], ...}
+    """'4명이서 할 무료 협동 게임' → {"players": 4, "free_only": true, "tags": ["협동"], ..., "ignored": [못 담은 말]}
 
     LLM 출력은 믿지 않고 형식·범위·태그 이름을 다시 확인한다. 이상한 값은 버린다.
     """
@@ -176,4 +180,6 @@ def parse_query(query: str) -> dict:
     f["exclude_tags"] = [t for t in f["exclude_tags"] if t not in f["tags"]]
     if f["free_only"]:
         f["max_price"] = None
+    ig = out.get("ignored")
+    f["ignored"] = [t.strip()[:40] for t in ig if isinstance(t, str) and t.strip()][:5] if isinstance(ig, list) else []
     return f

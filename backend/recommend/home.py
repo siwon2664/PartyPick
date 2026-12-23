@@ -30,13 +30,22 @@ def _picks(size=5):
     r = T.es().search(index=T.STATS, size=size, source=["app_id", "name", "final_picks_7d"],
                       query={"range": {"final_picks_7d": {"gt": 0}}},
                       sort=[{"final_picks_7d": "desc"}, {"app_id": "asc"}])
-    return [{"app_id": d["app_id"], "name": d.get("name"), "final_picks_7d": d["final_picks_7d"]}
-            for d in (h["_source"] for h in r["hits"]["hits"])]
+    out = [{"app_id": d["app_id"], "name": d.get("name"), "final_picks_7d": d["final_picks_7d"]}
+           for d in (h["_source"] for h in r["hits"]["hits"])]
+    if out:
+        return out
+    # 12/23: Flink 집계 (final_picks_7d)가 비어 있으면 PostgreSQL user_event에서 직접 센다 (취소한 것 빼고, 누가 골랐는지는 안 내보냄)
+    counts = {}
+    for x in T._recent_picks(T.now_utc()):
+        counts[x["app_id"]] = counts.get(x["app_id"], 0) + 1
+    top = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:size]
+    return [{"app_id": a, "name": None, "final_picks_7d": n} for a, n in top]
 
 
 def build():
-    t = T.cached(("trends", "1h", "all", 8), lambda: T.build_trends("1h", "all", 8))
-    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream", "players")]   # 평소 수준(calm)은 뜨는 게임이 아님
+    # 12/22: 최대 9개 (홈은 한 화면 5개씩). 평소 수준(calm)을 빼고도 남게 15개를 받는다
+    t = T.cached(("trends", "1h", "all", 15), lambda: T.build_trends("1h", "all", 15))
+    trending = [dict(g) for g in t["data"] if g["trend"]["status"] in ("hot", "stream", "players")][:9]   # 평소 수준(calm)은 뜨는 게임이 아님
     sales, picks = _sales(T.now_utc()), _picks()
     ids = sorted({g["app_id"] for g in trending + sales + picks})
     info = {}

@@ -29,4 +29,7 @@ if __name__ == "__main__":
         sys.exit("화면 빌드가 없어요. frontend에서 npm run build를 먼저 실행해 주세요.")
     recommender(), reranker()      # 첫 사용자가 기다리지 않게 미리 읽는다
     print("준비됐어요: http://127.0.0.1:8080", flush=True)
-    serve(get_wsgi_application(), host="127.0.0.1", port=8080, threads=8, ident=None)
+    serve(get_wsgi_application(), host="127.0.0.1", port=8080, threads=8, ident=None,
+          max_request_body_size=3_000_000,                 # 기본값은 1GB. 화면이 보내는 가장 큰 것이 100KB다
+          # 모든 요청이 Tailscale을 거쳐 127.0.0.1에서 온다. 횟수 제한 (limits.py)에 쓸 접속한 사람의 주소를 받는다
+          trusted_proxy="127.0.0.1", trusted_proxy_headers={"x-forwarded-for"})

@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 
-// 게임 이미지. 후보 주소를 차례로 시도하고, 다 없거나 깨지면 픽셀 대체 표지를 그린다.
+// 게임 이미지. 후보 주소를 차례로 시도하고, 다 없거나 깨지면 스팀에 대표 이미지를 물어보고 (art), 그래도 없으면 픽셀 대체 표지를 그린다.
 // 바깥에서 준 class는 <img>나 대체 표지 중 보이는 쪽에 붙는다
 const props = defineProps({ src: [String, Array], name: String, id: [Number, String], lazy: { type: Boolean, default: true } })
-const list = computed(() => [props.src].flat().filter(Boolean))
+const list = computed(() => [props.src, props.id && `/api/v1/games/${props.id}/art/header`].flat().filter(Boolean))
 const tries = ref(0)
 watch(list, () => (tries.value = 0))
 const url = computed(() => list.value[tries.value])
