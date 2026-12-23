@@ -35,6 +35,7 @@ urlpatterns = [
     path('api/v1/votes/<str:token>/ballot', votes.ballot),
     path('api/v1/votes/<str:token>/pick', votes.pick),
     path('api/v1/games/<int:app_id>', game.game),
+    path('api/v1/games/<int:app_id>/art/<str:kind>', game.art),
     path('', include('trends.urls')),
     path('', include('accounts.urls')),
     path('', include('events.urls')),

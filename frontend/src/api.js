@@ -131,9 +131,11 @@ export const short = (v) => {
   const m = v / 10000
   return `${m < 100 ? m.toFixed(1).replace(/\.0$/, '') : Math.round(m).toLocaleString()}만`
 }
-// 스팀 이미지 후보: 배너용 가로 큰 그림 (library_hero), 세로 포스터 (library_600x900). 없으면 대표 이미지로
+// 스팀 이미지 후보: 배너용 가로 큰 그림 (library_hero), 세로 포스터 (library_600x900).
+// 새 게임은 이 주소에 없어서 서버에 물어보고 (art), 그래도 없으면 작은 대표 이미지 (460×215)로
+const art = (g, kind) => g?.app_id && `/api/v1/games/${g.app_id}/art/${kind}`
 const STEAM_IMG = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps'
-export const heroImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_hero.jpg`, g?.header_image].filter(Boolean)
+export const heroImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_hero.jpg`, art(g, 'hero'), g?.header_image].filter(Boolean)
 export const headerImg = (g) => [g?.header_image, g?.app_id && `${STEAM_IMG}/${g.app_id}/header.jpg`].filter(Boolean)
-export const posterImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_600x900.jpg`, g?.header_image].filter(Boolean)
+export const posterImg = (g) => [g?.app_id && `${STEAM_IMG}/${g.app_id}/library_600x900.jpg`, art(g, 'poster'), g?.header_image].filter(Boolean)
 export const PLATFORM_NAMES = { twitch: 'Twitch', chzzk: '치지직', soop: 'SOOP' }

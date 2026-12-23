@@ -426,7 +426,9 @@ class SpaTest(SimpleTestCase):
                 for u in ("/", "/party", "/trends?game=1"):
                     self.assertEqual(body(get(u)), b"vue")
                 self.assertEqual(body(get("/assets/a.js")), b"js")
-                h = get("/").headers
+                r = get("/")
+                r.close()          # 열어 둔 파일이 있으면 윈도우에서 폴더를 못 지운다
+                h = r.headers
                 self.assertIn("default-src 'self'", h["Content-Security-Policy"])
                 self.assertNotIn("unsafe", h["Content-Security-Policy"])
                 self.assertIn("camera=()", h["Permissions-Policy"])
@@ -436,6 +438,24 @@ class SpaTest(SimpleTestCase):
                 for u in ("/../secret.txt", "/%2e%2e/secret.txt", "/..%5csecret.txt"):
                     r = get(u)
                     self.assertNotIn(b"secret", body(r) if r.streaming else r.content)
+
+
+class ArtTest(SimpleTestCase):
+    def test_art(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        get = lambda a, k="hero": self.client.get(f"/api/v1/games/{a}/art/{k}")
+        steam_says = lambda a: json.dumps({"response": {"store_items": [{"assets": a}]}}).encode()
+        with patch("recommend.game.urllib.request.urlopen") as u:
+            u.return_value.__enter__.return_value.read.return_value = steam_says(
+                {"asset_url_format": "steam/apps/7/${FILENAME}?t=1", "library_hero": "ab/library_hero.jpg"})
+            r = get(7)
+            self.assertEqual((r.status_code, r["Location"]),
+                             (302, "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/7/ab/library_hero.jpg?t=1"))
+            self.assertEqual([get(7, "poster").status_code, get(7, "no").status_code, get(10**30).status_code], [404] * 3)
+            self.assertEqual(u.call_count, 1)                            # 하루 동안 다시 묻지 않는다
+            u.side_effect = TimeoutError
+            self.assertEqual(get(8).status_code, 404)
 
 
 class GameTest(SimpleTestCase):
