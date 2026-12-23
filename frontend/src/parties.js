@@ -60,7 +60,7 @@ export async function saveParty(p) {
   return parties.value[0]
 }
 
-// change: { name } 또는 { shared } (파티원에게도 보이기, 회원만)
+// change: { name } 또는 { shared } (친구 계정에도 이 결과 보여 주기, 회원만)
 export async function changeParty(id, change) {
   if (account.value) await patch(`${API}/${id}`, change)
   else setLocal(local().map((x) => (x.id === id ? { ...x, ...change } : x)))

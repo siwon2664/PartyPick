@@ -4,7 +4,7 @@ async function request(url, options) {
   const res = await fetch(url, options)
   const data = await res.json().catch(() => ({}))
   // 추천 API는 {error: "문구"}, /api/v1은 {error: {code, message}}
-  if (!res.ok) throw new Error(data.error?.message || data.error || `서버 오류 (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(data.error?.message || data.error || `서버 오류 (${res.status})`), { status: res.status })
   return data
 }
 
@@ -31,6 +31,7 @@ export function useLive(url, every = 60_000) {
   const data = ref(null)
   const error = ref('')
   let seq = 0
+  let gone = '' // 12/23: 404 (없는 투표 등)를 받은 주소는 주기적으로 다시 묻지 않는다
   async function load() {
     const n = ++seq
     const u = url()
@@ -39,11 +40,12 @@ export function useLive(url, every = 60_000) {
       last.set(u, d)
       if (n === seq) [data.value, error.value] = [d, '']
     } catch (e) {
+      if (e.status === 404) gone = u
       if (n === seq) error.value = e.message
     }
   }
   watch(url, (u) => { data.value = last.get(u) ?? null; load() }, { immediate: true })
-  const timer = setInterval(() => document.hidden || load(), every)
+  const timer = setInterval(() => document.hidden || url() === gone || load(), every)
   onUnmounted(() => { seq++; clearInterval(timer) })
   return { data, error, load }
 }

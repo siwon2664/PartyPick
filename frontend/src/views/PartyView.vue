@@ -9,8 +9,7 @@ import PartyHud from '../components/PartyHud.vue'
 import { withNames } from '../names'
 import { useRoute, useRouter } from 'vue-router'
 import { createVote, defaultName, kept } from '../votes'
-import MyParties from '../components/MyParties.vue'
-import { changeParty, openedId, refreshParties, saveParty, starter, wanted } from '../parties'
+import { changeParty, invited, openedId, parties, refreshParties, saveParty, starter, wanted } from '../parties'
 
 // 한 화면에서: 1명이면 개인 추천, 2명 이상이면 파티 추천. 서버도 같은 API에서 1명일 때 개인 정보를 덧붙인다
 const MAX_MEMBERS = 8
@@ -266,7 +265,7 @@ async function copy() {
 const asked = ref(null) // { members: [넣은 글], filters }
 const opened = ref(null) // 저장한 파티를 열어 보는 중이면 그 파티
 const partyName = ref('') // 비우면 닉네임을 이어 붙인 이름
-const share = ref(false) // 파티원에게도 보이기 (회원만). 저장한 파티를 보는 중이면 바로 바꾼다
+const share = ref(false) // 친구 계정에도 이 결과 보여 주기 (회원만). 저장한 파티를 보는 중이면 바로 바꾼다
 const saving = ref('') // '' | 'busy' | 'done'
 const saveError = ref('')
 const askedMembers = computed(() => (asked.value?.members || []).map((profile) => ({ profile, nickname: names.value[profile] ?? null })))
@@ -372,6 +371,8 @@ async function submit() {
       <p class="kick">추천</p>
       <h1>같이 할 게임,<br />혼자 할 게임.</h1>
       <p class="lede">내 스팀 계정만 넣으면 나에게 맞는 게임을,<br />친구를 더하면 모두의 취향에 맞는 게임을 골라 드려요.</p>
+      <!-- 12/23: 맨 아래 목록 대신 저장한 결과 화면으로 가는 길 (로그인 안 해도 보이게) -->
+      <p v-if="parties.length || invited.length" class="hero-saved"><RouterLink to="/saved">저장한 결과 {{ parties.length + invited.length }}개 보기 ›</RouterLink></p>
     </div>
   </section>
 
@@ -468,7 +469,7 @@ async function submit() {
       </div>
     </div>
     <div class="res-info">
-      <p v-if="opened" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '초대받은 파티' : '저장한 파티' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving !== 'done'">. 가격은 지금 값이에요.
+      <p v-if="opened" role="status">{{ saving === 'done' ? '✓ 저장했어요' : opened.invited ? '친구가 보여 준 결과' : '저장한 결과' }} · {{ opened.name }} · {{ day(opened.at) }}<template v-if="saving === 'done'"> · <RouterLink class="to-saved" to="/saved">저장한 결과 모아 보기 ›</RouterLink></template><template v-else>. 가격은 지금 값이에요.
         <button class="ghost" :disabled="loading" @click="submit">다시 추천받기</button></template></p>
       <!-- 12/23: 저장한 파티에만 붙는 설정이라 저장한 뒤 "저장했어요" 줄 아래에 둔다 -->
       <label v-if="opened && !opened.invited && account && result.members.length > 1" class="share">
@@ -535,11 +536,13 @@ async function submit() {
     </ol>
   </section>
 
-  <MyParties class="in" />
 </template>
 
 <style>
 .party-hero { height: 400px; }
+.hero-saved { margin-top: 14px; }
+.hero-saved a, .res-info .to-saved { color: var(--violet-ink); font-weight: 500; }
+.hero-saved a:hover, .res-info .to-saved:hover { text-decoration: underline; text-underline-offset: 3px; }
 .party-hero .phero-bg { left: auto; width: 80%; right: -120px; }
 .party-hero::after { background: linear-gradient(90deg, var(--bg) 30%, rgb(var(--bg-rgb) / .8) 46%, transparent 72%), linear-gradient(0deg, var(--bg) 4%, transparent 44%), linear-gradient(180deg, rgb(var(--bg-rgb) / .8), transparent 26%); }
 .party-hero .phero-in { padding-top: 122px; }
