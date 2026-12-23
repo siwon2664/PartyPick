@@ -6,7 +6,7 @@
 
 스팀 프로필을 넣으면 24,274개 게임 중에서 혼자 또는 최대 8명이 함께 할 게임을 AI가 골라 주는 웹 서비스
 
-**[서비스 바로가기](https://desktop-vgbkitc.tailf18467.ts.net)** · [실행 방법](#실행-방법) · [기획서](docs/기획서.md) · [배포](docs/배포.md)
+**[서비스 바로가기](https://desktop-vgbkitc.tailf18467.ts.net)** · [실행 방법](#실행-방법) · [기획서](docs/기획서.md) · [발표 자료](docs/발표자료.pdf) · [배포](docs/배포.md)
 
 <img src="docs/images/demo.svg" width="800" alt="말로 조건을 쓰고 스팀 프로필 두 개로 추천을 받는 장면">
 
@@ -233,7 +233,7 @@ Get-ScheduledTask -TaskName "PartyPick *" | Disable-ScheduledTask | Stop-Schedul
 | `collectors/` | 방송, 스팀, 채팅 수집기 |
 | `streaming/` · `batch/` · `dags/` | Flink · Spark · Airflow 작업 |
 | `infra/` · `docker-compose.yml` | 실행 환경 |
-| `docs/` | 기획서, 실행 방법, 배포, 인수인계 |
+| `docs/` | 기획서, 실행 방법, 발표 자료, 배포, 인수인계 |
 
 코드에 "README 4.8"처럼 적힌 번호는 [기획서](docs/기획서.md)의 장 번호다.
 
