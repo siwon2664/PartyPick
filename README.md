@@ -12,12 +12,13 @@
 
 </div>
 
-| | |
-|---|---|
-| **기간** | 2026-12-10 ~ 2026-12-24 (SSAFY 16기 관통 프로젝트) |
-| **팀** | 2명. 김시원 (추천 · 백엔드 · 화면), 박상범 (팀장, 데이터 수집 · 실시간 처리 · 배치 · 화면) |
-| **내 역할** | 김시원: 추천 점수와 평가, 추천 · 투표 API, 추천 · 투표 화면, 배포 |
-| **결과** | 숨긴 게임 맞히기에서 인기순 27.2% → **72.1%** |
+<table>
+<tr><td><b>기간</b></td><td>2026-12-10 ~ 2026-12-24 (SSAFY 16기 관통 프로젝트)</td></tr>
+<tr><td><b>팀</b></td><td>2명 (김시원, 박상범)</td></tr>
+<tr><td><b>김시원</b></td><td>추천 점수와 평가, 추천 · 투표 API, 추천 · 투표 화면, 배포</td></tr>
+<tr><td><b>박상범</b> (팀장)</td><td>데이터 수집, 실시간 처리, 배치, 트렌드 · 로그인 API, 화면 디자인</td></tr>
+<tr><td><b>결과</b></td><td>숨긴 게임 맞히기에서 인기순 27.2% → <b>72.1%</b></td></tr>
+</table>
 
 ## 왜 만들었나
 
@@ -39,7 +40,9 @@
 
 <sub>그림을 누르면 크게 볼 수 있다. 추이 그래프는 수집이 비었던 구간을 앞뒤 값으로 이어 그렸고, 실제 서비스에서는 길게 빈 구간을 끊어서 보여 준다.</sub>
 
-## 내가 한 일 (김시원)
+## 팀원별 한 일
+
+### 김시원: 추천 · 백엔드 · 배포
 
 | 분야 | 한 일 | 코드 |
 |---|---|---|
@@ -50,7 +53,16 @@
 | 배포 | 화면과 API를 한 서버로 묶어 공개 | [`backend/serve.py`](backend/serve.py) |
 | 화면 | 추천 조건 입력과 투표 화면. 추천 결과 화면은 함께 만들었다 | [`FilterForm.vue`](frontend/src/components/FilterForm.vue), [`VoteView.vue`](frontend/src/views/VoteView.vue), [`PartyView.vue`](frontend/src/views/PartyView.vue) |
 
-실시간 수집, Kafka, Flink, Spark, Airflow, 트렌드 API, 로그인 API는 박상범이 맡았고, 전체 화면 디자인도 박상범이 주로 다듬었다.
+### 박상범 (팀장): 데이터 · 실시간 처리 · 화면
+
+| 분야 | 한 일 | 코드 |
+|---|---|---|
+| 수집 | 방송 시청자, 스팀 동접, 가격, 리뷰, 채팅을 모아 Kafka로 보내기 | [`collectors/`](collectors) |
+| 실시간 처리 | 1분 집계, 급상승과 할인 감지, 채팅과 최종 선택 집계 (Flink) | [`streaming/`](streaming) |
+| 배치 | HDFS에 원본 쌓기, 매일 정제와 집계 (Spark, Airflow) | [`batch/`](batch), [`dags/data/`](dags/data) |
+| 백엔드 | 트렌드 API, 로그인과 스팀 친구 API, 게임 선택 기록 API | [`backend/trends/`](backend/trends), [`backend/accounts/`](backend/accounts), [`backend/events/`](backend/events) |
+| 실행 환경 | Docker Compose로 전체 구성, 설정 확인 스크립트 | [`docker-compose.yml`](docker-compose.yml), [`infra/`](infra) |
+| 화면 | 전체 디자인 다듬기, 방송 · 동접 · 게임 상세 화면. 홈과 추천 결과 화면은 함께 만들었다 | [`LiveView.vue`](frontend/src/views/LiveView.vue), [`PlayersView.vue`](frontend/src/views/PlayersView.vue), [`GameView.vue`](frontend/src/views/GameView.vue) |
 
 ## 시스템 구성
 
